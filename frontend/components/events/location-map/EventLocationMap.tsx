@@ -5,7 +5,7 @@ import {
   EventCoordinates,
   getGoogleMapsLocationUrl,
   hasValidEventCoordinates,
-} from "./locationMapUtils";
+} from "@/services/src/maps/mapUtils";
 
 const EventLocationMapCanvas = dynamic(() => import("./EventLocationMapCanvas"), {
   ssr: false,
