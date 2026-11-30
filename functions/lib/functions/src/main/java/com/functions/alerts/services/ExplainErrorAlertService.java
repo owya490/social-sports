@@ -36,9 +36,9 @@ public class ExplainErrorAlertService {
 
     public void process(ParsedErrorLog parsed) {
         String fingerprint = ErrorAlertFingerprint.of(parsed);
-        Optional<Reservation> claim = dedupStore.reserve();
+        Optional<Reservation> claim = dedupStore.reserve(fingerprint);
         if (claim.isEmpty()) {
-            logger.info("Skipping error alert; notification budget is active fingerprint={}", fingerprint);
+            logger.info("Skipping error alert; incident cap, burst limit, or daily budget fingerprint={}", fingerprint);
             return;
         }
 
@@ -47,7 +47,7 @@ public class ExplainErrorAlertService {
             String headline = SmsText.forHeadline(
                     parsed.functionName() + ": " + ErrorAlertFingerprint.normalizedFirstLine(parsed.message()));
             String interpretation = summarizer.summarize(parsed).orElse("");
-            String sms = stableSms(fingerprint, headline, interpretation);
+            String sms = smsForPublish(fingerprint, headline, interpretation);
             summaryPublisher.publish(new ErrorAlertNotification(
                     fingerprint, headline, parsed, interpretation, sms));
         } catch (RuntimeException failure) {
@@ -63,15 +63,8 @@ public class ExplainErrorAlertService {
         logger.info("Error alert published. function={} fingerprint={}", parsed.functionName(), fingerprint);
     }
 
-    private String stableSms(String fingerprint, String headline, String interpretation) {
-        Optional<String> persisted = dedupStore.smsFor(fingerprint);
-        if (persisted.isPresent()) {
-            return persisted.get();
-        }
-        if (interpretation.isBlank()) {
-            return headline;
-        }
-        String sms = SmsText.forSmsSubject(interpretation);
+    private String smsForPublish(String fingerprint, String headline, String interpretation) {
+        String sms = SmsText.forSmsSubject(interpretation.isBlank() ? headline : interpretation);
         dedupStore.rememberSms(fingerprint, sms);
         return sms;
     }

@@ -8,12 +8,17 @@ import com.functions.attendee.handlers.GetEventAttendeeNamesHandler;
 import com.functions.attendee.handlers.SetAttendeeTicketsHandler;
 import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.handlers.CreateRecurrenceTemplateHandler;
+import com.functions.events.handlers.DeleteRecurrenceTemplateHandler;
 import com.functions.events.handlers.GetEventByIdHandler;
+import com.functions.events.handlers.GetPartnerEventCollectionHandler;
+import com.functions.events.handlers.GetPartnerEventHandler;
 import com.functions.events.handlers.GetPartnerEventsHandler;
 import com.functions.events.handlers.GetSyrioEventsHandler;
 import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.forms.handlers.SaveTempFormResponseHandler;
 import com.functions.fulfilment.handlers.CompleteFulfilmentSessionHandler;
+import com.functions.fulfilment.handlers.RefreshPyngCheckoutHandler;
+import com.functions.fulfilment.handlers.UpdateFulfilmentPurchaserHandler;
 import com.functions.fulfilment.handlers.GetFulfilmentEntityInfoHandler;
 import com.functions.fulfilment.handlers.GetFulfilmentSessionInfoHandler;
 import com.functions.fulfilment.handlers.GetNextFulfilmentEntityHandler;
@@ -27,6 +32,8 @@ import com.functions.tickets.handlers.GetOrderHandler;
 import com.functions.tickets.handlers.GetOrdersByEventHandler;
 import com.functions.tickets.handlers.GetTicketHandler;
 import com.functions.tickets.handlers.BookingApprovalHandler;
+import com.functions.users.handlers.GetPartnerUserHandler;
+import com.functions.users.handlers.ProvisionUserHandler;
 import com.functions.waitlist.handlers.UpdateFulfilmentEntityWithWaitlistDataHandler;
 import com.functions.wrapped.handlers.GetWrappedHandler;
 
@@ -43,6 +50,7 @@ public class HandlerRegistry {
         handlers.put(EndpointType.CREATE_EVENT, new CreateEventHandler());
         handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceTemplateHandler());
         handlers.put(EndpointType.UPDATE_RECURRENCE_TEMPLATE, new UpdateRecurrenceTemplateHandler());
+        handlers.put(EndpointType.DELETE_RECURRENCE_TEMPLATE, new DeleteRecurrenceTemplateHandler());
         handlers.put(EndpointType.INIT_FULFILMENT_SESSION, new InitFulfilmentSessionHandler());
         handlers.put(EndpointType.INIT_PARTNER_FULFILMENT_SESSION, new InitPartnerFulfilmentSessionHandler());
         handlers.put(EndpointType.UPDATE_FULFILMENT_ENTITY_WITH_FORM_RESPONSE_ID,
@@ -52,6 +60,8 @@ public class HandlerRegistry {
         handlers.put(EndpointType.GET_FULFILMENT_SESSION_INFO, new GetFulfilmentSessionInfoHandler());
         handlers.put(EndpointType.GET_FULFILMENT_ENTITY_INFO, new GetFulfilmentEntityInfoHandler());
         handlers.put(EndpointType.COMPLETE_FULFILMENT_SESSION, new CompleteFulfilmentSessionHandler());
+        handlers.put(EndpointType.UPDATE_FULFILMENT_PURCHASER, new UpdateFulfilmentPurchaserHandler());
+        handlers.put(EndpointType.REFRESH_PYNG_CHECKOUT, new RefreshPyngCheckoutHandler());
         // Same handler, two auth levels: it branches on AuthContext.level().
         GetWrappedHandler getWrappedHandler = new GetWrappedHandler();
         handlers.put(EndpointType.GET_SPORTSHUB_WRAPPED, getWrappedHandler);
@@ -60,6 +70,9 @@ public class HandlerRegistry {
                 new UpdateFulfilmentEntityWithWaitlistDataHandler());
         handlers.put(EndpointType.GET_SYRIO_EVENTS, new GetSyrioEventsHandler());
         handlers.put(EndpointType.GET_PARTNER_EVENTS, new GetPartnerEventsHandler());
+        handlers.put(EndpointType.GET_PARTNER_EVENT, new GetPartnerEventHandler());
+        handlers.put(EndpointType.GET_PARTNER_EVENT_COLLECTION, new GetPartnerEventCollectionHandler());
+        handlers.put(EndpointType.GET_PARTNER_USER, new GetPartnerUserHandler());
         handlers.put(EndpointType.GET_EVENT_BY_ID, new GetEventByIdHandler());
         handlers.put(EndpointType.GET_ORDER, new GetOrderHandler());
         handlers.put(EndpointType.GET_TICKET, new GetTicketHandler());
@@ -68,6 +81,7 @@ public class HandlerRegistry {
         handlers.put(EndpointType.SET_ATTENDEE_TICKETS, new SetAttendeeTicketsHandler());
         handlers.put(EndpointType.GET_EVENT_ATTENDEE_NAMES, new GetEventAttendeeNamesHandler());
         handlers.put(EndpointType.BOOKING_APPROVAL, new BookingApprovalHandler());
+        handlers.put(EndpointType.PROVISION_USER, new ProvisionUserHandler());
     }
 
     /**

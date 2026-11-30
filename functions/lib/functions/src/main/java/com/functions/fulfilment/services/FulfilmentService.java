@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.functions.events.models.EventData;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.forms.models.FormResponse;
 import com.functions.forms.repositories.FormsRepository;
@@ -29,7 +28,6 @@ import com.functions.fulfilment.models.fulfilmentEntities.StripeFulfilmentEntity
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSessionType;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.PyngMetadata;
 import com.functions.fulfilment.models.responses.GetFulfilmentEntityInfoResponse;
 import com.functions.fulfilment.models.responses.GetFulfilmentSessionInfoResponse;
 import com.functions.fulfilment.models.responses.GetNextFulfilmentEntityResponse;
@@ -81,7 +79,7 @@ public class FulfilmentService {
             for (String id : oldSessionIds) {
                 try {
                     if (shouldRetainPyngCheckout(id)) {
-                        logger.info("Skipping cleanup of in-progress PYNG_CHECKOUT session {}", id);
+                        logger.info("Skipping cleanup of PYNG_CHECKOUT session {}", id);
                         continue;
                     }
                     deleteFulfilmentSessionAndTempFormResponses(id);
@@ -100,21 +98,19 @@ public class FulfilmentService {
     }
 
     /**
-     * A Pyng checkout stays until polling has recorded a terminal payment status.
+     * Pyng sessions are removed by the fulfilment processor, not this cleanup.
+     * A session that cannot be read is kept, because it may be a Pyng checkout
+     * whose payment settles later.
      */
     private static boolean shouldRetainPyngCheckout(String fulfilmentSessionId) {
         try {
             Optional<FulfilmentSession> maybeSession = FulfilmentSessionRepository.getFulfilmentSession(
                     fulfilmentSessionId, Optional.empty());
-            if (maybeSession.isEmpty() || !(maybeSession.get() instanceof PyngCheckoutFulfilmentSession pyngSession)) {
-                return false;
-            }
-            PyngMetadata metadata = pyngSession.getPyngMetadata();
-            return metadata == null || metadata.getStatus() == null || !metadata.getStatus().isTerminal();
+            return maybeSession.isPresent() && maybeSession.get() instanceof PyngCheckoutFulfilmentSession;
         } catch (Exception e) {
-            logger.warn("Could not inspect fulfilment session {} before cleanup; deleting it",
+            logger.error("Could not inspect fulfilment session {} before cleanup; keeping it",
                     fulfilmentSessionId, e);
-            return false;
+            return true;
         }
     }
 
@@ -288,7 +284,7 @@ public class FulfilmentService {
             return Optional.of(new GetNextFulfilmentEntityResponse(
                     nextEntityId));
         } catch (FulfilmentSessionNotFoundException | FulfilmentEntityNotFoundException
-                | IllegalArgumentException | UnsupportedOperationException e) {
+                | IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
             throw e;
         } catch (Exception e) {
             logger.error("Failed to get next fulfilment entity for session ID: {}",
@@ -443,7 +439,7 @@ public class FulfilmentService {
             // Get the next entity
             return getNextFulfilmentEntity(fulfilmentSessionId, currentIndex);
         } catch (FulfilmentSessionNotFoundException | FulfilmentEntityNotFoundException
-                | IllegalArgumentException | UnsupportedOperationException e) {
+                | IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
             throw e;
         } catch (Exception e) {
             logger.error("Failed to get next fulfilment entity by current ID for session: {}",
@@ -532,7 +528,7 @@ public class FulfilmentService {
                 return ((EndFulfilmentEntity) entity).getUrl();
             case PYNG:
                 return ((PyngFulfilmentEntity) entity).getUrl();
-            case FORMS, WAITLIST:
+            case FORMS, WAITLIST, DETAILS:
                 return null;
             default:
                 logger.warn("Unknown entity type for URL retrieval: {}", entity.getType());
@@ -618,10 +614,29 @@ public class FulfilmentService {
             }
 
             String url = getEntityUrl(entity);
+            String checkoutUrl = null;
+            Integer quantity = null;
+            String ticketName = null;
+            Integer unitPriceCents = null;
+            String purchaserName = null;
+            String purchaserEmail = null;
+            if (fulfilmentSession instanceof PyngCheckoutFulfilmentSession pyngSession) {
+                if (entity.getType() == FulfilmentEntityType.PYNG && pyngSession.getPyngMetadata() != null) {
+                    checkoutUrl = pyngSession.getPyngMetadata().getHostedPageUrl();
+                }
+                if (entity.getType() == FulfilmentEntityType.DETAILS) {
+                    quantity = pyngSession.getNumTickets();
+                    ticketName = pyngSession.getEventTicketTypeName();
+                    unitPriceCents = pyngSession.getPrice();
+                    purchaserName = fulfilmentSession.getPurchaserName();
+                    purchaserEmail = fulfilmentSession.getPurchaserEmail();
+                }
+            }
 
             return Optional.of(new GetFulfilmentEntityInfoResponse(entity.getType(),
                     url, fulfilmentSession.getEventData().getEventId(),
-                    formId, formResponseId));
+                    formId, formResponseId, checkoutUrl, quantity, ticketName, unitPriceCents,
+                    purchaserName, purchaserEmail));
         } catch (Exception e) {
             logger.error(
                     "Failed to get fulfilment entity info for session ID: {} and entity ID: {}",
@@ -757,6 +772,13 @@ public class FulfilmentService {
                     FulfilmentSession fulfilmentSession = maybeFulfilmentSession.get();
                     logger.info("Fulfilment session found for ID: {}, session: {}", fulfilmentSessionId,
                             fulfilmentSession);
+                    // The fulfilment processor completes Pyng checkouts once Pyng settles them; deleting the
+                    // session here could lose a payment that settles later.
+                    if (fulfilmentSession instanceof PyngCheckoutFulfilmentSession) {
+                        logger.warn("completeFulfilmentSession: refusing to complete Pyng checkout session {}",
+                                fulfilmentSessionId);
+                        return false;
+                    }
                     Map<String, FulfilmentEntity> fulfilmentEntityMap = fulfilmentSession.getFulfilmentEntityMap();
 
                     FulfilmentEntity entity = fulfilmentEntityMap.get(fulfilmentEntityId);

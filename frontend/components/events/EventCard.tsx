@@ -5,8 +5,9 @@ import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
 import { getEventPriceDisplay } from "@/utilities/priceUtils";
 import { MapPinIcon } from "@heroicons/react/24/outline";
 import { Timestamp } from "firebase/firestore";
+import Image from "@/components/elements/AppImage";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import LoadingSkeletonEventCard from "../loading/LoadingSkeletonEventCard";
 import { UserInlineDisplay } from "../users/UserInlineDisplay";
 
@@ -35,32 +36,14 @@ type PreviewEventCardProps = EventCardBaseProps & {
 type EventCardProps = ClickableEventCardProps | PreviewEventCardProps;
 
 export default function EventCard(props: EventCardProps) {
-  const {
-    image,
-    thumbnail,
-    name,
-    organiser,
-    startTime,
-    location,
-    price,
-    loading,
-  } = props;
+  const { image, thumbnail, name, organiser, startTime, location, price, loading } = props;
 
   const [imageLoaded, setImageLoaded] = useState(false);
   const isCardClickable = props.isClickable !== false;
+  const cardImage = thumbnail || image;
 
-  // Preload images for better performance
-  useEffect(() => {
-    const imageToLoad = thumbnail || image;
-    if (imageToLoad) {
-      const img = new window.Image();
-      img.onload = () => setImageLoaded(true);
-      img.src = imageToLoad;
-    }
-  }, [image, thumbnail]);
-
-  const cardContent = (
-    <div className="bg-white text-left w-full hover:cursor-pointer hover:scale-[1.02] transition-all duration-300 md:min-w-72">
+  return (
+    <div className="relative bg-white text-left w-full hover:cursor-pointer hover:scale-[1.02] transition-all duration-300 md:min-w-72">
       {loading ? (
         <div className="w-full">
           <LoadingSkeletonEventCard />
@@ -68,22 +51,41 @@ export default function EventCard(props: EventCardProps) {
       ) : (
         <>
           <div
-            className={`w-full ${imageLoaded ? "opacity-100" : "opacity-0"} transition-opacity duration-300`}
+            className={`relative w-full overflow-hidden ${
+              imageLoaded ? "opacity-100" : "opacity-0"
+            } transition-opacity duration-300`}
             style={{
-              backgroundImage: imageLoaded ? `url(${thumbnail || image})` : "none",
-              backgroundSize: "cover",
-              backgroundPosition: "center center",
               aspectRatio: "1/1",
               borderRadius: "1rem",
             }}
-          ></div>
+          >
+            {cardImage ? (
+              <Image
+                src={cardImage}
+                alt=""
+                fill
+                // Matches the home grid: 1 column on mobile, 2 at md, 3 at lg, 4 from xl.
+                sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 33vw, 25vw"
+                className="object-cover object-center"
+                onLoad={() => setImageLoaded(true)}
+              />
+            ) : null}
+          </div>
           <div className="p-4">
             <div className="flex">
               <h4 className="font-light text-gray-500 text-xs">{timestampToEventCardDateString(startTime)}</h4>
               <h4 className="font-light text-gray-500 text-xs ml-auto">{getEventPriceDisplay(price)}</h4>
             </div>
-            <h2 className="text-lg font-semibold mt-0.5 whitespace-nowrap overflow-hidden text-core-text">{name}</h2>
-            <UserInlineDisplay organiser={organiser} isLinkEnabled={!isCardClickable} />
+            <h2 className="text-lg font-semibold mt-0.5 whitespace-nowrap overflow-hidden text-core-text">
+              {isCardClickable ? (
+                <Link href={`/event/${props.eventId}`} className="after:absolute after:inset-0">
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
+            </h2>
+            <UserInlineDisplay organiser={organiser} />
             <div className="mt-1 space-y-3">
               <div className="flex items-center ml-0.5">
                 <MapPinIcon className="w-4 shrink-0" />
@@ -95,10 +97,4 @@ export default function EventCard(props: EventCardProps) {
       )}
     </div>
   );
-
-  if (!isCardClickable) {
-    return cardContent;
-  }
-
-  return <Link href={`/event/${props.eventId}`}>{cardContent}</Link>;
 }

@@ -1,5 +1,16 @@
 # SPORTSHUB Agent Guide
 
+## Writing Rules
+
+Before you write any direct response to the user or any text in changes, follow these rules:
+
+- Write in ASD-STE100 Simplified Technical English.
+- Do not use techno-babble of any kind.
+- Do not physicalize things.
+- Always use the simplest phrase.
+- Do not use synonymous phrases for variety.
+- Use active voice.
+
 AGENTS.md loaded
 
 ## MOST CRITICAL NOTES
@@ -70,6 +81,14 @@ event-archival Python tests and does not cover the CLI.
 Read [docs/PATTERNS.md](docs/PATTERNS.md) before changing authentication,
 payments, function endpoints, Firestore transactions, or shared frontend/backend
 contracts.
+
+## Project Context
+
+For Pyng organiser fee collection, read
+[docs/projects/pyng-platform-fees.md](docs/projects/pyng-platform-fees.md).
+It records agreed product rules, dated evidence, open questions and delivery
+status. Keep it current when related decisions or implementation change; retain
+the distinction between proposals, provider confirmations and shipped behavior.
 
 ## Code Comments
 

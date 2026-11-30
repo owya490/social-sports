@@ -1,6 +1,5 @@
 "use client";
 
-import DownloadCsvButton from "@/components/DownloadCsvButton";
 import Loading from "@/components/loading/Loading";
 import RemoveAttendeeDialog from "@/components/organiser/event/attendee/RemoveAttendeeDialog";
 import { FormResponsesTable } from "@/components/organiser/event/forms/FormResponsesTable";
@@ -10,7 +9,11 @@ import { EMPTY_ORDER_DEFAULTS, Order, OrderAndTicketStatus, OrderAndTicketType }
 import { EMPTY_TICKET, Ticket } from "@/interfaces/TicketTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { Logger } from "@/observability/logger";
-import { ATTENDEE_CSV_HEADERS, buildAttendeeCsvData } from "@/services/src/attendee/attendeeCsvUtils";
+import {
+  ATTENDEE_CSV_HEADERS,
+  buildAttendeeCsvData,
+  buildAttendeeEmailList,
+} from "@/services/src/attendee/attendeeCsvUtils";
 import { addAttendee, setAttendeeTickets } from "@/services/src/attendee/attendeeService";
 import { getEventById, getPurchaserEmailHash } from "@/services/src/events/eventsService";
 import {
@@ -50,6 +53,7 @@ import {
   mergeOrderTicketsByOrderId,
   type RegistrationUpdateIssue,
 } from "./registrationLiveUpdates";
+import { AttendeeListActions } from "./AttendeeListActions";
 import { EventHubPanel } from "./EventHubPanel";
 import { EventHubTeams } from "./EventHubTeams";
 import {
@@ -744,6 +748,10 @@ export function EventHubAttendees({
     () => buildAttendeeCsvData(filteredApprovedMap),
     [filteredApprovedMap]
   );
+  const attendeeEmails = useMemo(
+    () => buildAttendeeEmailList(filteredApprovedMap),
+    [filteredApprovedMap]
+  );
 
   return (
     <EventHubStage>
@@ -762,7 +770,7 @@ export function EventHubAttendees({
 
       <div className="pb-4 space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-foreground font-sans tabular-nums">
+          <p className="min-w-0 text-sm font-semibold text-foreground font-sans tabular-nums">
             {goingCount} Going
             {capacity > 0 ? (
               <span className="text-foreground-muted font-normal">
@@ -772,11 +780,11 @@ export function EventHubAttendees({
               </span>
             ) : null}
           </p>
-          <DownloadCsvButton
-            compact
-            data={approvedAttendeesCsvData}
-            headers={ATTENDEE_CSV_HEADERS}
-            filename={`Attendees_${eventId}.csv`}
+          <AttendeeListActions
+            emails={attendeeEmails}
+            csvData={approvedAttendeesCsvData}
+            csvHeaders={ATTENDEE_CSV_HEADERS}
+            csvFilename={`Attendees_${eventId}.csv`}
           />
         </div>
         <div
@@ -850,7 +858,7 @@ export function EventHubAttendees({
             ) : null}
             <EventHubPrimaryButton onClick={() => setIsAddOpen(true)}>
               <PlusIcon className="h-4 w-4" aria-hidden />
-              Add attendee
+              <span className="sr-only sm:not-sr-only">Add attendee</span>
             </EventHubPrimaryButton>
             </div>
           )

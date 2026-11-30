@@ -1,6 +1,7 @@
 package com.functions.fulfilment.services;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
@@ -13,9 +14,9 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.Map;
@@ -35,15 +36,15 @@ import com.functions.events.repositories.EventsRepository;
 import com.functions.fulfilment.models.PaymentProvider;
 import com.functions.fulfilment.models.FulfilmentInitialisationScope;
 import com.functions.fulfilment.models.InitialisedFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentEntities.EndFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.NotFoundException;
 import com.google.cloud.firestore.Transaction;
 import com.functions.fulfilment.models.fulfilmentSession.WaitlistFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
-import com.functions.fulfilment.pyng.PyngHostedCheckout;
-import com.functions.fulfilment.pyng.PyngService;
 import com.functions.fulfilment.repositories.FulfilmentSessionRepository;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.models.responses.CreateStripeCheckoutSessionResponse;
@@ -120,6 +121,22 @@ public class FulfilmentServiceTest {
         sessions.verify(() -> FulfilmentSessionRepository.createFulfilmentSession(
                 anyString(), isA(WaitlistFulfilmentSession.class), any()), times(2));
         events.verify(() -> EventsRepository.getEventById(anyString()), times(0));
+        stripe.verifyNoInteractions();
+    }
+
+    @Test
+    public void rejectsPyngForOrganisersOutsideTheAllowlist() throws Exception {
+        EventData event = availableEvent(true);
+        events.when(() -> EventsRepository.getActiveEventById("event-1")).thenReturn(Optional.of(event));
+
+        try {
+            FulfilmentInitialisationService.initialise(
+                    "event-1", 1, "ticket-1", PaymentProvider.PYNG, GUEST);
+            fail("Expected Pyng rejection");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("Pyng"));
+        }
+        sessions.verifyNoInteractions();
         stripe.verifyNoInteractions();
     }
 
@@ -235,31 +252,6 @@ public class FulfilmentServiceTest {
         }
         sessions.verify(() -> FulfilmentSessionRepository.getFulfilmentSession(anyString(), any()), times(0));
         events.verify(() -> EventsRepository.getEventById(anyString()), times(0));
-    }
-
-    @Test
-    public void guestPyngInitialisationRetainsTheValidatedPrivateEventAndHostedPaymentStep() throws Exception {
-        EventData event = availableEvent(true);
-        event.setIsPrivate(true);
-        event.getEventTicketTypes().get("ticket-1").setVacancy(2);
-        events.when(() -> EventsRepository.getActiveEventById("event-1")).thenReturn(Optional.of(event));
-        AtomicReference<FulfilmentSession> persisted = captureSession();
-        PyngHostedCheckout checkout = mock(PyngHostedCheckout.class);
-        when(checkout.checkoutSessionId()).thenReturn("pyng-session");
-        when(checkout.hostedPageUrl()).thenReturn("https://checkout.example/pyng");
-        try (MockedStatic<PyngService> pyng = mockStatic(PyngService.class)) {
-            pyng.when(() -> PyngService.createHostedCheckout(any())).thenReturn(checkout);
-            InitialisedFulfilmentSession result = FulfilmentInitialisationService.initialise(
-                    "event-1", 1, "ticket-1", PaymentProvider.PYNG, GUEST);
-            var saved = (PyngCheckoutFulfilmentSession) persisted.get();
-            assertSame(event, saved.getEventData());
-            assertEquals(result.fulfilmentSessionId(), saved.getId());
-            assertEquals(saved.getFulfilmentEntityIds().get(0), result.firstFulfilmentEntityId());
-            assertEquals(FulfilmentEntityType.PYNG, firstEntity(saved));
-            assertEquals("pyng-session", saved.getPyngMetadata().getCheckoutSessionId());
-            pyng.verify(() -> PyngService.createHostedCheckout(saved));
-        }
-        stripe.verifyNoInteractions();
     }
 
     @Test
@@ -392,6 +384,43 @@ public class FulfilmentServiceTest {
 
     private FulfilmentEntityType firstEntity(FulfilmentSession session) {
         return session.getFulfilmentEntityMap().get(session.getFulfilmentEntityIds().get(0)).getType();
+    }
+
+    @Test
+    public void cleanupDeletesOldSessionsButKeepsPyngAndUnreadableOnes() throws Exception {
+        sessions.when(() -> FulfilmentSessionRepository.listFulfilmentSessionIdsOlderThan(any()))
+                .thenReturn(List.of("checkout-1", "pyng-1", "unreadable-1"));
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("checkout-1"), any()))
+                .thenReturn(Optional.of(mock(CheckoutFulfilmentSession.class)));
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("pyng-1"), any()))
+                .thenReturn(Optional.of(mock(PyngCheckoutFulfilmentSession.class)));
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("unreadable-1"), any()))
+                .thenThrow(new Exception("read failed"));
+
+        assertEquals(1, FulfilmentService.cleanupOldFulfilmentSessions(30));
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("checkout-1"));
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("pyng-1"), times(0));
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("unreadable-1"), times(0));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void completeFulfilmentSessionRefusesAPyngCheckout() throws Exception {
+        Transaction transaction = mock(Transaction.class);
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession("session-1", Optional.of(transaction)))
+                .thenReturn(Optional.of(PyngCheckoutFulfilmentSession.builder()
+                        .id("session-1")
+                        .fulfilmentEntityIds(List.of("end-1"))
+                        .fulfilmentEntityMap(Map.of("end-1", EndFulfilmentEntity.builder().build()))
+                        .build()));
+        try (MockedStatic<FirebaseService> firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(() -> FirebaseService.createFirestoreTransaction(any(Transaction.Function.class)))
+                    .thenAnswer(invocation -> ((Transaction.Function<?>) invocation.getArgument(0))
+                            .updateCallback(transaction));
+
+            assertFalse(FulfilmentService.completeFulfilmentSession("session-1", "end-1"));
+        }
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession(eq("session-1"), any()), times(0));
     }
 
     private void assertUnavailable() throws Exception {

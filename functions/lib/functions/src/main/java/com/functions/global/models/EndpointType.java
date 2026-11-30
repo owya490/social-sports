@@ -8,12 +8,18 @@ import com.functions.attendee.models.responses.GetEventAttendeeNamesResponse;
 import com.functions.attendee.models.responses.SetAttendeeTicketsResponse;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.requests.GetEventByIdRequest;
+import com.functions.events.models.requests.GetPartnerEventCollectionRequest;
+import com.functions.events.models.requests.GetPartnerEventRequest;
 import com.functions.events.models.requests.GetPartnerEventsRequest;
 import com.functions.events.models.requests.GetSyrioEventsRequest;
 import com.functions.events.models.requests.CreateRecurrenceTemplateRequest;
+import com.functions.events.models.requests.DeleteRecurrenceTemplateRequest;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.CreateRecurrenceTemplateResponse;
+import com.functions.events.models.responses.DeleteRecurrenceTemplateResponse;
 import com.functions.events.models.responses.GetEventByIdResponse;
+import com.functions.events.models.responses.GetPartnerEventCollectionResponse;
+import com.functions.events.models.responses.GetPartnerEventResponse;
 import com.functions.events.models.responses.GetPartnerEventsResponse;
 import com.functions.events.models.responses.GetSyrioEventsResponse;
 import com.functions.events.models.responses.CreateEventResponse;
@@ -22,6 +28,8 @@ import com.functions.forms.models.requests.SaveTempFormResponseRequest;
 import com.functions.forms.models.responses.SaveTempFormResponseResponse;
 import com.functions.fulfilment.models.requests.CompleteFulfilmentSessionRequest;
 import com.functions.fulfilment.models.requests.GetFulfilmentEntityInfoRequest;
+import com.functions.fulfilment.models.requests.RefreshPyngCheckoutRequest;
+import com.functions.fulfilment.models.requests.UpdateFulfilmentPurchaserRequest;
 import com.functions.fulfilment.models.requests.GetFulfilmentSessionInfoRequest;
 import com.functions.fulfilment.models.requests.GetNextFulfilmentEntityRequest;
 import com.functions.fulfilment.models.requests.GetPrevFulfilmentEntityRequest;
@@ -29,6 +37,8 @@ import com.functions.fulfilment.models.requests.InitCheckoutFulfilmentSessionReq
 import com.functions.fulfilment.models.requests.InitPartnerFulfilmentSessionRequest;
 import com.functions.fulfilment.models.requests.UpdateFulfilmentEntityWithFormResponseIdRequest;
 import com.functions.fulfilment.models.responses.GetFulfilmentEntityInfoResponse;
+import com.functions.fulfilment.models.responses.RefreshPyngCheckoutResponse;
+import com.functions.fulfilment.models.responses.UpdateFulfilmentPurchaserResponse;
 import com.functions.fulfilment.models.responses.GetFulfilmentSessionInfoResponse;
 import com.functions.fulfilment.models.responses.GetNextFulfilmentEntityResponse;
 import com.functions.fulfilment.models.responses.GetPrevFulfilmentEntityResponse;
@@ -44,6 +54,10 @@ import com.functions.tickets.models.responses.get.GetOrderResponse;
 import com.functions.tickets.models.responses.get.GetOrdersByEventResponse;
 import com.functions.waitlist.models.requests.UpdateFulfilmentEntityWithWaitlistDataRequest;
 import com.functions.waitlist.models.responses.UpdateFulfilmentEntityWithWaitlistDataResponse;
+import com.functions.users.models.requests.GetPartnerUserRequest;
+import com.functions.users.models.requests.ProvisionUserRequest;
+import com.functions.users.models.responses.GetPartnerUserResponse;
+import com.functions.users.models.responses.ProvisionUserResponse;
 import com.functions.wrapped.models.requests.GetWrappedRequest;
 import com.functions.wrapped.models.responses.GetWrappedResponse;
 
@@ -67,6 +81,8 @@ public enum EndpointType {
             AuthLevel.AUTHENTICATED),
     UPDATE_RECURRENCE_TEMPLATE(UpdateRecurrenceTemplateRequest.class, UpdateRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),
+    DELETE_RECURRENCE_TEMPLATE(DeleteRecurrenceTemplateRequest.class, DeleteRecurrenceTemplateResponse.class,
+            AuthLevel.AUTHENTICATED),
     INIT_FULFILMENT_SESSION(InitCheckoutFulfilmentSessionRequest.class, InitCheckoutFulfilmentSessionResponse.class,
             AuthLevel.PUBLIC),
     INIT_PARTNER_FULFILMENT_SESSION(InitPartnerFulfilmentSessionRequest.class,
@@ -82,6 +98,9 @@ public enum EndpointType {
     GET_FULFILMENT_ENTITY_INFO(GetFulfilmentEntityInfoRequest.class, GetFulfilmentEntityInfoResponse.class,
             AuthLevel.PUBLIC),
     COMPLETE_FULFILMENT_SESSION(CompleteFulfilmentSessionRequest.class, String.class, AuthLevel.PUBLIC),
+    UPDATE_FULFILMENT_PURCHASER(UpdateFulfilmentPurchaserRequest.class, UpdateFulfilmentPurchaserResponse.class,
+            AuthLevel.PUBLIC),
+    REFRESH_PYNG_CHECKOUT(RefreshPyngCheckoutRequest.class, RefreshPyngCheckoutResponse.class, AuthLevel.PUBLIC),
     /** An organiser reading their own wrapped data. */
     GET_SPORTSHUB_WRAPPED(GetWrappedRequest.class, GetWrappedResponse.class, AuthLevel.AUTHENTICATED),
     /** Anyone opening a wrapped share link. The wrappedId is the capability. */
@@ -92,6 +111,10 @@ public enum EndpointType {
     // token. TODO: give Syrio its own API-key auth scheme as a follow-up.
     GET_SYRIO_EVENTS(GetSyrioEventsRequest.class, GetSyrioEventsResponse.class, AuthLevel.PUBLIC),
     GET_PARTNER_EVENTS(GetPartnerEventsRequest.class, GetPartnerEventsResponse.class, AuthLevel.PARTNER),
+    GET_PARTNER_EVENT(GetPartnerEventRequest.class, GetPartnerEventResponse.class, AuthLevel.PARTNER),
+    GET_PARTNER_EVENT_COLLECTION(GetPartnerEventCollectionRequest.class, GetPartnerEventCollectionResponse.class,
+            AuthLevel.PARTNER),
+    GET_PARTNER_USER(GetPartnerUserRequest.class, GetPartnerUserResponse.class, AuthLevel.PARTNER),
     GET_EVENT_BY_ID(GetEventByIdRequest.class, GetEventByIdResponse.class, AuthLevel.PUBLIC),
     GET_ORDER(GetOrderRequest.class, GetOrderResponse.class, AuthLevel.AUTHENTICATED),
     GET_TICKET(GetTicketRequest.class, Ticket.class, AuthLevel.AUTHENTICATED),
@@ -100,7 +123,8 @@ public enum EndpointType {
     SET_ATTENDEE_TICKETS(SetAttendeeTicketsRequest.class, SetAttendeeTicketsResponse.class, AuthLevel.AUTHENTICATED),
     GET_EVENT_ATTENDEE_NAMES(GetEventAttendeeNamesRequest.class, GetEventAttendeeNamesResponse.class,
             AuthLevel.PUBLIC),
-    BOOKING_APPROVAL(BookingApprovalRequest.class, BookingApprovalResponse.class, AuthLevel.AUTHENTICATED);
+    BOOKING_APPROVAL(BookingApprovalRequest.class, BookingApprovalResponse.class, AuthLevel.AUTHENTICATED),
+    PROVISION_USER(ProvisionUserRequest.class, ProvisionUserResponse.class, AuthLevel.AUTHENTICATED);
 
     private final Class<?> requestClass;
     private final Class<?> responseClass;

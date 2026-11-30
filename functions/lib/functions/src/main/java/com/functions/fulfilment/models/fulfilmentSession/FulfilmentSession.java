@@ -2,6 +2,7 @@ package com.functions.fulfilment.models.fulfilmentSession;
 
 import static com.functions.utils.JavaUtils.objectMapper;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import org.slf4j.LoggerFactory;
 
 import com.functions.events.models.EventData;
 import com.functions.fulfilment.models.fulfilmentEntities.DelayedStripeFulfilmentEntity;
+import com.functions.fulfilment.models.fulfilmentEntities.DetailsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.EndFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
@@ -62,6 +64,10 @@ public abstract class FulfilmentSession {
      */
     @Builder.Default
     private Boolean isFulfilmentSessionCrystalised = false;
+
+    private FulfilmentSessionStatus status;
+    private String purchaserEmail;
+    private String purchaserName;
 
     private static final Logger logger = LoggerFactory.getLogger(FulfilmentSession.class);
 
@@ -117,6 +123,9 @@ public abstract class FulfilmentSession {
                     case PYNG:
                         entity = objectMapper.readValue(json, PyngFulfilmentEntity.class);
                         break;
+                    case DETAILS:
+                        entity = objectMapper.readValue(json, DetailsFulfilmentEntity.class);
+                        break;
                     default:
                         throw new IllegalArgumentException(
                                 "Unknown FulfilmentEntity type: " + entityData.get("type"));
@@ -141,6 +150,9 @@ public abstract class FulfilmentSession {
 
         Integer numTickets = getInteger(snapshot, "numTickets");
         Integer price = getInteger(snapshot, "price");
+        FulfilmentSessionStatus status = status(snapshot.getString("status"));
+        String purchaserEmail = snapshot.getString("purchaserEmail");
+        String purchaserName = snapshot.getString("purchaserName");
         boolean isFulfilmentSessionCrystalised = Boolean.TRUE.equals(
                 snapshot.getBoolean("isFulfilmentSessionCrystalised"));
 
@@ -157,6 +169,9 @@ public abstract class FulfilmentSession {
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
                         .price(price)
+                        .status(status)
+                        .purchaserEmail(purchaserEmail)
+                        .purchaserName(purchaserName)
                         .isFulfilmentSessionCrystalised(isFulfilmentSessionCrystalised)
                         .build();
             case BOOKING_APPROVAL:
@@ -170,11 +185,14 @@ public abstract class FulfilmentSession {
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
                         .price(price)
+                        .status(status)
+                        .purchaserEmail(purchaserEmail)
+                        .purchaserName(purchaserName)
                         .isFulfilmentSessionCrystalised(isFulfilmentSessionCrystalised)
                         .build();
             case WAITLIST:
                 return WaitlistFulfilmentSession.builder()
-                        .eventData(objectMapper.convertValue(snapshot.get("eventData"), 
+                        .eventData(objectMapper.convertValue(snapshot.get("eventData"),
                             EventData.class))
                         .fulfilmentSessionStartTime(
                             snapshot.getTimestamp("fulfilmentSessionStartTime"))
@@ -182,6 +200,9 @@ public abstract class FulfilmentSession {
                         .numTickets(numTickets)
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .price(price)
+                        .status(status)
+                        .purchaserEmail(purchaserEmail)
+                        .purchaserName(purchaserName)
                         .isFulfilmentSessionCrystalised(isFulfilmentSessionCrystalised)
                         .build();
             case PYNG_CHECKOUT:
@@ -199,7 +220,11 @@ public abstract class FulfilmentSession {
                         .numTickets(numTickets)
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
+                        .price(price)
                         .pyngMetadata(pyngMetadata)
+                        .status(status)
+                        .purchaserEmail(purchaserEmail)
+                        .purchaserName(purchaserName)
                         .isFulfilmentSessionCrystalised(isFulfilmentSessionCrystalised)
                         .build();
             default:
@@ -208,11 +233,19 @@ public abstract class FulfilmentSession {
         }
     }
 
+    public static FulfilmentSession fromJson(String json) throws IOException {
+        return FulfilmentSessionParser.parse(json);
+    }
+
     /**
      * Firestore stores integers as longs and does not distinguish the two.
      */
     private static Integer getInteger(DocumentSnapshot snapshot, String field) {
         Long value = snapshot.getLong(field);
         return value == null ? null : value.intValue();
+    }
+
+    private static FulfilmentSessionStatus status(String value) {
+        return value == null || value.isBlank() ? null : FulfilmentSessionStatus.valueOf(value);
     }
 }
