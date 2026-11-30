@@ -15,21 +15,6 @@ import com.google.cloud.functions.HttpResponse;
 public class EmailReminderCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(EmailReminderCronEndpoint.class);
 
-    @FunctionalInterface
-    interface ReminderRunner {
-        void run() throws Exception;
-    }
-
-    private final ReminderRunner reminderRunner;
-
-    public EmailReminderCronEndpoint() {
-        this(EmailService::sendUpcomingEventReminders);
-    }
-
-    EmailReminderCronEndpoint(ReminderRunner reminderRunner) {
-        this.reminderRunner = reminderRunner;
-    }
-
     @Override
     public void service(HttpRequest request, HttpResponse response) throws Exception {
         response.appendHeader("Access-Control-Allow-Origin", "*");
@@ -52,7 +37,7 @@ public class EmailReminderCronEndpoint extends AbstractConfiguredHttpFunction {
         }
 
         try {
-            reminderRunner.run();
+            EmailService.sendUpcomingEventReminders();
         } catch (Exception e) {
             logger.error("Error during email reminder pass", e);
             response.setStatusCode(500);
