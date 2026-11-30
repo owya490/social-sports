@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.functions.events.models.EventData;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.forms.models.FormResponse;
 import com.functions.forms.repositories.FormsRepository;
@@ -100,6 +99,8 @@ public class FulfilmentService {
 
     /**
      * Pyng sessions are removed by the fulfilment processor, not this cleanup.
+     * A session that cannot be read is kept, because it may be a Pyng checkout
+     * whose payment settles later.
      */
     private static boolean shouldRetainPyngCheckout(String fulfilmentSessionId) {
         try {
@@ -107,9 +108,9 @@ public class FulfilmentService {
                     fulfilmentSessionId, Optional.empty());
             return maybeSession.isPresent() && maybeSession.get() instanceof PyngCheckoutFulfilmentSession;
         } catch (Exception e) {
-            logger.warn("Could not inspect fulfilment session {} before cleanup; deleting it",
+            logger.error("Could not inspect fulfilment session {} before cleanup; keeping it",
                     fulfilmentSessionId, e);
-            return false;
+            return true;
         }
     }
 
