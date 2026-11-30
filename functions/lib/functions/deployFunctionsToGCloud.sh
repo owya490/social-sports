@@ -10,6 +10,7 @@
 # stripeWebhookEndpoint
 # explainErrorAlert
 # processFulfilmentSession
+# emailReminderCron
 
 # Check if the function name is valid and it should be a list of function name and another list of endpoint class name
 
@@ -23,6 +24,7 @@ VALID_FUNCTIONS=(
     "stripeWebhookEndpoint"
     "explainErrorAlert"
     "processFulfilmentSession"
+    "emailReminderCron"
 )
 
 VALID_ENDPOINTS=(
@@ -35,6 +37,7 @@ VALID_ENDPOINTS=(
     "com.functions.stripe.controllers.StripeWebhookEndpoint"
     "com.functions.alerts.controllers.ExplainErrorAlertEndpoint"
     "com.functions.fulfilment.controllers.ProcessFulfilmentSessionEndpoint"
+    "com.functions.emails.controllers.EmailReminderCronEndpoint"
 )
 
 ERROR_LOG_ALERTS_TOPIC="error-log-alerts"
@@ -118,6 +121,11 @@ fi
 
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
     TRIGGER_ARGS=(--gen2 --trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
+fi
+
+if [ "$FUNCTION_NAME" == "emailReminderCron" ]; then
+    TRIGGER_ARGS=(--trigger-http --no-allow-unauthenticated)
+    EXTRA_DEPLOY_ARGS=(--timeout 540s)
 fi
 
 echo "Deploying $FUNCTION_NAME (Entry point: $ENDPOINT_CLASS_NAME) to $ENVIRONMENT under project $PROJECT_NAME"

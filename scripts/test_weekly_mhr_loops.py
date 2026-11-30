@@ -146,6 +146,10 @@ class BackendLogCountTest(unittest.TestCase):
         self.assertIn("Successfully sent event reminder for eventId=", mhr.LOG_QUERIES["reminder_ok"])
         self.assertNotIn("Sending Loops transactional email", mhr.LOG_QUERIES["reminder_ok"])
 
+    def test_reminder_queries_read_the_python_and_java_services(self) -> None:
+        for name in ("reminder_ok", "reminder_fail"):
+            self.assertIn('service_name=("email-reminder" OR "emailremindercron")', mhr.LOG_QUERIES[name])
+
 
 if __name__ == "__main__":
     unittest.main()

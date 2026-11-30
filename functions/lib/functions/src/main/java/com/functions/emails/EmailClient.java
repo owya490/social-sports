@@ -1,13 +1,16 @@
 package com.functions.emails;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.util.EntityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -120,6 +123,29 @@ public class EmailClient {
         }
     }
     
+    /**
+     * Sends one Loops request and returns the response body as the result message. Automatic retries are
+     * off because a repeated request can send the same email twice.
+     *
+     * @param jsonBody The Loops request body
+     * @throws IOException if the request fails
+     */
+    static HttpResponseResult sendLoopsRequestOnce(String jsonBody) throws IOException {
+        if (LOOPS_API_KEY == null) {
+            throw new IOException("LOOPS_API_KEY is not set.");
+        }
+
+        HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
+        post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
+        post.setEntity(new StringEntity(jsonBody, ContentType.APPLICATION_JSON));
+
+        try (CloseableHttpClient client = HttpClients.custom().disableAutomaticRetries().build();
+                CloseableHttpResponse response = client.execute(post)) {
+            String body = response.getEntity() == null ? "" : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            return new HttpResponseResult(response.getStatusLine().getStatusCode(), body);
+        }
+    }
+
     private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
         HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
         post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
