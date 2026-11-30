@@ -9,6 +9,7 @@
 # globalAppController
 # stripeWebhookEndpoint
 # explainErrorAlert
+# emailReminderCron
 
 # Check if the function name is valid and it should be a list of function name and another list of endpoint class name
 
@@ -21,6 +22,7 @@ VALID_FUNCTIONS=(
     "globalAppController"
     "stripeWebhookEndpoint"
     "explainErrorAlert"
+    "emailReminderCron"
 )
 
 VALID_ENDPOINTS=(
@@ -32,6 +34,7 @@ VALID_ENDPOINTS=(
     "com.functions.global.controllers.GlobalAppController"
     "com.functions.stripe.controllers.StripeWebhookEndpoint"
     "com.functions.alerts.controllers.ExplainErrorAlertEndpoint"
+    "com.functions.emails.controllers.EmailReminderCronEndpoint"
 )
 
 ERROR_LOG_ALERTS_TOPIC="error-log-alerts"
@@ -110,6 +113,11 @@ elif [ "$ENVIRONMENT" == "prod" ] && [ "$FUNCTION_NAME" == "stripeWebhookEndpoin
         --max-instances 5
         --cpu 0.5
     )
+fi
+
+# Matches the Python email_reminder timeout_sec=540.
+if [ "$FUNCTION_NAME" == "emailReminderCron" ]; then
+    EXTRA_DEPLOY_ARGS=(--timeout 540s)
 fi
 
 echo "Deploying $FUNCTION_NAME (Entry point: $ENDPOINT_CLASS_NAME) to $ENVIRONMENT under project $PROJECT_NAME"

@@ -2,10 +2,17 @@ package com.functions.emails;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 
 import org.slf4j.Logger;
@@ -18,13 +25,19 @@ import com.functions.utils.UrlUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.QueryDocumentSnapshot;
 
 /**
  * Service for sending emails related to events.
- * Handles waitlist confirmations, waitlist notifications, and purchase confirmations.
+ * Handles waitlist confirmations, waitlist notifications, purchase confirmations,
+ * and the daily event reminder.
  */
 public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
+    private static final ZoneId SYDNEY_TIMEZONE = ZoneId.of("Australia/Sydney");
+    private static final DateTimeFormatter REMINDER_RUN_DATE =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm:ss");
+    private static final String EVENT_REMINDER_TEMPLATE_ID = "cm5dwlbsj034sasyzg1w6sg39";
 
     @FunctionalInterface
     interface PurchaseEmailSender {
@@ -644,4 +657,320 @@ public class EmailService {
             }
         return sent;
     }
+
+    /**
+     * Sends reminder emails for active public and private events that start tomorrow in Sydney.
+     * Orders and tickets are the source of truth for attendees. Invoked by the daily noon cron.
+     */
+    public static void sendUpcomingEventReminderEmails() throws Exception {
+        LocalDate tomorrow = ZonedDateTime.now(SYDNEY_TIMEZONE).toLocalDate().plusDays(1);
+        sendUpcomingEventReminderEmails(FirebaseService.getFirestore(), tomorrow);
+    }
+
+    private static String reminderRunDateLabel(LocalDate tomorrow) {
+        return tomorrow.atStartOfDay().format(REMINDER_RUN_DATE);
+    }
+
+    private static LocalDate sydneyLocalDate(Timestamp timestamp) {
+        return timestamp.toSqlTimestamp().toInstant().atZone(SYDNEY_TIMEZONE).toLocalDate();
+    }
+
+    private static String combinePurchaserNames(List<String> names) {
+        StringBuilder combined = new StringBuilder();
+        for (String name : names) {
+            combined.append(" and ").append(name);
+        }
+        String value = combined.toString();
+        return value.startsWith(" and ") ? value.substring(" and ".length()) : value;
+    }
+
+    private static void sendUpcomingEventReminderEmails(Firestore db, LocalDate tomorrow) throws Exception {
+        logger.info("Sending reminder emails for events for date " + reminderRunDateLabel(tomorrow));
+        List<EventReminder> events = new ArrayList<>();
+        events.addAll(activeEventsStartingOn(db, tomorrow, false));
+        events.addAll(activeEventsStartingOn(db, tomorrow, true));
+        logger.info("Events starting tomorrow: " + formatEventIds(events));
+
+        for (EventReminder event : events) {
+            for (ReminderPurchaser purchaser : event.purchasers) {
+                sendReminderEmail(
+                        purchaser.email,
+                        combinePurchaserNames(purchaser.names),
+                        event.eventName,
+                        event.eventId,
+                        event.startDate,
+                        event.endDate,
+                        event.location);
+            }
+        }
+    }
+
+    private static List<EventReminder> activeEventsStartingOn(Firestore db, LocalDate tomorrow, boolean isPrivate)
+            throws Exception {
+        List<EventReminder> matches = new ArrayList<>();
+        String visibility = isPrivate ? CollectionPaths.PRIVATE : CollectionPaths.PUBLIC;
+        List<QueryDocumentSnapshot> events = db.collection(CollectionPaths.EVENTS)
+                .document(CollectionPaths.ACTIVE)
+                .collection(visibility)
+                .get()
+                .get()
+                .getDocuments();
+
+        for (QueryDocumentSnapshot event : events) {
+            String eventId = event.getId();
+            Timestamp startDateField;
+            try {
+                startDateField = event.getTimestamp("startDate");
+            } catch (Exception e) {
+                logger.error("Failed to get timestamp for event {}: {}", eventId, e.toString());
+                continue;
+            }
+            if (startDateField == null) {
+                logger.warn("Event {} is missing startDate, skipping", eventId);
+                continue;
+            }
+
+            LocalDate eventStartDate;
+            try {
+                eventStartDate = sydneyLocalDate(startDateField);
+            } catch (Exception e) {
+                logger.error("Failed to get timestamp for event {}: {}", eventId, e.toString());
+                continue;
+            }
+            if (!eventStartDate.equals(tomorrow)) {
+                continue;
+            }
+
+            Timestamp endDateField;
+            try {
+                endDateField = event.getTimestamp("endDate");
+            } catch (Exception e) {
+                logger.error("Failed to format dates for event {}: {}", eventId, e.toString());
+                continue;
+            }
+            if (endDateField == null) {
+                logger.warn("Event {} is missing endDate, skipping", eventId);
+                continue;
+            }
+
+            String startDateString;
+            String endDateString;
+            try {
+                startDateString = TimeUtils.formatTimestampForEmail(startDateField);
+                endDateString = TimeUtils.formatTimestampForEmail(endDateField);
+            } catch (Exception e) {
+                logger.error("Failed to format dates for event {}: {}", eventId, e.toString());
+                continue;
+            }
+
+            logger.info("{} is starting tomorrow", eventId);
+            matches.add(new EventReminder(
+                    eventId,
+                    stringOrEmpty(event, "name"),
+                    startDateString,
+                    endDateString,
+                    stringOrEmpty(event, "location"),
+                    collectPurchasers(db, eventId)));
+        }
+        return matches;
+    }
+
+    private static List<ReminderPurchaser> collectPurchasers(Firestore db, String eventId) throws InterruptedException {
+        DocumentSnapshot eventMetadata;
+        try {
+            eventMetadata = db.collection(CollectionPaths.EVENTS_METADATA)
+                    .document(eventId)
+                    .get()
+                    .get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } catch (Exception e) {
+            logger.error("Error getting event details. eventId={} error={}", eventId, e.toString());
+            return List.of();
+        }
+        if (!eventMetadata.exists()) {
+            logger.warn("Event metadata missing. eventId={}", eventId);
+            return List.of();
+        }
+
+        List<String> orderIds;
+        try {
+            orderIds = stringListField(eventMetadata, "orderIds");
+        } catch (Exception e) {
+            logger.error("Error getting event details. eventId={} error={}", eventId, e.toString());
+            return List.of();
+        }
+
+        Map<String, Set<String>> purchaserByEmail = new TreeMap<>();
+        for (String orderId : orderIds) {
+            try {
+                addApprovedPurchaser(db, eventId, orderId, purchaserByEmail);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw e;
+            } catch (Exception e) {
+                logger.error("Error getting event details. eventId={} error={}", eventId, e.toString());
+            }
+        }
+
+        List<ReminderPurchaser> purchasers = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> entry : purchaserByEmail.entrySet()) {
+            purchasers.add(new ReminderPurchaser(entry.getKey(), List.copyOf(entry.getValue())));
+        }
+        return purchasers;
+    }
+
+    private static void addApprovedPurchaser(
+            Firestore db,
+            String eventId,
+            String orderId,
+            Map<String, Set<String>> purchaserByEmail) throws Exception {
+        DocumentSnapshot maybeOrder = db.collection(CollectionPaths.ORDERS)
+                .document(orderId)
+                .get()
+                .get();
+        if (!maybeOrder.exists()) {
+            logger.warn(
+                    "Order missing while collecting reminder attendees. eventId={} orderId={}",
+                    eventId, orderId);
+            return;
+        }
+        if (!"APPROVED".equals(maybeOrder.get("status"))) {
+            return;
+        }
+
+        int approvedTicketCount = 0;
+        for (String ticketId : stringListField(maybeOrder, "tickets")) {
+            DocumentSnapshot maybeTicket = db.collection(CollectionPaths.TICKETS)
+                    .document(ticketId)
+                    .get()
+                    .get();
+            if (!maybeTicket.exists()) {
+                logger.warn(
+                        "Ticket missing while collecting reminder attendees. eventId={} ticketId={}",
+                        eventId, ticketId);
+                continue;
+            }
+            if (eventId.equals(maybeTicket.get("eventId"))
+                    && "APPROVED".equals(maybeTicket.get("status"))) {
+                approvedTicketCount++;
+            }
+        }
+        if (approvedTicketCount <= 0) {
+            return;
+        }
+
+        Object rawEmail = maybeOrder.get("email");
+        if (!(rawEmail instanceof String) || ((String) rawEmail).isEmpty()) {
+            return;
+        }
+        String purchaserEmail = (String) rawEmail;
+
+        Object rawName = maybeOrder.get("fullName");
+        String purchaserName;
+        if (rawName == null) {
+            purchaserName = "";
+        } else if (rawName instanceof String) {
+            purchaserName = ((String) rawName).strip();
+        } else {
+            logger.warn("Order fullName is not a string. eventId={} orderId={}", eventId, orderId);
+            return;
+        }
+        if (purchaserName.isEmpty()) {
+            purchaserName = purchaserEmail;
+        }
+        purchaserByEmail.computeIfAbsent(purchaserEmail, ignored -> new TreeSet<>()).add(purchaserName);
+    }
+
+    private static void sendReminderEmail(
+            String email,
+            String name,
+            String eventName,
+            String eventId,
+            String startDate,
+            String endDate,
+            String location) throws InterruptedException {
+        Map<String, String> variables = Map.of(
+                "name", name,
+                "eventName", eventName,
+                "eventId", eventId,
+                "startDate", startDate,
+                "endDate", endDate,
+                "location", location);
+        logger.info(
+                "Sending Loops transactional email with id {} to {} for eventId {}",
+                EVENT_REMINDER_TEMPLATE_ID, email, eventId);
+        EmailClient.sendEmailWithLoopsWithRetries(EVENT_REMINDER_TEMPLATE_ID, email, variables);
+        // Loops allows 10 requests a second.
+        Thread.sleep(300);
+    }
+
+    private static List<String> stringListField(DocumentSnapshot snapshot, String field) {
+        Object raw = snapshot.get(field);
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List)) {
+            throw new IllegalArgumentException("Expected list for " + field);
+        }
+        List<String> result = new ArrayList<>();
+        for (Object value : (List<?>) raw) {
+            if (!(value instanceof String)) {
+                throw new IllegalArgumentException("Expected string entries for " + field);
+            }
+            result.add((String) value);
+        }
+        return result;
+    }
+
+    private static String stringOrEmpty(DocumentSnapshot snapshot, String field) {
+        Object value = snapshot.get(field);
+        if (value == null) {
+            return "";
+        }
+        return value instanceof String ? (String) value : String.valueOf(value);
+    }
+
+    private static String formatEventIds(List<EventReminder> events) {
+        StringBuilder builder = new StringBuilder("[");
+        for (int i = 0; i < events.size(); i++) {
+            if (i > 0) {
+                builder.append(", ");
+            }
+            builder.append('\'').append(events.get(i).eventId).append('\'');
+        }
+        builder.append(']');
+        return builder.toString();
+    }
+
+    private static final class ReminderPurchaser {
+        final String email;
+        final List<String> names;
+
+        ReminderPurchaser(String email, List<String> names) {
+            this.email = email;
+            this.names = names;
+        }
+    }
+
+    private static final class EventReminder {
+        final String eventId;
+        final String eventName;
+        final String startDate;
+        final String endDate;
+        final String location;
+        final List<ReminderPurchaser> purchasers;
+
+        EventReminder(String eventId, String eventName, String startDate, String endDate,
+                String location, List<ReminderPurchaser> purchasers) {
+            this.eventId = eventId;
+            this.eventName = eventName;
+            this.startDate = startDate;
+            this.endDate = endDate;
+            this.location = location;
+            this.purchasers = purchasers;
+        }
+    }
+
 }
