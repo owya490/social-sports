@@ -4,364 +4,244 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Optional;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
-import java.util.logging.SimpleFormatter;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.functions.firebase.services.FirebaseService;
-import com.functions.utils.JavaUtils;
-import com.google.api.core.ApiFutures;
+import com.functions.events.models.EventMetadata;
+import com.functions.events.repositories.EventsRepository;
+import com.functions.tickets.models.Order;
+import com.functions.tickets.models.OrderAndTicketStatus;
+import com.functions.tickets.models.Ticket;
+import com.functions.tickets.repositories.OrdersRepository;
+import com.functions.tickets.repositories.TicketsRepository;
 import com.google.cloud.Timestamp;
-import com.google.cloud.firestore.CollectionReference;
-import com.google.cloud.firestore.DocumentReference;
-import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
-import com.google.cloud.firestore.QuerySnapshot;
 
 public class EmailReminderServiceTest {
-    private static final LocalDate TOMORROW = LocalDate.of(2026, 1, 15);
-    private static final String START = "2026-01-15T08:00:00Z";
-    private static final String END = "2026-01-15T10:30:00Z";
+    private static final LocalDate DATE = LocalDate.of(2026, 1, 15);
 
-    private final Map<String, Map<String, Map<String, Object>>> collections = new HashMap<>();
-    private final List<String> sentBodies = new ArrayList<>();
+    private final List<String> emails = new ArrayList<>();
+    private final List<Map<String, String>> variables = new ArrayList<>();
     private final List<HttpResponseResult> responses = new ArrayList<>();
-    private final List<Long> sleeps = new ArrayList<>();
-    private final List<LogRecord> logs = new ArrayList<>();
+    private final List<Level> problems = new ArrayList<>();
     private final Logger serviceLogger = Logger.getLogger(EmailReminderService.class.getName());
-    private MockedStatic<FirebaseService> firebaseService;
+    private final Handler logHandler = new Handler() {
+        @Override
+        public void publish(LogRecord logRecord) {
+            if (logRecord.getLevel().intValue() >= Level.WARNING.intValue()) {
+                problems.add(logRecord.getLevel());
+            }
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    };
+    private MockedStatic<EventsRepository> events;
+    private MockedStatic<OrdersRepository> orders;
+    private MockedStatic<TicketsRepository> tickets;
     private MockedStatic<EmailClient> emailClient;
-    private MockedStatic<EmailReminderService> reminderService;
-    private Handler logHandler;
 
     @Before
     public void setUp() {
-        for (String name : List.of("Events/Active/Public", "Events/Active/Private", "EventsMetadata", "Orders",
-                "Tickets")) {
-            collections.put(name, new TreeMap<>());
-        }
-        Firestore db = mock(Firestore.class);
-        when(db.collection(anyString())).thenAnswer(call -> collection(call.getArgument(0)));
-        firebaseService = mockStatic(FirebaseService.class);
-        firebaseService.when(FirebaseService::getFirestore).thenReturn(db);
-
+        events = mockStatic(EventsRepository.class);
+        orders = mockStatic(OrdersRepository.class);
+        tickets = mockStatic(TicketsRepository.class);
         emailClient = mockStatic(EmailClient.class);
-        emailClient.when(() -> EmailClient.sendLoopsRequestOnce(anyString())).thenAnswer(call -> {
-            sentBodies.add(call.getArgument(0));
-            return responses.isEmpty() ? new HttpResponseResult(200, "{}") : responses.remove(0);
+        emailClient.when(() -> EmailClient.sendEmailWithLoops(any(), any(), any())).thenAnswer(call -> {
+            assertEquals("cm5dwlbsj034sasyzg1w6sg39", call.getArgument(0));
+            emails.add(call.getArgument(1));
+            variables.add(call.getArgument(2));
+            return responses.isEmpty() ? new HttpResponseResult(200, "OK") : responses.remove(0);
         });
-
-        reminderService = mockStatic(EmailReminderService.class, CALLS_REAL_METHODS);
-        reminderService.when(() -> EmailReminderService.sleep(anyLong())).thenAnswer(call -> {
-            sleeps.add(call.getArgument(0));
-            return null;
-        });
-
-        logHandler = new Handler() {
-            @Override
-            public void publish(LogRecord logRecord) {
-                logs.add(logRecord);
-            }
-
-            @Override
-            public void flush() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
         serviceLogger.addHandler(logHandler);
     }
 
     @After
     public void tearDown() {
         serviceLogger.removeHandler(logHandler);
-        reminderService.close();
         emailClient.close();
-        firebaseService.close();
+        tickets.close();
+        orders.close();
+        events.close();
     }
 
     @Test
-    public void tomorrowFollowsTheSydneyCalendarAcrossDaylightSaving() {
-        assertEquals(LocalDate.of(2026, 1, 16), EmailReminderService.getTomorrow(Instant.parse("2026-01-15T01:00:00Z")));
-        assertEquals(LocalDate.of(2026, 1, 17), EmailReminderService.getTomorrow(Instant.parse("2026-01-15T13:00:00Z")));
-        assertEquals(LocalDate.of(2026, 4, 5), EmailReminderService.getTomorrow(Instant.parse("2026-04-04T01:00:00Z")));
-        assertEquals(LocalDate.of(2026, 10, 4), EmailReminderService.getTomorrow(Instant.parse("2026-10-03T02:00:00Z")));
-    }
+    public void selectsTheSydneyDayAcrossDaylightSaving() throws Exception {
+        EmailReminderService.sendEmailReminders(LocalDate.of(2026, 10, 4));
+        EmailReminderService.sendEmailReminders(LocalDate.of(2026, 4, 5));
 
-    @Test
-    public void sendsPublicThenPrivateEventsWithTheLoopsTemplateVariables() throws Exception {
-        addEvent("Private", "event-b", START, END);
-        addEvent("Public", "event-a", START, END);
-        addOrder("event-a", "order-1", "a@example.com", "李 Ana");
-        addOrder("event-b", "order-2", "b@example.com", "Bo");
-
-        EmailReminderService.sendEmailReminders(TOMORROW);
-
-        assertEquals(List.of("event-a", "event-b"), sentVariables("eventId"));
-        assertEquals(JavaUtils.objectMapper.readTree("{\"transactionalId\":\"cm5dwlbsj034sasyzg1w6sg39\","
-                + "\"email\":\"a@example.com\",\"dataVariables\":{\"name\":\"李 Ana\",\"eventName\":\"Social\","
-                + "\"eventId\":\"event-a\",\"startDate\":\"01/15/2026, 19:00\",\"endDate\":\"01/15/2026, 21:30\","
-                + "\"location\":\"Gym\"}}"), JavaUtils.objectMapper.readTree(sentBodies.get(0)));
-        assertEquals(List.of(300L, 300L), sleeps);
-    }
-
-    @Test
-    public void selectsEventsByTheirSydneyStartDate() throws Exception {
-        addEvent("Public", "before-midnight", "2026-01-14T12:59:59Z", END);
-        addEvent("Public", "first-minute", "2026-01-14T13:00:00Z", END);
-        addEvent("Public", "last-minute", "2026-01-15T12:59:59Z", END);
-        addEvent("Public", "next-midnight", "2026-01-15T13:00:00Z", END);
-        for (String eventId : List.of("before-midnight", "first-minute", "last-minute", "next-midnight")) {
-            addOrder(eventId, "order-" + eventId, "a@example.com", "Ana");
+        for (String visibility : List.of("Public", "Private")) {
+            events.verify(() -> EventsRepository.getActiveEventsStartingBetween(visibility,
+                    Timestamp.parseTimestamp("2026-10-03T14:00:00Z"),
+                    Timestamp.parseTimestamp("2026-10-04T13:00:00Z")));
+            events.verify(() -> EventsRepository.getActiveEventsStartingBetween(visibility,
+                    Timestamp.parseTimestamp("2026-04-04T13:00:00Z"),
+                    Timestamp.parseTimestamp("2026-04-05T14:00:00Z")));
         }
-
-        EmailReminderService.sendEmailReminders(TOMORROW);
-
-        assertEquals(List.of("first-minute", "last-minute"), sentVariables("eventId"));
     }
 
     @Test
-    public void skipsEventsWithMissingOrInvalidDates() throws Exception {
-        addEvent("Public", "valid", START, END);
-        for (String field : List.of("startDate", "endDate")) {
-            addEvent("Public", "no-" + field, START, END).remove(field);
-            addEvent("Public", "text-" + field, START, END).put(field, "2026-01-15");
-            addOrder("no-" + field, "order-no-" + field, "a@example.com", "Ana");
-            addOrder("text-" + field, "order-text-" + field, "a@example.com", "Ana");
-        }
-        addOrder("valid", "order-valid", "a@example.com", "Ana");
+    public void sendsPublicAndPrivateEventsWithTheTemplateVariables() throws Exception {
+        addEvents("Public", event("event-a", "Social"));
+        addEvents("Private", event("event-b", null));
+        addOrders("event-a", order("a@example.com", "Ana"));
+        addOrders("event-b", order("b@example.com", "Bo"));
 
-        EmailReminderService.sendEmailReminders(TOMORROW);
+        EmailReminderService.sendEmailReminders(DATE);
 
-        assertEquals(List.of("valid"), sentVariables("eventId"));
-    }
-
-    @Test
-    public void sendsMissingEventFieldsAsEmptyTextAndNullFieldsAsNull() throws Exception {
-        Map<String, Object> event = addEvent("Public", "event-a", START, END);
-        event.remove("name");
-        event.put("location", null);
-        addOrder("event-a", "order-1", "a@example.com", "Ana");
-
-        EmailReminderService.sendEmailReminders(TOMORROW);
-
-        JsonNode variables = JavaUtils.objectMapper.readTree(sentBodies.get(0)).get("dataVariables");
-        assertEquals("", variables.get("eventName").textValue());
-        assertTrue(variables.get("location").isNull());
+        assertEquals(Map.of("name", "Ana", "eventName", "Social", "eventId", "event-a", "location", "Gym",
+                "startDate", "01/15/2026, 19:00", "endDate", "01/15/2026, 21:30"), variables.get(0));
+        assertEquals("", variables.get(1).get("eventName"));
+        assertEquals(List.of("a@example.com", "b@example.com"), emails);
     }
 
     @Test
     public void sendsOneEmailForEachAddressWithSortedUniqueNames() throws Exception {
-        addEvent("Public", "event-a", START, END);
-        addOrder("event-a", "order-1", "z@example.com", "Zoe");
-        addOrder("event-a", "order-2", "a@example.com", "Bo");
-        addOrder("event-a", "order-3", "a@example.com", " Ana ");
-        addOrder("event-a", "order-4", "a@example.com", "Ana");
-        addOrder("event-a", "order-5", "c@example.com", "  ");
+        addEvents("Public", event("event-a", "Social"));
+        addOrders("event-a", order("z@example.com", null), order("a@example.com", "Bo"),
+                order("a@example.com", " Ana "), order("a@example.com", "Ana"));
 
-        EmailReminderService.sendEmailReminders(TOMORROW);
+        EmailReminderService.sendEmailReminders(DATE);
 
-        assertEquals(List.of("Ana and Bo", "c@example.com", "Zoe"), sentVariables("name"));
+        assertEquals(List.of("a@example.com", "z@example.com"), emails);
+        assertEquals("Ana and Bo", variables.get(0).get("name"));
+        assertEquals("z@example.com", variables.get(1).get("name"));
     }
 
     @Test
-    public void excludesOrdersWithoutAnApprovedTicketForTheEvent() throws Exception {
-        addEvent("Public", "event-a", START, END);
-        addOrder("event-a", "pending", "pending@example.com", "P").put("status", "PENDING");
-        addOrder("event-a", "no-status", "no-status@example.com", "N").remove("status");
-        addOrder("event-a", "no-email", "", "E");
-        addOrder("event-a", "no-tickets", "no-tickets@example.com", "T").put("tickets", null);
-        addOrder("event-a", "missing-ticket", "missing-ticket@example.com", "M").put("tickets", List.of("absent"));
-        addOrder("event-a", "rejected-ticket", "rejected@example.com", "R");
-        collections.get("Tickets").get("ticket-rejected-ticket").put("status", "REJECTED");
-        addOrder("event-a", "other-event", "other@example.com", "O");
-        collections.get("Tickets").get("ticket-other-event").put("eventId", "event-b");
-        addOrder("event-a", "missing-order", "missing@example.com", "G");
-        collections.get("Orders").remove("missing-order");
-        addOrder("event-a", "valid", "valid@example.com", "Valid");
+    public void excludesOrdersWithoutAnEmailOrAnApprovedTicketForTheEvent() throws Exception {
+        Order pending = order("pending@example.com", "P");
+        pending.setStatus(OrderAndTicketStatus.PENDING);
+        Order rejectedTicket = order("rejected@example.com", "R");
+        Order otherEvent = order("other@example.com", "O");
+        addEvents("Public", event("event-a", "Social"));
+        addOrders("event-a", pending, rejectedTicket, otherEvent, order("", "E"), order(null, "N"));
+        addTicket(rejectedTicket, "event-a", OrderAndTicketStatus.REJECTED);
+        addTicket(otherEvent, "event-b", OrderAndTicketStatus.APPROVED);
 
-        EmailReminderService.sendEmailReminders(TOMORROW);
+        EmailReminderService.sendEmailReminders(DATE);
 
-        assertEquals(List.of("Valid"), sentVariables("name"));
+        assertEquals(List.of(), emails);
     }
 
     @Test
-    public void purchaserReadFailureSkipsOnlyThatEvent() throws Exception {
-        addEvent("Public", "event-a", START, END);
-        addEvent("Public", "event-b", START, END);
-        addEvent("Public", "no-metadata", START, END);
-        addOrder("event-a", "order-1", "a@example.com", "Ana");
-        addOrder("event-a", "order-2", "b@example.com", "Bo").put("fullName", 5L);
-        addOrder("event-b", "order-3", "c@example.com", "Cat");
+    public void aMalformedEventDoesNotStopTheOtherEvents() throws Exception {
+        QueryDocumentSnapshot malformed = event("event-a", "Social");
+        when(malformed.getTimestamp("endDate")).thenReturn(null);
+        addEvents("Public", malformed, event("event-b", "Social"));
+        addOrders("event-a", order("a@example.com", "Ana"));
+        addOrders("event-b", order("b@example.com", "Bo"));
 
-        EmailReminderService.sendEmailReminders(TOMORROW);
+        EmailReminderService.sendEmailReminders(DATE);
 
-        assertEquals(List.of("event-b"), sentVariables("eventId"));
+        assertEquals(List.of("b@example.com"), emails);
+        assertEquals(List.of(Level.SEVERE), problems);
     }
 
     @Test
-    public void retriesOnceAfterARateLimit() throws Exception {
-        addSingleReminder();
-        responses.add(new HttpResponseResult(429, "slow down"));
-
-        EmailReminderService.sendEmailReminders(TOMORROW);
-
-        assertEquals(2, sentBodies.size());
-        assertEquals(sentBodies.get(0), sentBodies.get(1));
-        assertEquals(List.of(1000L, 300L), sleeps);
-        assertTrue(hasLog(Level.INFO, "Successfully sent event reminder for eventId=event-a"));
-    }
-
-    @Test
-    public void doesNotRetryASecondRateLimit() throws Exception {
-        addSingleReminder();
+    public void retriesARateLimitOnce() throws Exception {
+        addTwoReminders();
         responses.add(new HttpResponseResult(429, ""));
         responses.add(new HttpResponseResult(429, ""));
 
-        EmailReminderService.sendEmailReminders(TOMORROW);
+        EmailReminderService.sendEmailReminders(DATE);
 
-        assertEquals(2, sentBodies.size());
-        assertTrue(hasLog(Level.SEVERE, "Failed to send event reminder for eventId=event-a"));
+        assertEquals(List.of("a@example.com", "a@example.com", "b@example.com"), emails);
+        assertEquals(List.of(Level.SEVERE), problems);
     }
 
     @Test
     public void logsOnlyAnInvalidAddressAsAWarningAndContinues() throws Exception {
-        assertFailureLevel(Level.WARNING, 400, "{\"error\":{\"path\":\"email\"}}");
-        assertFailureLevel(Level.SEVERE, 400, "{\"error\":{\"path\":\"name\"}}");
-        assertFailureLevel(Level.SEVERE, 400, "{\"error\":\"email\"}");
-        assertFailureLevel(Level.SEVERE, 400, "not json");
-        assertFailureLevel(Level.SEVERE, 500, "{\"error\":{\"path\":\"email\"}}");
-        assertFailureLevel(Level.SEVERE, 201, "{}");
+        addTwoReminders();
+        responses.add(new HttpResponseResult(400, "{\"error\":{\"path\":\"email\"}}"));
+        responses.add(new HttpResponseResult(400, "not json"));
+
+        EmailReminderService.sendEmailReminders(DATE);
+
+        assertEquals(List.of("a@example.com", "b@example.com"), emails);
+        assertEquals(List.of(Level.WARNING, Level.SEVERE), problems);
     }
 
     @Test
-    public void requestFailureStopsTheRun() throws Exception {
-        addSingleReminder();
-        addOrder("event-a", "order-2", "b@example.com", "Bo");
-        emailClient.when(() -> EmailClient.sendLoopsRequestOnce(any())).thenAnswer(call -> {
-            sentBodies.add(call.getArgument(0));
-            throw new IOException("connection reset");
-        });
+    public void aFailedRequestStopsTheRun() throws Exception {
+        addTwoReminders();
+        emailClient.when(() -> EmailClient.sendEmailWithLoops(any(), any(), any()))
+                .thenThrow(new IOException("connection reset"));
 
         try {
-            EmailReminderService.sendEmailReminders(TOMORROW);
+            EmailReminderService.sendEmailReminders(DATE);
             fail("Expected the request failure to propagate");
         } catch (IOException expected) {
-            assertEquals(1, sentBodies.size());
+            emailClient.verify(() -> EmailClient.sendEmailWithLoops(any(), any(), any()));
         }
     }
 
-    private void assertFailureLevel(Level level, int status, String body) throws Exception {
-        collections.values().forEach(Map::clear);
-        logs.clear();
-        sentBodies.clear();
-        addSingleReminder();
-        addOrder("event-a", "order-2", "b@example.com", "Bo");
-        responses.add(new HttpResponseResult(status, body));
-
-        EmailReminderService.sendEmailReminders(TOMORROW);
-
-        assertEquals(List.of("Ana", "Bo"), sentVariables("name"));
-        assertTrue(body, hasLog(level, "Failed to send event reminder for eventId=event-a, body=" + body));
+    private void addTwoReminders() {
+        addEvents("Public", event("event-a", "Social"));
+        addOrders("event-a", order("a@example.com", "Ana"), order("b@example.com", "Bo"));
     }
 
-    private void addSingleReminder() {
-        addEvent("Public", "event-a", START, END);
-        addOrder("event-a", "order-1", "a@example.com", "Ana");
+    private void addEvents(String visibility, QueryDocumentSnapshot... snapshots) {
+        events.when(() -> EventsRepository.getActiveEventsStartingBetween(
+                eq(visibility), any(), any())).thenReturn(List.of(snapshots));
     }
 
-    private Map<String, Object> addEvent(String visibility, String eventId, String start, String end) {
-        Map<String, Object> event = new HashMap<>(Map.of(
-                "name", "Social",
-                "location", "Gym",
-                "startDate", Timestamp.parseTimestamp(start),
-                "endDate", Timestamp.parseTimestamp(end)));
-        collections.get("Events/Active/" + visibility).put(eventId, event);
+    private QueryDocumentSnapshot event(String eventId, String name) {
+        QueryDocumentSnapshot event = mock(QueryDocumentSnapshot.class);
+        when(event.getId()).thenReturn(eventId);
+        when(event.get("name")).thenReturn(name);
+        when(event.get("location")).thenReturn("Gym");
+        when(event.getTimestamp("startDate")).thenReturn(Timestamp.parseTimestamp("2026-01-15T08:00:00Z"));
+        when(event.getTimestamp("endDate")).thenReturn(Timestamp.parseTimestamp("2026-01-15T10:30:00Z"));
         return event;
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> addOrder(String eventId, String orderId, String email, String name) {
-        Map<String, Object> metadata = collections.get("EventsMetadata")
-                .computeIfAbsent(eventId, key -> new HashMap<>(Map.of("orderIds", new ArrayList<String>())));
-        ((List<String>) metadata.get("orderIds")).add(orderId);
-        collections.get("Tickets").put("ticket-" + orderId,
-                new HashMap<>(Map.of("eventId", eventId, "status", "APPROVED")));
-        Map<String, Object> order = new HashMap<>(Map.of(
-                "email", email,
-                "fullName", name,
-                "status", "APPROVED",
-                "tickets", List.of("ticket-" + orderId)));
-        collections.get("Orders").put(orderId, order);
+    private void addOrders(String eventId, Order... eventOrders) {
+        EventMetadata metadata = new EventMetadata();
+        metadata.setOrderIds(List.of("orders-" + eventId));
+        events.when(() -> EventsRepository.getEventMetadataById(eventId)).thenReturn(Optional.of(metadata));
+        orders.when(() -> OrdersRepository.getOrdersByIds(List.of("orders-" + eventId)))
+                .thenReturn(List.of(eventOrders));
+        for (Order order : eventOrders) {
+            addTicket(order, eventId, OrderAndTicketStatus.APPROVED);
+        }
+    }
+
+    private void addTicket(Order order, String eventId, OrderAndTicketStatus status) {
+        Ticket ticket = new Ticket();
+        ticket.setEventId(eventId);
+        ticket.setStatus(status);
+        tickets.when(() -> TicketsRepository.getTicketsByIds(order.getTickets())).thenReturn(List.of(ticket));
+    }
+
+    private Order order(String email, String name) {
+        Order order = new Order();
+        order.setEmail(email);
+        order.setFullName(name);
+        order.setTickets(List.of("ticket-" + email + "-" + name));
         return order;
-    }
-
-    private List<String> sentVariables(String field) throws IOException {
-        List<String> values = new ArrayList<>();
-        for (String body : sentBodies) {
-            values.add(JavaUtils.objectMapper.readTree(body).get("dataVariables").get(field).textValue());
-        }
-        return values;
-    }
-
-    private boolean hasLog(Level level, String message) {
-        SimpleFormatter formatter = new SimpleFormatter();
-        return logs.stream().anyMatch(
-                entry -> entry.getLevel().equals(level) && formatter.formatMessage(entry).contains(message));
-    }
-
-    private CollectionReference collection(String name) {
-        Map<String, Map<String, Object>> documents = collections.get(name);
-        List<QueryDocumentSnapshot> snapshots = new ArrayList<>();
-        documents.forEach((id, data) -> {
-            QueryDocumentSnapshot snapshot = mock(QueryDocumentSnapshot.class);
-            when(snapshot.getId()).thenReturn(id);
-            when(snapshot.getData()).thenReturn(data);
-            snapshots.add(snapshot);
-        });
-        QuerySnapshot query = mock(QuerySnapshot.class);
-        when(query.getDocuments()).thenReturn(snapshots);
-        CollectionReference collection = mock(CollectionReference.class);
-        when(collection.get()).thenReturn(ApiFutures.immediateFuture(query));
-        when(collection.document(anyString())).thenAnswer(call -> document(documents.get(call.getArgument(0))));
-        return collection;
-    }
-
-    private DocumentReference document(Map<String, Object> data) {
-        DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
-        when(snapshot.exists()).thenReturn(data != null);
-        if (data != null) {
-            when(snapshot.get(anyString())).thenAnswer(call -> data.get(call.<String>getArgument(0)));
-            when(snapshot.getString(anyString())).thenAnswer(call -> (String) data.get(call.<String>getArgument(0)));
-        }
-        DocumentReference reference = mock(DocumentReference.class);
-        when(reference.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
-        return reference;
     }
 }

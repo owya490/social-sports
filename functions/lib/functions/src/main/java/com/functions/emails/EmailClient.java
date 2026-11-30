@@ -104,7 +104,7 @@ public class EmailClient {
      * @param variables      The email template variables
      * @throws IOException if the email fails to send
      */
-    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email, 
+    static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
                                          Map<String, String> variables) throws IOException {
         if (LOOPS_API_KEY == null) {
             throw new IOException("LOOPS_API_KEY is not set.");
@@ -123,42 +123,19 @@ public class EmailClient {
         }
     }
     
-    /**
-     * Sends one Loops request and returns the response body as the result message. Automatic retries are
-     * off because a repeated request can send the same email twice.
-     *
-     * @param jsonBody The Loops request body
-     * @throws IOException if the request fails
-     */
-    static HttpResponseResult sendLoopsRequestOnce(String jsonBody) throws IOException {
-        if (LOOPS_API_KEY == null) {
-            throw new IOException("LOOPS_API_KEY is not set.");
-        }
-
+    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
         HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
         post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
         post.setEntity(new StringEntity(jsonBody, ContentType.APPLICATION_JSON));
 
-        try (CloseableHttpClient client = HttpClients.custom().disableAutomaticRetries().build();
-                CloseableHttpResponse response = client.execute(post)) {
-            String body = response.getEntity() == null ? "" : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
-            return new HttpResponseResult(response.getStatusLine().getStatusCode(), body);
-        }
-    }
-
-    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
-        HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
-        post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
-        post.setHeader("Content-Type", "application/json");
-        post.setEntity(new StringEntity(jsonBody));
-
         
         try (CloseableHttpResponse response = client.execute(post)) {
-            HttpResponseResult result = new HttpResponseResult(
-                response.getStatusLine().getStatusCode(),
-                response.getStatusLine().getReasonPhrase()
-            );
-            return result;
+            int statusCode = response.getStatusLine().getStatusCode();
+            // A body that fails to read after a success would make callers send the same email again.
+            boolean useReason = (statusCode >= 200 && statusCode < 300) || response.getEntity() == null;
+            return new HttpResponseResult(statusCode, useReason
+                    ? response.getStatusLine().getReasonPhrase()
+                    : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8));
         } catch (IOException e) {
             logger.error("Failed to send Loops request. Exception: {}", e.getMessage());
             throw e;
