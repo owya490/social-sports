@@ -1,6 +1,7 @@
 package com.functions.emails;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -8,6 +9,7 @@ import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.util.EntityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,7 +103,7 @@ public class EmailClient {
      * @param variables      The email template variables
      * @throws IOException if the email fails to send
      */
-    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email, 
+    static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
                                          Map<String, String> variables) throws IOException {
         if (LOOPS_API_KEY == null) {
             throw new IOException("LOOPS_API_KEY is not set.");
@@ -124,15 +126,18 @@ public class EmailClient {
         HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
         post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
         post.setHeader("Content-Type", "application/json");
-        post.setEntity(new StringEntity(jsonBody));
+        post.setEntity(new StringEntity(jsonBody, StandardCharsets.UTF_8));
 
         
         try (CloseableHttpResponse response = client.execute(post)) {
-            HttpResponseResult result = new HttpResponseResult(
+            String responseBody = response.getEntity() != null
+                    ? EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8)
+                    : "";
+            return new HttpResponseResult(
                 response.getStatusLine().getStatusCode(),
-                response.getStatusLine().getReasonPhrase()
+                response.getStatusLine().getReasonPhrase(),
+                responseBody
             );
-            return result;
         } catch (IOException e) {
             logger.error("Failed to send Loops request. Exception: {}", e.getMessage());
             throw e;
