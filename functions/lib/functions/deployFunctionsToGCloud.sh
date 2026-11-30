@@ -5,6 +5,7 @@
 # cleanupOldFulfilmentSessionsCron
 # expirePendingBookingsCron
 # pollPendingPyngCheckoutsCron
+# emailReminderCron
 # completeFulfilmentSession
 # globalAppController
 # stripeWebhookEndpoint
@@ -18,6 +19,7 @@ VALID_FUNCTIONS=(
     "cleanupOldFulfilmentSessionsCron"
     "expirePendingBookingsCron"
     "pollPendingPyngCheckoutsCron"
+    "emailReminderCron"
     "completeFulfilmentSession"
     "globalAppController"
     "stripeWebhookEndpoint"
@@ -30,6 +32,7 @@ VALID_ENDPOINTS=(
     "com.functions.fulfilment.controllers.CleanupOldFulfilmentSessionsCronEndpoint"
     "com.functions.tickets.controllers.ExpirePendingBookingsCronEndpoint"
     "com.functions.fulfilment.controllers.PollPendingPyngCheckoutsCronEndpoint"
+    "com.functions.emails.controllers.EmailReminderCronEndpoint"
     "com.functions.fulfilment.controllers.CompleteFulfilmentSessionEndpoint"
     "com.functions.global.controllers.GlobalAppController"
     "com.functions.stripe.controllers.StripeWebhookEndpoint"
@@ -118,6 +121,8 @@ fi
 
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
     TRIGGER_ARGS=(--gen2 --trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
+elif [ "$FUNCTION_NAME" == "emailReminderCron" ]; then
+    EXTRA_DEPLOY_ARGS=(--timeout 540s)
 fi
 
 echo "Deploying $FUNCTION_NAME (Entry point: $ENDPOINT_CLASS_NAME) to $ENVIRONMENT under project $PROJECT_NAME"
