@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { buildPublicPageMetadata } from "@/utilities/seoMetadata";
+
+export const metadata: Metadata = buildPublicPageMetadata({
+  title: "Terms & Data Policy | SPORTSHUB",
+  description: "Read the SPORTSHUB Terms of Service and Data Policy.",
+  path: "/terms-data-policy",
+});
 
 export default function TermsDataPolicyPage() {
   return (

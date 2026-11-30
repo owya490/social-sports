@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Logo from "./Logo";
 import { useNavbarVariant } from "./navbarVisibility";
 import ProfilePic from "./ProfilePic";
@@ -25,9 +26,28 @@ export default function Navbar() {
             <Logo linkToHome={!isBrandOnly} />
           </div>
           {!isBrandOnly && (
-            <div className="min-w-0 flex-shrink">
-              <SearchBar />
-            </div>
+            <>
+              <div className="min-w-0 flex-shrink">
+                <SearchBar />
+              </div>
+              <div className="hidden lg:flex items-center gap-4 xl:gap-6 ml-6 xl:ml-8 text-sm font-medium text-core-text">
+                <Link href="/" className="hover:text-black transition-colors whitespace-nowrap">
+                  Events
+                </Link>
+                <Link href="/landing" className="hover:text-black transition-colors whitespace-nowrap">
+                  For Organisers
+                </Link>
+                <Link href="/aboutUs" className="hover:text-black transition-colors whitespace-nowrap">
+                  About Us
+                </Link>
+                <Link href="/blogs" className="hover:text-black transition-colors whitespace-nowrap">
+                  Blogs
+                </Link>
+                <Link href="/docs" className="hover:text-black transition-colors whitespace-nowrap">
+                  Docs
+                </Link>
+              </div>
+            </>
           )}
         </div>
         {!isBrandOnly && (

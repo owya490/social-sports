@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import { EmptyEventData, EventData, EventId } from "@/interfaces/EventTypes";
 import { UserId } from "@/interfaces/UserTypes";
+import { DEFAULT_OG_IMAGE, SITE_URL } from "@/utilities/seoMetadata";
 
 import {
   CollectionReference,
@@ -197,21 +199,39 @@ export function stripHtmlTags(html: string): string {
   return withoutEntities.replace(/\s+/g, " ").trim();
 }
 
-export function generateEventPageMetadata(event: EventData) {
+export function generateEventPageMetadata(event: EventData): Metadata {
+  const plainDescription = stripHtmlTags(event.description || "").slice(0, 160);
+  const title = event.name ? `${event.name} | SPORTSHUB` : "Book Sports Session | SPORTSHUB";
+  const description =
+    plainDescription ||
+    "Find and book local social sports sessions on SPORTSHUB. Join volleyball, badminton, and pickleball games near you.";
+  const ogImage = event.image
+    ? {
+        url: event.image,
+        width: 1200,
+        height: 630,
+        alt: event.name || "Event Image",
+      }
+    : DEFAULT_OG_IMAGE;
+
   return {
-    title: `SPORTSHUB | Book your next sports session`,
-    description: `SPORTSHUB is a modern, not for profit platform for you to find, book and host your next social sports session. We make it easy for players to search for and book their sport session of choice and for organisers to seamlessly host their next session, with integrated booking and management systems. Try it out free today!`,
+    title,
+    description,
+    alternates: event.eventId ? { canonical: `/event/${event.eventId}` } : undefined,
+    robots: event.isPrivate ? { index: false, follow: false } : undefined,
     openGraph: {
-      title: `${event.name}`,
-      description: `${stripHtmlTags(event.description)}`,
-      images: [
-        {
-          url: event.image || "",
-          width: 1200,
-          height: 630,
-          alt: "Event Image",
-        },
-      ],
+      title: event.name || "SPORTSHUB Event",
+      description,
+      url: event.eventId ? `${SITE_URL}/event/${event.eventId}` : undefined,
+      siteName: "SPORTSHUB",
+      images: [ogImage],
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: event.name || "SPORTSHUB Event",
+      description,
+      images: [ogImage.url],
     },
   };
 }
