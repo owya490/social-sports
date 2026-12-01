@@ -30,32 +30,34 @@ const satoshi = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "SPORTSHUB | Find your next social sport session!",
+  metadataBase: new URL("https://www.sportshub.net.au"),
+  title: "SPORTSHUB | Find and book social sports sessions",
   description:
-    "SPORTSHUB is a modern, not for profit platform for you to find, book and host your next social sports session. We make it easy for players to search for and book their sport session of choice and for organisers to seamlessly host their next session, with integrated booking and management systems. Try it out free today!",
+    "Find and book local social sports sessions on SPORTSHUB. Join volleyball, badminton, and pickleball games, or host your own sessions free today.",
   appleWebApp: {
     title: "SPORTSHUB",
   },
-  // Icon is done via icon0.svg and icon1.png. The svg has @media (prefers-color-scheme: dark) hence differentiating dark and light modes.
+  // Icons are served via app/icon0.svg (with @media (prefers-color-scheme: dark)), app/favicon.ico, and app/apple-icon.png.
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={satoshi.variable}>
       <head>
-        {/* Sitelinks Search Box for Google Hierarchical Display */}
+        {/* WebSite and SiteNavigationElement structured data for search sitelinks */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "WebSite",
+              name: "SPORTSHUB",
               url: "https://www.sportshub.net.au",
               potentialAction: {
                 "@type": "SearchAction",
                 target: {
                   "@type": "EntryPoint",
-                  urlTemplate: "https://www.sportshub.net.au/dashboard?search={search_term_string}",
+                  urlTemplate: "https://www.sportshub.net.au/?event={search_term_string}",
                 },
                 "query-input": "required name=search_term_string",
               },
@@ -66,30 +68,44 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   {
                     "@type": "SiteNavigationElement",
                     position: 1,
-                    name: "Platform Overview",
-                    description: "Learn about Australia's leading social sports platform",
-                    url: "https://www.sportshub.net.au/landing",
+                    name: "Find Events",
+                    description: "Find and book social sports sessions near you",
+                    url: "https://www.sportshub.net.au/",
                   },
                   {
                     "@type": "SiteNavigationElement",
                     position: 2,
-                    name: "Login",
-                    description: "Access your sports account",
-                    url: "https://www.sportshub.net.au/login",
+                    name: "For Organisers",
+                    description: "Host social sports events and manage bookings",
+                    url: "https://www.sportshub.net.au/landing",
                   },
                   {
                     "@type": "SiteNavigationElement",
                     position: 3,
-                    name: "Blogs",
-                    description: "Sports tips, updates and community stories",
-                    url: "https://www.sportshub.net.au/blogs",
+                    name: "About Us",
+                    description: "Learn about SPORTSHUB and our team",
+                    url: "https://www.sportshub.net.au/aboutUs",
                   },
                   {
                     "@type": "SiteNavigationElement",
                     position: 4,
-                    name: "Documentation",
-                    description: "Documentation and support guides",
+                    name: "Blogs",
+                    description: "Read SPORTSHUB news and product updates",
+                    url: "https://www.sportshub.net.au/blogs",
+                  },
+                  {
+                    "@type": "SiteNavigationElement",
+                    position: 5,
+                    name: "Docs",
+                    description: "Read guides for players and organisers",
                     url: "https://www.sportshub.net.au/docs",
+                  },
+                  {
+                    "@type": "SiteNavigationElement",
+                    position: 6,
+                    name: "Contact Us",
+                    description: "Contact the SPORTSHUB team",
+                    url: "https://www.sportshub.net.au/contact",
                   },
                 ],
               },

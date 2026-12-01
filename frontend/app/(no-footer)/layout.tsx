@@ -12,29 +12,16 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.sportshub.net.au"),
-  title: "SPORTSHUB | Find your next social sport session!",
-  description: "SPORTSHUB helps you organise local sports events. Build your community and watch it grow.",
-
-  icons: {
-    icon: [
-      { url: "/images/BlackLogo-Invert.svg", type: "image/svg+xml" },
-      { url: "/images/BlackLogo.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
-      { url: "/favicon.ico", sizes: "any" },
-    ],
-    apple: [
-      { url: "/apple-touch-icon.png", sizes: "512x512" },
-      { url: "/apple-touch-icon-dark.png", sizes: "512x512", media: "(prefers-color-scheme: light)" },
-    ],
-  },
+  title: "SPORTSHUB | Find and book social sports sessions",
+  description: "Host and manage local social sports events on SPORTSHUB.",
 
   robots: "index, follow",
   authors: [{ name: "SPORTSHUB" }],
 
   openGraph: {
-    title: "SPORTSHUB | Find your next social sport session!",
+    title: "SPORTSHUB | Find and book social sports sessions",
     description:
-      "Discover and book local sports events on SPORTSHUB. Find volleyball, badminton, pickleball and more recreational sports activities near you.",
-    url: "https://www.sportshub.net.au",
+      "Find and book local social sports sessions on SPORTSHUB. Join volleyball, badminton, and pickleball games near you.",
     siteName: "SPORTSHUB",
     images: [
       {
@@ -49,9 +36,9 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "SPORTSHUB | Find your next social sport session!",
+    title: "SPORTSHUB | Find and book social sports sessions",
     description:
-      "Discover and book local sports events on SPORTSHUB. Find volleyball, badminton, pickleball and more recreational sports activities near you.",
+      "Find and book local social sports sessions on SPORTSHUB. Join volleyball, badminton, and pickleball games near you.",
     images: ["https://www.sportshub.net.au/images/logo.png"],
   },
 
