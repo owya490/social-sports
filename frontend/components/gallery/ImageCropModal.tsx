@@ -2,7 +2,7 @@
 import { InvertedHighlightButton } from "@/components/elements/HighlightButton";
 import { LoadingSpinner } from "@/components/loading/LoadingSpinner";
 import { ImageConfig, ImageOrientation, ImageType } from "@/interfaces/ImageTypes";
-import { switchableOrientations, switchOrientation } from "@/services/src/images/imageUtils";
+import { getMinCropDimensions, switchableOrientations, switchOrientation } from "@/services/src/images/imageUtils";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactCrop, { centerCrop, Crop, makeAspectCrop, PixelCrop } from "react-image-crop";
@@ -32,6 +32,16 @@ function centerAspectCrop(mediaWidth: number, mediaHeight: number, aspect: numbe
   );
 }
 
+function readImageSize(img: HTMLImageElement) {
+  const rect = img.getBoundingClientRect();
+  return {
+    width: rect.width || img.width,
+    height: rect.height || img.height,
+    naturalWidth: img.naturalWidth,
+    naturalHeight: img.naturalHeight,
+  };
+}
+
 export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cropType }: ImageCropModalProps) => {
   const [crop, setCrop] = useState<Crop>();
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
@@ -40,8 +50,16 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
   const [imageSrc, setImageSrc] = useState<string>("");
   const [hasValidCrop, setHasValidCrop] = useState(false);
   const [orientation, setOrientation] = useState<ImageOrientation>(ImageOrientation.LANDSCAPE); // For form images
-  const [currentAspectRatio, setCurrentAspectRatio] = useState(ImageConfig[cropType].defaultAspectRatio);
   const [isMobile, setIsMobile] = useState(false);
+  const [imageSize, setImageSize] = useState<{
+    width: number;
+    height: number;
+    naturalWidth: number;
+    naturalHeight: number;
+  }>();
+
+  const minimum = ImageConfig[cropType].orientationConfigs[orientation];
+  const currentAspectRatio = minimum?.aspectRatio || ImageConfig[cropType].defaultAspectRatio;
 
   // Detect if device is mobile
   useEffect(() => {
@@ -53,9 +71,36 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
 
+  // Keep imageSize synced with the rendered <img> box so minWidth/minHeight never exceed it
+  // after layout shifts (such as the minimum-size alert) or viewport resizes.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!isOpen || !imageSrc || !img || typeof ResizeObserver === "undefined") return;
+
+    const syncSize = () => {
+      const next = readImageSize(img);
+      if (next.width <= 0 || next.height <= 0 || next.naturalWidth <= 0 || next.naturalHeight <= 0) return;
+      setImageSize((prev) =>
+        prev &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.naturalWidth === next.naturalWidth &&
+        prev.naturalHeight === next.naturalHeight
+          ? prev
+          : next
+      );
+    };
+
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(img);
+    return () => observer.disconnect();
+  }, [isOpen, imageSrc]);
+
   const onImageLoad = useCallback(
     (e: React.SyntheticEvent<HTMLImageElement>) => {
-      const { width, height } = e.currentTarget;
+      const nextSize = readImageSize(e.currentTarget);
+      setImageSize(nextSize);
+      const { width, height } = nextSize;
       const initialCrop = centerAspectCrop(width, height, currentAspectRatio, isMobile);
       setCrop(initialCrop);
       // Immediately set a completed crop so the user can't proceed without a crop
@@ -71,13 +116,6 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
     [currentAspectRatio, isMobile]
   );
 
-  // Initialize aspect ratio based on crop type
-  useEffect(() => {
-    const config = ImageConfig[cropType];
-    const orientationConfig = config.orientationConfigs[orientation];
-    setCurrentAspectRatio(orientationConfig?.aspectRatio || config.defaultAspectRatio);
-  }, [cropType, orientation]);
-
   // Reset state when modal opens/closes
   useEffect(() => {
     if (isOpen && imageFile) {
@@ -87,6 +125,7 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
       };
       reader.readAsDataURL(imageFile);
       setHasValidCrop(false);
+      setImageSize(undefined);
       // Reset image orientation to landscape when opening
       setOrientation(ImageOrientation.LANDSCAPE);
     } else if (!isOpen) {
@@ -96,6 +135,7 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
       setCompletedCrop(undefined);
       setHasValidCrop(false);
       setIsProcessing(false);
+      setImageSize(undefined);
       setOrientation(ImageOrientation.LANDSCAPE);
     }
   }, [imageFile, isOpen, cropType]);
@@ -162,7 +202,7 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
       const orientationConfig = config.orientationConfigs[newOrientation];
       const newAspectRatio = orientationConfig?.aspectRatio || config.defaultAspectRatio;
 
-      const { width, height } = imgRef.current;
+      const { width, height } = readImageSize(imgRef.current);
       const newCrop = centerAspectCrop(width, height, newAspectRatio, isMobile);
 
       setCrop(newCrop);
@@ -197,6 +237,27 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
   };
 
   if (!isOpen) return null;
+
+  const minNaturalWidth = minimum?.minCropWidth || 200;
+  const minNaturalHeight = minimum?.minCropHeight || 200;
+  // react-image-crop clamps width and height separately, so a minimum larger than the
+  // displayed image breaks the aspect ratio. Scale the natural minimum to CSS pixels and
+  // keep small photos resizable inside the displayed image.
+  const { minWidth: minCropWidth, minHeight: minCropHeight } = imageSize
+    ? getMinCropDimensions({
+        displayWidth: imageSize.width,
+        displayHeight: imageSize.height,
+        naturalWidth: imageSize.naturalWidth,
+        naturalHeight: imageSize.naturalHeight,
+        aspect: currentAspectRatio,
+        minNaturalWidth,
+        minNaturalHeight,
+      })
+    : { minWidth: 0, minHeight: 0 };
+  const tooSmall =
+    !!minimum &&
+    !!imageSize &&
+    (imageSize.naturalWidth < minimum.minCropWidth || imageSize.naturalHeight < minimum.minCropHeight);
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4">
@@ -244,6 +305,11 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
                   </button>
                 )}
               </div>
+              {tooSmall ? (
+                <p role="alert" className="mb-2 text-xs sm:text-sm text-danger">
+                  Minimum size is {minimum?.minCropWidth}×{minimum?.minCropHeight}.
+                </p>
+              ) : null}
               <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
                 <ReactCrop
                   crop={crop}
@@ -256,18 +322,8 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
                   }}
                   aspect={currentAspectRatio}
                   locked={false}
-                  minWidth={(() => {
-                    const config = ImageConfig[cropType];
-                    const baseMinWidth = config.orientationConfigs[orientation]?.minCropWidth || 200;
-                    // Use smaller min dimensions on mobile (40% of desktop values, min 100px)
-                    return isMobile ? Math.max(100, baseMinWidth * 0.4) : baseMinWidth;
-                  })()}
-                  minHeight={(() => {
-                    const config = ImageConfig[cropType];
-                    const baseMinHeight = config.orientationConfigs[orientation]?.minCropHeight || 200;
-                    // Use smaller min dimensions on mobile (40% of desktop values, min 100px)
-                    return isMobile ? Math.max(100, baseMinHeight * 0.4) : baseMinHeight;
-                  })()}
+                  minWidth={minCropWidth}
+                  minHeight={minCropHeight}
                   keepSelection={true}
                   ruleOfThirds={true}
                   circularCrop={false}
