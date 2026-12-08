@@ -14,8 +14,6 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.ResolvedEventTicketType;
 import com.functions.pricing.models.PriceQuote;
 import com.functions.pricing.promo.models.Promo;
-import com.functions.pricing.promo.models.PromoAmountType;
-import com.functions.pricing.promo.models.PromoType;
 import com.functions.pricing.promo.services.PromoService;
 import com.functions.stripe.services.StripeService;
 import com.google.cloud.firestore.Transaction;
@@ -104,7 +102,7 @@ public class PricingService {
         long runningTotal = subtotal;
         List<String> appliedNames = new ArrayList<>();
         for (Promo promo : promos) {
-            long discount = calculatePromoDiscount(promo, runningTotal, quantity, now);
+            long discount = promo.calculateDiscount(runningTotal, quantity, now);
             if (discount > 0) {
                 runningTotal -= Math.min(discount, runningTotal);
                 if (promo.getName() != null && !promo.getName().isBlank()) {
@@ -125,39 +123,5 @@ public class PricingService {
         int finalTotal = Math.multiplyExact(discountedUnitPrice, quantity);
         int totalDiscount = subtotal - finalTotal;
         return new PriceQuote(unitPrice, quantity, subtotal, totalDiscount, finalTotal, appliedNames);
-    }
-
-    private static long calculatePromoDiscount(Promo promo, long runningTotal, int quantity, Instant now) {
-        if (promo.getType() == null || promo.getAmountType() == null
-                || promo.getAmount() == null || promo.getAmount() <= 0) {
-            return 0L;
-        }
-
-        if (promo.getType() == PromoType.EARLY_BIRD) {
-            com.google.cloud.Timestamp endsAt = promo.getEndsAt();
-            if (endsAt == null || !now.isBefore(Instant.ofEpochSecond(endsAt.getSeconds(), endsAt.getNanos()))) {
-                return 0L;
-            }
-            if (promo.getAmountType() == PromoAmountType.FLAT) {
-                return Math.multiplyExact(promo.getAmount().longValue(), (long) quantity);
-            }
-            return Math.round(runningTotal * (promo.getAmount() / 100.0));
-        }
-
-        if (promo.getType() == PromoType.GROUP_DEAL) {
-            Integer groupSize = promo.getGroupSize();
-            if (groupSize == null || groupSize < 2 || quantity < groupSize) {
-                return 0L;
-            }
-            int groups = quantity / groupSize;
-            if (promo.getAmountType() == PromoAmountType.FLAT) {
-                return Math.multiplyExact(promo.getAmount().longValue(), (long) groups);
-            }
-            int groupedTickets = groups * groupSize;
-            double groupedPortion = runningTotal * ((double) groupedTickets / quantity);
-            return Math.round(groupedPortion * (promo.getAmount() / 100.0));
-        }
-
-        return 0L;
     }
 }

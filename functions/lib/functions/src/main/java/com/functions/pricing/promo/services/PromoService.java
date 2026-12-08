@@ -16,6 +16,8 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.EventPromo;
 import com.functions.global.exceptions.NotFoundException;
 import com.functions.global.services.EventAuthorizationService;
+import com.functions.pricing.promo.models.EarlyBirdPromo;
+import com.functions.pricing.promo.models.GroupDealPromo;
 import com.functions.pricing.promo.models.Promo;
 import com.functions.pricing.promo.models.PromoAmountType;
 import com.functions.pricing.promo.models.PromoRecord;
@@ -140,42 +142,15 @@ public class PromoService {
             Integer amount,
             Integer groupSize,
             Timestamp endsAt) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Promo name is required");
-        }
         if (type == null) {
             throw new IllegalArgumentException("Promo type is required");
         }
-        if (amountType == null) {
-            throw new IllegalArgumentException("Promo amountType is required");
-        }
-        if (amount == null || amount <= 0) {
-            throw new IllegalArgumentException("Promo amount must be greater than 0");
-        }
-        if (amountType == PromoAmountType.PERCENT && amount > 100) {
-            throw new IllegalArgumentException("Percent discount cannot exceed 100");
-        }
-
-        Promo promo = new Promo();
-        promo.setOrganiserId(organiserId);
-        promo.setName(name.trim());
-        promo.setType(type);
-        promo.setAmountType(amountType);
-        promo.setAmount(amount);
-
-        if (type == PromoType.GROUP_DEAL) {
-            if (groupSize == null || groupSize < 2) {
-                throw new IllegalArgumentException("Group size must be at least 2");
-            }
-            promo.setGroupSize(groupSize);
-            promo.setEndsAt(null);
-        } else if (type == PromoType.EARLY_BIRD) {
-            if (endsAt == null) {
-                throw new IllegalArgumentException("Early bird end date is required");
-            }
-            promo.setGroupSize(null);
-            promo.setEndsAt(endsAt);
-        }
+        String trimmedName = name == null ? null : name.trim();
+        Promo promo = switch (type) {
+            case GROUP_DEAL -> new GroupDealPromo(organiserId, trimmedName, amountType, amount, groupSize);
+            case EARLY_BIRD -> new EarlyBirdPromo(organiserId, trimmedName, amountType, amount, endsAt);
+        };
+        promo.validate();
         return promo;
     }
 }

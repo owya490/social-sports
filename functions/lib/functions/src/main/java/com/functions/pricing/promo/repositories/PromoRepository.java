@@ -12,9 +12,15 @@ import java.util.concurrent.ExecutionException;
 
 import javax.annotation.Nullable;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.functions.firebase.services.FirebaseService;
+import com.functions.pricing.promo.models.EarlyBirdPromo;
+import com.functions.pricing.promo.models.GroupDealPromo;
 import com.functions.pricing.promo.models.Promo;
 import com.functions.pricing.promo.models.PromoRecord;
+import com.functions.pricing.promo.models.PromoType;
 import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
@@ -23,6 +29,7 @@ import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.Transaction;
 
 public class PromoRepository {
+    private static final Logger logger = LoggerFactory.getLogger(PromoRepository.class);
     private static final List<Boolean> ACTIVE_STATES = List.of(true, false);
 
     public static Optional<PromoRecord> findById(String promoId) {
@@ -125,7 +132,23 @@ public class PromoRepository {
     }
 
     private static Promo toPromo(DocumentSnapshot snapshot) {
-        Promo promo = snapshot.toObject(Promo.class);
+        String rawType = snapshot.getString("type");
+        if (rawType == null || rawType.isBlank()) {
+            logger.warn("Skipping promo {} with missing type", snapshot.getId());
+            return null;
+        }
+        PromoType type;
+        try {
+            type = PromoType.valueOf(rawType);
+        } catch (IllegalArgumentException e) {
+            logger.warn("Skipping promo {} with unknown type {}", snapshot.getId(), rawType);
+            return null;
+        }
+        Class<? extends Promo> promoClass = switch (type) {
+            case GROUP_DEAL -> GroupDealPromo.class;
+            case EARLY_BIRD -> EarlyBirdPromo.class;
+        };
+        Promo promo = snapshot.toObject(promoClass);
         if (promo != null && (promo.getPromoId() == null || promo.getPromoId().isBlank())) {
             promo.setPromoId(snapshot.getId());
         }

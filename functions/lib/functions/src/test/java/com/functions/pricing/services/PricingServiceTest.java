@@ -1,12 +1,10 @@
-package com.functions.stripe.config;
+package com.functions.pricing.services;
 
 import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
-import com.functions.pricing.services.PricingService;
-
-public class StripeConfigTest {
+public class PricingServiceTest {
     private static final String EXEMPT_ORGANISER_ID = "KOy7g8V970QGRW0dlJdrf6zSmiV2";
     private static final String STANDARD_ORGANISER_ID = "organiser-1";
 
