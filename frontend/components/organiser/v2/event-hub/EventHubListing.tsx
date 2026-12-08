@@ -5,6 +5,7 @@ import { useUser } from "@/components/utility/UserContext";
 import { EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import { EventData, EventId } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { hasEventEndPassed, timestampToDateString, timestampToTimeOfDay } from "@/services/src/datetimeUtils";
 import {
@@ -37,6 +38,7 @@ import { EVENT_HUB_EDIT_FORM_ID, EventHubEditForm } from "./EventHubEditForm";
 import { EventHubPanel } from "./EventHubPanel";
 import { EventHubShareControl } from "./EventHubShareControl";
 import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "./EventHubStage";
+import { EventHubPromosEditor } from "./EventHubPromosEditor";
 import { EventHubTicketTypesEditor } from "./EventHubTicketTypesEditor";
 
 type EventHubListingProps = {
@@ -59,9 +61,12 @@ type EventHubListingProps = {
   isActive: boolean;
   isPrivate: boolean;
   eventTicketTypes?: EventTicketTypesMap;
+  eventPromos?: EventPromosMap;
   orderTicketsMap?: Map<Order, Ticket[]>;
   setEventTicketTypes?: (types: EventTicketTypesMap | undefined) => void;
+  setEventPromos?: (promos: EventPromosMap | undefined) => void;
   onPersistTicketTypes?: (nextTypes: EventTicketTypesMap) => Promise<void>;
+  onPersistEventPromos?: (nextPromos: EventPromosMap) => Promise<void>;
   /** Templates have no public `/event/[id]` page — hide share + glass URL. */
   mode?: "event" | "template";
   updateData: (id: EventId, data: Partial<EventData>) => Promise<void>;
@@ -86,9 +91,12 @@ export function EventHubListing({
   isActive,
   isPrivate,
   eventTicketTypes,
+  eventPromos,
   orderTicketsMap,
   setEventTicketTypes,
+  setEventPromos,
   onPersistTicketTypes,
+  onPersistEventPromos,
   mode = "event",
   updateData,
 }: EventHubListingProps) {
@@ -434,6 +442,16 @@ export function EventHubListing({
               onPersistTicketTypes={onPersistTicketTypes}
               hideFormSelector={!isTemplate}
             />
+            {setEventPromos ? (
+              <EventHubPromosEditor
+                eventId={eventId}
+                eventTicketTypes={eventTicketTypes}
+                eventPromos={eventPromos}
+                isActive={canEditDetails}
+                setEventPromos={setEventPromos}
+                onPersistEventPromos={onPersistEventPromos}
+              />
+            ) : null}
           </div>
         ) : null}
       </EventHubPanel>

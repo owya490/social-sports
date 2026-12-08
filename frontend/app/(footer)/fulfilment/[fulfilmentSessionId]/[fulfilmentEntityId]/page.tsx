@@ -336,6 +336,7 @@ const FulfilmentSessionEntityPage = () => {
             ticketName={getFulfilmentEntityInfoResponse.ticketName}
             quantity={getFulfilmentEntityInfoResponse.quantity}
             unitPriceCents={getFulfilmentEntityInfoResponse.unitPriceCents}
+            discountCents={getFulfilmentEntityInfoResponse.discountCents}
             purchaserName={getFulfilmentEntityInfoResponse.purchaserName}
             purchaserEmail={getFulfilmentEntityInfoResponse.purchaserEmail}
             fulfilmentSessionInfo={fulfilmentSessionInfo}

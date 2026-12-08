@@ -27,6 +27,8 @@ type BookingCheckoutLineProps = {
   eventDate?: string;
   eventTicketType?: EventTicketType | null;
   quantity: number;
+  discountCents?: number;
+  appliedPromoNames?: string[];
 };
 
 type BookingCheckoutActionsProps = {
@@ -42,10 +44,13 @@ export function BookingCheckoutSummary({
   eventDate,
   eventTicketType,
   quantity,
+  discountCents = 0,
+  appliedPromoNames = [],
 }: BookingCheckoutLineProps) {
   const lineName = eventTicketType?.name.trim() || "Ticket";
   const unitPriceCents = eventTicketType?.price ?? 0;
   const lineTotalCents = unitPriceCents * quantity;
+  const finalTotalCents = Math.max(0, lineTotalCents - discountCents);
 
   return (
     <div>
@@ -73,9 +78,17 @@ export function BookingCheckoutSummary({
           <p className="mt-1 text-sm font-medium text-foreground font-sans">{getEventPriceDisplay(lineTotalCents)}</p>
         </div>
       </div>
+      {discountCents > 0 ? (
+        <div className="mt-3 flex items-center justify-between text-sm font-sans">
+          <p className="text-foreground-muted">
+            {appliedPromoNames.length > 0 ? appliedPromoNames.join(", ") : "Discount"}
+          </p>
+          <p className="font-medium text-foreground">-{getEventPriceDisplay(discountCents)}</p>
+        </div>
+      ) : null}
       <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
         <p className="text-sm font-semibold text-foreground font-sans">Total</p>
-        <p className="text-sm font-semibold text-foreground font-sans">{getEventPriceDisplay(lineTotalCents, true)}</p>
+        <p className="text-sm font-semibold text-foreground font-sans">{getEventPriceDisplay(finalTotalCents, true)}</p>
       </div>
     </div>
   );
@@ -137,6 +150,8 @@ export default function BookingCheckoutDrawer({
   eventDate,
   eventTicketType,
   quantity,
+  discountCents = 0,
+  appliedPromoNames = [],
   onPay,
   supportedPaymentProviders,
   bookingApprovalEnabled = false,
@@ -162,6 +177,8 @@ export default function BookingCheckoutDrawer({
         eventDate={eventDate}
         eventTicketType={eventTicketType}
         quantity={quantity}
+        discountCents={discountCents}
+        appliedPromoNames={appliedPromoNames}
       />
     </EventHubPanel>
   );

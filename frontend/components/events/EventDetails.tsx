@@ -58,6 +58,7 @@ export function EventDetails(props: EventDetailsProps) {
               eventName={eventData.name}
               organiser={eventData.organiser}
               supportedPaymentProviders={eventData.supportedPaymentProviders}
+              eventPromos={eventData.eventPromos}
             />
           </div>
 
@@ -94,6 +95,7 @@ export function EventDetails(props: EventDetailsProps) {
               eventName={eventData.name}
               organiser={eventData.organiser}
               supportedPaymentProviders={eventData.supportedPaymentProviders}
+              eventPromos={eventData.eventPromos}
             />
           </div>
         </div>

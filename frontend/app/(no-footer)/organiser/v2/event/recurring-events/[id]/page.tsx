@@ -18,6 +18,7 @@ import { RecurringHubSettings } from "@/components/organiser/v2/recurring-hub/Re
 import { RecurringHubSection } from "@/components/organiser/v2/recurring-hub/recurringHubTypes";
 import { useUser } from "@/components/utility/UserContext";
 import { EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import {
   DEFAULT_MAX_TICKETS_PER_ORDER,
   EventId,
@@ -88,6 +89,7 @@ export default function OrganiserRecurringHubV2Page() {
   const [seriesState, setSeriesState] = useState({ isActive: false, statusAvailable: false });
   const [eventIsPrivate, setEventIsPrivate] = useState(false);
   const [eventTicketTypes, setEventTicketTypes] = useState<EventTicketTypesMap | undefined>(undefined);
+  const [eventPromos, setEventPromos] = useState<EventPromosMap | undefined>(undefined);
   const [frequency, setFrequency] = useState<Frequency>(Frequency.WEEKLY);
   const [pastEvents, setPastEvents] = useState<Record<string, EventId>>({});
   const [recurrenceEnded, setRecurrenceEnded] = useState(false);
@@ -134,6 +136,7 @@ export default function OrganiserRecurringHubV2Page() {
         setEventShowAttendeesOnEventPage(eventData.showAttendeesOnEventPage);
         setEventIsPrivate(eventData.isPrivate);
         setEventTicketTypes(eventData.eventTicketTypes);
+        setEventPromos(eventData.eventPromos);
         setEventMaxTicketsPerTransaction(
           clampMaxTicketsPerTransaction(
             eventData.maxTicketsPerTransaction ?? DEFAULT_MAX_TICKETS_PER_ORDER,
@@ -254,6 +257,7 @@ export default function OrganiserRecurringHubV2Page() {
             isActive={seriesState.isActive}
             isPrivate={eventIsPrivate}
             eventTicketTypes={eventTicketTypes}
+            eventPromos={eventPromos}
             orderTicketsMap={EMPTY_ORDER_TICKETS_MAP}
             setEventTicketTypes={(types) => {
               setEventTicketTypes(types);
@@ -262,6 +266,7 @@ export default function OrganiserRecurringHubV2Page() {
               setEventVacancy(inventory.vacancy);
               setEventPrice(inventory.price);
             }}
+            setEventPromos={setEventPromos}
             onPersistTicketTypes={async (nextTypes) => {
               const general = findGeneralAdmissionTicketType(nextTypes);
               const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, {
@@ -272,6 +277,14 @@ export default function OrganiserRecurringHubV2Page() {
               });
               if (!success) {
                 throw new Error("Failed to update ticket types");
+              }
+            }}
+            onPersistEventPromos={async (nextPromos) => {
+              const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, {
+                eventPromos: nextPromos,
+              });
+              if (!success) {
+                throw new Error("Failed to update promos");
               }
             }}
             mode="template"

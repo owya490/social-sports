@@ -151,6 +151,7 @@ export type GetFulfilmentEntityInfoResponse = {
   /** Purchaser contact saved on the details step. */
   purchaserName: string | null;
   purchaserEmail: string | null;
+  discountCents?: number | null;
 };
 
 export type UpdateFulfilmentPurchaserRequest = {

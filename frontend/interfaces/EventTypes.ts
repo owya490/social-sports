@@ -3,6 +3,7 @@ import { createEmptyEventTicketTypes, EventTicketTypesMap } from "./EventTicketT
 import { PaymentProvider } from "./FulfilmentTypes";
 import { FormId } from "./FormTypes";
 import { Branded } from "./index";
+import { EventPromosMap } from "./PromoTypes";
 import { EmptyPublicUserData, PublicUserData, UserId } from "./UserTypes";
 
 export type EventId = Branded<string, "EventId">;
@@ -64,6 +65,7 @@ interface AbstractEventData {
   maxTicketsPerTransaction: number; // max tickets per checkout; should default to 7, capped at min(capacity, 10) in UI
   /** Source of truth for pricing and vacancy (General Admission). */
   eventTicketTypes?: EventTicketTypesMap;
+  eventPromos?: EventPromosMap;
 }
 
 export interface NewEventData extends AbstractEventData {}

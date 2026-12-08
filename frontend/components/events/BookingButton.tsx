@@ -2,13 +2,15 @@
 import { EventId } from "@/interfaces/EventTypes";
 import { EventTicketType } from "@/interfaces/EventTicketTypeTypes";
 import { FulfilmentSessionType, PaymentProvider } from "@/interfaces/FulfilmentTypes";
+import { EventPromosMap, PriceQuote } from "@/interfaces/PromoTypes";
 import { PublicUserData } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { isBookingMaintenanceActive } from "@/services/featureFlags";
 import { getNextFulfilmentEntityUrl, initFulfilmentSession } from "@/services/src/fulfilment/fulfilmentServices";
+import { getPriceQuote } from "@/services/src/promos/promosService";
 import { getErrorUrl } from "@/services/src/urlUtils";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import BookingCheckoutDrawer, { offersPaymentChoice } from "./BookingCheckoutDrawer";
 
 const logger = new Logger("BookingButtonLogger");
@@ -20,6 +22,7 @@ interface BookingButtonProps {
   className?: string;
   bookingApprovalEnabled?: boolean;
   eventTicketType?: EventTicketType | null;
+  eventPromos?: EventPromosMap;
   eventName?: string;
   organiser?: PublicUserData;
   organiserId?: string | null;
@@ -34,6 +37,7 @@ export default function BookingButton({
   className = "",
   bookingApprovalEnabled = false,
   eventTicketType,
+  eventPromos,
   eventName,
   organiser,
   organiserId,
@@ -43,9 +47,30 @@ export default function BookingButton({
   const router = useRouter();
   const [internalLoading, setInternalLoading] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
   const eventTicketTypeId = eventTicketType?.id ?? null;
   const checkoutUnavailable = eventTicketTypeId === null;
   const showPaymentChoice = offersPaymentChoice(eventTicketType?.price);
+  const hasPromos = Boolean(eventTicketTypeId && (eventPromos?.[eventTicketTypeId]?.length ?? 0) > 0);
+
+  useEffect(() => {
+    if (!checkoutOpen || !hasPromos || !eventTicketTypeId || ticketCount < 1) {
+      return;
+    }
+    let cancelled = false;
+    getPriceQuote({ eventId, eventTicketTypeId, quantity: ticketCount })
+      .then((quote) => {
+        if (!cancelled) setPriceQuote(quote);
+      })
+      .catch(() => {
+        if (!cancelled) setPriceQuote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutOpen, hasPromos, eventId, eventTicketTypeId, ticketCount]);
+
+  const activeQuote = checkoutOpen && hasPromos ? priceQuote : null;
 
   const startCheckout = async (paymentProvider: PaymentProvider) => {
     if (eventTicketTypeId === null || internalLoading || isBookingMaintenanceActive()) {
@@ -127,6 +152,8 @@ export default function BookingButton({
           eventDate={eventDate}
           eventTicketType={eventTicketType}
           quantity={ticketCount}
+          discountCents={activeQuote?.discountCents ?? 0}
+          appliedPromoNames={activeQuote?.appliedPromoNames ?? []}
           supportedPaymentProviders={supportedPaymentProviders}
           bookingApprovalEnabled={bookingApprovalEnabled}
           organiserId={organiserId}
