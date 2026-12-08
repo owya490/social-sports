@@ -3,7 +3,7 @@ package com.functions.promos.repositories;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.ACTIVE;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.INACTIVE;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.PRIVATE;
-import static com.functions.firebase.services.FirebaseService.CollectionPaths.PROMO;
+import static com.functions.firebase.services.FirebaseService.CollectionPaths.PROMOTIONS;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.PUBLIC;
 
 import java.util.ArrayList;
@@ -110,7 +110,7 @@ public class PromoRepository {
 
     private static CollectionReference getCollection(boolean isActive, boolean isPrivate) {
         return FirebaseService.getFirestore()
-                .collection(PROMO)
+                .collection(PROMOTIONS)
                 .document(isActive ? ACTIVE : INACTIVE)
                 .collection(isPrivate ? PRIVATE : PUBLIC);
     }

@@ -11,7 +11,7 @@ import com.google.cloud.Timestamp;
 import lombok.Data;
 
 /**
- * Stored at Promo/{Active|InActive}/{Public|Private}/{promoId}.
+ * Stored at Promotions/{Active|InActive}/{Public|Private}/{promoId}.
  * Active and private state live on the Firestore path, not on this document.
  */
 @Data
