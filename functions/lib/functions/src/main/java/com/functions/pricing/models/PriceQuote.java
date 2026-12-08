@@ -3,10 +3,10 @@ package com.functions.pricing.models;
 import java.util.List;
 
 public record PriceQuote(
-        long unitPriceCents,
+        int unitPriceCents,
         int quantity,
-        long subtotalCents,
-        long discountCents,
-        long totalCents,
+        int subtotalCents,
+        int discountCents,
+        int totalCents,
         List<String> appliedPromoNames) {
 }

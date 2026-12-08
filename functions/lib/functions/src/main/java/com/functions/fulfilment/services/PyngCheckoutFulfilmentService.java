@@ -63,7 +63,7 @@ public class PyngCheckoutFulfilmentService implements FulfilmentSessionService<P
                 .eventTicketTypeId(ticketType.getId())
                 .eventTicketTypeName(ticketType.getName())
                 .price(ticketType.getPrice())
-                .discount((int) priceQuote.discountCents())
+                .discount(priceQuote.discountCents())
                 .pyngMetadata(null)
                 .build();
 

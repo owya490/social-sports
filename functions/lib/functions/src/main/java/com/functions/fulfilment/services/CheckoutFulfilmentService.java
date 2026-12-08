@@ -74,7 +74,7 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
                     .eventTicketTypeId(ticketType.getId())
                     .eventTicketTypeName(ticketType.getName())
                     .price(ticketType.getPrice())
-                    .discount((int) priceQuote.discountCents())
+                    .discount(priceQuote.discountCents())
                     .build();
 
             return session;

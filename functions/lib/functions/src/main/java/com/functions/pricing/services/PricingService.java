@@ -78,15 +78,15 @@ public class PricingService {
         if (quantity < 1) {
             throw new IllegalArgumentException("Quantity must be at least 1");
         }
-        long unitPrice = ticketType.getPrice() != null ? ticketType.getPrice().longValue() : 0L;
-        long subtotal = Math.multiplyExact(unitPrice, (long) quantity);
+        int unitPrice = ticketType.getPrice() != null ? ticketType.getPrice() : 0;
+        int subtotal = Math.multiplyExact(unitPrice, quantity);
         if (subtotal <= 0) {
-            return new PriceQuote(unitPrice, quantity, subtotal, 0L, subtotal, List.of());
+            return new PriceQuote(unitPrice, quantity, subtotal, 0, subtotal, List.of());
         }
 
         List<Promo> promos = PromoService.getActivePromosForTicketType(eventData, ticketType.getId(), transaction);
         if (promos.isEmpty()) {
-            return new PriceQuote(unitPrice, quantity, subtotal, 0L, subtotal, List.of());
+            return new PriceQuote(unitPrice, quantity, subtotal, 0, subtotal, List.of());
         }
 
         long runningTotal = subtotal;
@@ -103,11 +103,11 @@ public class PricingService {
 
         // Keep paid checkouts at or above Stripe's minimum charge amount, and align to whole cents
         // per ticket so single-line-item checkouts and order totals match exactly.
-        long minPaidTotal = Math.min(subtotal, StripeService.MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT);
-        long minUnitPrice = (long) Math.ceil((double) minPaidTotal / quantity);
-        long discountedUnitPrice = Math.min(unitPrice, Math.max(runningTotal / quantity, minUnitPrice));
-        long finalTotal = Math.multiplyExact(discountedUnitPrice, (long) quantity);
-        long totalDiscount = subtotal - finalTotal;
+        int minPaidTotal = Math.min(subtotal, StripeService.MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT);
+        int minUnitPrice = (int) Math.ceil((double) minPaidTotal / quantity);
+        int discountedUnitPrice = Math.min(unitPrice, Math.max(Math.toIntExact(runningTotal / quantity), minUnitPrice));
+        int finalTotal = Math.multiplyExact(discountedUnitPrice, quantity);
+        int totalDiscount = subtotal - finalTotal;
         return new PriceQuote(unitPrice, quantity, subtotal, totalDiscount, finalTotal, appliedNames);
     }
 
