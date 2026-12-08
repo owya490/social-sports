@@ -7,6 +7,9 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.functions.events.models.EventData;
 import com.functions.events.models.ResolvedEventTicketType;
 import com.functions.pricing.models.PriceQuote;
@@ -18,8 +21,11 @@ import com.functions.stripe.services.StripeService;
 import com.google.cloud.firestore.Transaction;
 
 public class PricingService {
+    private static final Logger logger = LoggerFactory.getLogger(PricingService.class);
 
-    public static final double SPORTSHUB_FEE_PERCENTAGE = 0.01; // 1%
+    private static final double SPORTSHUB_FEE_PERCENTAGE = 0.01; // 1%
+    private static final int STRIPE_FIXED_FEE_CENTS = 30;
+    private static final double STRIPE_PERCENTAGE_FEE = 0.0165; // 1.65%
 
     private static final Set<String> SPORTSHUB_FEE_EXEMPT_ACCOUNTS = Set.of(
             "KOy7g8V970QGRW0dlJdrf6zSmiV2", // Going Global Volleyball Club
@@ -29,8 +35,23 @@ public class PricingService {
             "qfsJZjCeWtWb0RZzl7kNK2Mh1Xx1"  // Japan Volleyball AU Club
     );
 
-    public static boolean isSportsHubFeeExempt(String organiserId) {
+    private static boolean isSportsHubFeeExempt(String organiserId) {
         return organiserId != null && SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId);
+    }
+
+    /**
+     * Calculates the Stripe surcharge passed to the customer (30c + 1.65%, plus 1% SportsHub fee
+     * unless the organiser is exempt).
+     */
+    public static long calculateStripeFee(long priceInCents, String organiserId) {
+        if (!isSportsHubFeeExempt(organiserId)) {
+            long fee = (long) Math.ceil(STRIPE_FIXED_FEE_CENTS
+                    + (priceInCents * (STRIPE_PERCENTAGE_FEE + SPORTSHUB_FEE_PERCENTAGE)));
+            logger.info("Organiser {} is subject to SportHub fee. Adding {} to the fee percentage. Dynamic fee is {}",
+                    organiserId, SPORTSHUB_FEE_PERCENTAGE, fee);
+            return fee;
+        }
+        return (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * STRIPE_PERCENTAGE_FEE));
     }
 
     public static long calculateSportsHubFee(long priceInCents, String organiserId) {

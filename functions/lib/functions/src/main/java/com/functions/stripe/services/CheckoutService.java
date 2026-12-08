@@ -346,7 +346,7 @@ public class CheckoutService {
         // Add Stripe fee if passed to customer
         Boolean stripeFeeToCustomer = eventData.getStripeFeeToCustomer();
         if (stripeFeeToCustomer != null && Boolean.TRUE.equals(stripeFeeToCustomer) && totalOrderPrice != 0) {
-            long stripeFee = StripeConfig.calculateStripeFee(totalOrderPrice, eventData.getOrganiserId());
+            long stripeFee = PricingService.calculateStripeFee(totalOrderPrice, eventData.getOrganiserId());
             logger.info("Stripe surcharge calculated: {} cents for event {} (total={}, quantity={})",
                     stripeFee, eventData.getEventId(), totalOrderPrice, request.quantity());
 

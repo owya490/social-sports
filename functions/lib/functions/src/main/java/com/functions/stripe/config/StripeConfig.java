@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.functions.global.handlers.Global;
-import com.functions.pricing.services.PricingService;
 import com.stripe.Stripe;
 
 /**
@@ -17,10 +16,6 @@ public class StripeConfig {
     public static final String ERROR_URL = "/error";
     public static final String CURRENCY = "aud";
     public static final int CHECKOUT_SESSION_EXPIRY_SECONDS = 1800; // 30 minutes
-
-    // Stripe fee calculation constants
-    private static final int STRIPE_FIXED_FEE_CENTS = 30;
-    private static final double STRIPE_PERCENTAGE_FEE = 0.0165; // 1.65%
 
     // Webhook configuration
     public static final String STRIPE_WEBHOOK_ENDPOINT_SECRET = Global.getEnv("STRIPE_WEBHOOK_ENDPOINT_SECRET");
@@ -59,23 +54,5 @@ public class StripeConfig {
             logger.error("Failed to initialize Stripe configuration", e);
             throw new RuntimeException("Failed to initialize Stripe configuration", e);
         }
-    }
-
-    /**
-     * Calculates the Stripe fee for a given price.
-     * Stripe fee is 30c + 1.65% of total price.
-     * 
-     * @param priceInCents The price in cents
-     * @return The Stripe fee in cents
-     */
-    public static long calculateStripeFee(long priceInCents, String organiserId) {
-        if (!PricingService.isSportsHubFeeExempt(organiserId)) {
-            long fee = (long) Math.ceil(STRIPE_FIXED_FEE_CENTS
-                    + (priceInCents * (STRIPE_PERCENTAGE_FEE + PricingService.SPORTSHUB_FEE_PERCENTAGE)));
-            logger.info("Organiser {} is subject to SportHub fee. Adding {} to the fee percentage. Dynamic fee is {}",
-                    organiserId, PricingService.SPORTSHUB_FEE_PERCENTAGE, fee);
-            return fee;
-        }
-        return (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * STRIPE_PERCENTAGE_FEE));
     }
 }
