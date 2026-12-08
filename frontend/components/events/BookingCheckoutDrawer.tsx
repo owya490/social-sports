@@ -36,6 +36,7 @@ type BookingCheckoutActionsProps = {
   supportedPaymentProviders: PaymentProvider[];
   bookingApprovalEnabled?: boolean;
   organiserId?: string | null;
+  isFreeOrder?: boolean;
 };
 
 export function BookingCheckoutSummary({
@@ -99,9 +100,18 @@ export function BookingCheckoutActions({
   supportedPaymentProviders,
   bookingApprovalEnabled = false,
   organiserId,
+  isFreeOrder = false,
 }: BookingCheckoutActionsProps) {
   const stripeSupported = supportedPaymentProviders.includes(PaymentProvider.STRIPE);
   const pyngEnabled = isPayWithPyngEnabled(organiserId);
+
+  if (isFreeOrder) {
+    return (
+      <button type="button" className={creditCardButtonClassName} onClick={() => onPay(PaymentProvider.STRIPE)}>
+        {bookingApprovalEnabled ? "Request to Book" : "Book Now"}
+      </button>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -157,6 +167,8 @@ export default function BookingCheckoutDrawer({
   bookingApprovalEnabled = false,
   organiserId,
 }: BookingCheckoutDrawerProps) {
+  const finalTotalCents = Math.max(0, (eventTicketType?.price ?? 0) * quantity - discountCents);
+
   return (
     <EventHubPanel
       open={open}
@@ -168,6 +180,7 @@ export default function BookingCheckoutDrawer({
           supportedPaymentProviders={supportedPaymentProviders}
           bookingApprovalEnabled={bookingApprovalEnabled}
           organiserId={organiserId}
+          isFreeOrder={finalTotalCents === 0}
         />
       }
     >
