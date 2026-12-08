@@ -103,7 +103,12 @@ public class CheckoutService {
             
             String stripeAccountId = validateAndGetStripeAccount(organiserId, privateUserData);
             ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, request.eventTicketTypeId());
-            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, request.quantity(), validationTime, transaction);
+            Instant pricingTime = request.fulfilmentSessionStartTime() != null
+                    ? Instant.ofEpochSecond(
+                            request.fulfilmentSessionStartTime().getSeconds(),
+                            request.fulfilmentSessionStartTime().getNanos())
+                    : validationTime;
+            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, request.quantity(), pricingTime, transaction);
 
             commitReservation(transaction, request, eventData, privateUserData, scope, validationTime);
 

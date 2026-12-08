@@ -21,10 +21,8 @@ public class DeletePromoHandler implements Handler<DeletePromoRequest, DeletePro
     }
 
     @Override
-    public DeletePromoResponse handle(DeletePromoRequest request, AuthContext authContext) throws Exception {
-        if (request == null || request.promoId() == null || request.promoId().isBlank()) {
-            throw new IllegalArgumentException("promoId is required");
-        }
-        return new DeletePromoResponse(PromoService.deletePromo(authContext.requireUid(), request.promoId()));
+    public DeletePromoResponse handle(DeletePromoRequest request, AuthContext authContext) {
+        String promoId = request == null ? null : request.promoId();
+        return new DeletePromoResponse(PromoService.deletePromo(authContext.requireUid(), promoId));
     }
 }

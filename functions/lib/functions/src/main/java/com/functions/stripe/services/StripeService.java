@@ -50,7 +50,8 @@ public class StripeService {
      */
     public static CreateStripeCheckoutSessionResponse getStripeCheckoutUrl(String eventId, boolean isPrivate, Integer numTickets,
             Optional<String> successUrl, Optional<String> cancelUrl, String fulfilmentSessionId,
-            String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope) {
+            String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope,
+            com.google.cloud.Timestamp fulfilmentSessionStartTime) {
 
         String newSuccessUrl = successUrl.orElse(
                 UrlUtils.getUrlWithCurrentEnvironment(String.format("/event/success/%s", eventId))
@@ -74,7 +75,8 @@ public class StripeService {
                 fulfilmentSessionId,
                 endFulfilmentEntityId,
                 CaptureMethod.AUTOMATIC,
-                eventTicketTypeId);
+                eventTicketTypeId,
+                fulfilmentSessionStartTime);
 
         return getStripeCheckoutFromEventId(request, scope);
     }
@@ -100,7 +102,8 @@ public class StripeService {
      */
     public static CreateStripeCheckoutSessionResponse getDelayedStripeCheckoutUrl(String eventId, boolean isPrivate, Integer numTickets,
             Optional<String> successUrl, Optional<String> cancelUrl, String fulfilmentSessionId,
-            String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope) {
+            String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope,
+            com.google.cloud.Timestamp fulfilmentSessionStartTime) {
 
         String newSuccessUrl = successUrl.orElse(
                 UrlUtils.getUrlWithCurrentEnvironment(String.format("/event/success/%s", eventId))
@@ -124,7 +127,8 @@ public class StripeService {
                 fulfilmentSessionId,
                 endFulfilmentEntityId,
                 CaptureMethod.MANUAL,
-                eventTicketTypeId);
+                eventTicketTypeId,
+                fulfilmentSessionStartTime);
 
         return getStripeCheckoutFromEventId(request, scope);
     }

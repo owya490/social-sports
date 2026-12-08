@@ -40,10 +40,10 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
             Integer numTickets, String eventTicketTypeId, FulfilmentInitialisationScope scope) throws Exception {
         String eventId = eventData.getEventId();
         try {
-
+            Timestamp sessionStartTime = Timestamp.now();
             ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, eventTicketTypeId);
             List<SimpleEntry<String, FulfilmentEntity>> fulfilmentEntities = constructBookingApprovalFulfilmentEntities(
-                    eventId, eventData, numTickets, fulfilmentSessionId, eventTicketTypeId, scope);
+                    eventId, eventData, numTickets, fulfilmentSessionId, eventTicketTypeId, scope, sessionStartTime);
             logger.info(
                     "Constructed checkout fulfilment entities for event ID: {}, numTickets: {}, fulfilmentSessionId: {}, entityTypes: {}",
                     eventId, numTickets, fulfilmentSessionId,
@@ -60,9 +60,9 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
             Map<String, FulfilmentEntity> entityMap = orderedFulfilmentEntities.getKey();
             List<String> entityOrder = orderedFulfilmentEntities.getValue();
 
-            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, null);
+            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, sessionStartTime, null);
             BookingApprovalFulfilmentSession session = BookingApprovalFulfilmentSession.builder()
-                    .fulfilmentSessionStartTime(Timestamp.now())
+                    .fulfilmentSessionStartTime(sessionStartTime)
                     .eventData(eventData)
                     .fulfilmentEntityMap(entityMap).fulfilmentEntityIds(entityOrder)
                     .numTickets(numTickets)
@@ -93,7 +93,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
 
     private static List<SimpleEntry<String, FulfilmentEntity>> constructBookingApprovalFulfilmentEntities(
             String eventId, EventData eventData, Integer numTickets, String fulfilmentSessionId,
-            String eventTicketTypeId, FulfilmentInitialisationScope scope) throws Exception {
+            String eventTicketTypeId, FulfilmentInitialisationScope scope, Timestamp sessionStartTime) throws Exception {
         // Pair of FulfilmentEntityId and FulfilmentEntity
         List<SimpleEntry<String, FulfilmentEntity>> fulfilmentEntities = new ArrayList<>();
 
@@ -160,7 +160,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
                 var delayedStripeCheckout = StripeService.getDelayedStripeCheckoutUrl(eventId,
                         eventData.getIsPrivate(), numTickets, Optional.of(bookingApprovalSuccessUrl),
                         Optional.of(cancelUrl),
-                        fulfilmentSessionId, endFulfilmentEntityId, eventTicketTypeId, scope);
+                        fulfilmentSessionId, endFulfilmentEntityId, eventTicketTypeId, scope, sessionStartTime);
 
                 logger.info("Created delayed Stripe checkout link for event ID {}", eventId);
                 logger.debug("Delayed Stripe checkout link: {}", delayedStripeCheckout.url());

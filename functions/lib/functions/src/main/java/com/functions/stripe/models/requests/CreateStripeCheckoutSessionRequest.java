@@ -3,8 +3,10 @@ package com.functions.stripe.models.requests;
 import java.net.URI;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.cloud.Timestamp;
 import com.stripe.param.checkout.SessionCreateParams.PaymentIntentData.CaptureMethod;
 
 /**
@@ -19,7 +21,22 @@ public record CreateStripeCheckoutSessionRequest(
         @JsonProperty("fulfilmentSessionId") @Nonnull String fulfilmentSessionId,
         @JsonProperty("endFulfilmentEntityId") @Nonnull String endFulfilmentEntityId,
         @JsonProperty("captureMethod") @Nonnull CaptureMethod captureMethod,
-        @JsonProperty("eventTicketTypeId") String eventTicketTypeId) {
+        @JsonProperty("eventTicketTypeId") String eventTicketTypeId,
+        @JsonProperty("fulfilmentSessionStartTime") @Nullable Timestamp fulfilmentSessionStartTime) {
+    public CreateStripeCheckoutSessionRequest(
+            String eventId,
+            Boolean isPrivate,
+            Integer quantity,
+            String cancelUrl,
+            String successUrl,
+            @Nonnull String fulfilmentSessionId,
+            @Nonnull String endFulfilmentEntityId,
+            @Nonnull CaptureMethod captureMethod,
+            String eventTicketTypeId) {
+        this(eventId, isPrivate, quantity, cancelUrl, successUrl, fulfilmentSessionId,
+                endFulfilmentEntityId, captureMethod, eventTicketTypeId, null);
+    }
+
     /**
      * Compact constructor that validates all fields at creation time.
      * 

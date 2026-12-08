@@ -9,6 +9,9 @@ import java.util.Set;
 
 import javax.annotation.Nullable;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventPromo;
 import com.functions.global.exceptions.NotFoundException;
@@ -24,8 +27,9 @@ import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Transaction;
 
 public class PromoService {
+    private static final Logger logger = LoggerFactory.getLogger(PromoService.class);
 
-    public static PromoRecord createPromo(String organiserId, CreatePromoRequest request) throws Exception {
+    public static PromoRecord createPromo(String organiserId, CreatePromoRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
         }
@@ -38,11 +42,13 @@ public class PromoService {
                 request.groupSize(),
                 request.endsAt());
         boolean isActive = request.isActive() == null || request.isActive();
-        boolean isPrivate = Boolean.TRUE.equals(request.isPrivate());
-        return PromoRepository.create(promo, isActive, isPrivate);
+        PromoRecord created = PromoRepository.create(promo, isActive);
+        logger.info("Created promo {} for organiser {} (type={}, isActive={})",
+                created.promo().getPromoId(), organiserId, promo.getType(), isActive);
+        return created;
     }
 
-    public static PromoRecord updatePromo(String organiserId, UpdatePromoRequest request) throws Exception {
+    public static PromoRecord updatePromo(String organiserId, UpdatePromoRequest request) {
         if (request == null || request.promoId() == null || request.promoId().isBlank()) {
             throw new IllegalArgumentException("promoId is required");
         }
@@ -62,11 +68,13 @@ public class PromoService {
                 request.groupSize(),
                 request.endsAt());
         boolean targetActive = request.isActive() != null ? request.isActive() : existing.isActive();
-        boolean targetPrivate = request.isPrivate() != null ? request.isPrivate() : existing.isPrivate();
-        return PromoRepository.update(existing, updated, targetActive, targetPrivate);
+        PromoRecord saved = PromoRepository.update(existing, updated, targetActive);
+        logger.info("Updated promo {} for organiser {} (type={}, isActive={})",
+                saved.promo().getPromoId(), organiserId, updated.getType(), targetActive);
+        return saved;
     }
 
-    public static String deletePromo(String organiserId, String promoId) throws Exception {
+    public static String deletePromo(String organiserId, String promoId) {
         if (promoId == null || promoId.isBlank()) {
             throw new IllegalArgumentException("promoId is required");
         }
@@ -78,6 +86,7 @@ public class PromoService {
                 "You are not allowed to delete this promo");
 
         PromoRepository.delete(existing);
+        logger.info("Deleted promo {} for organiser {}", promoId, organiserId);
         return promoId;
     }
 
@@ -113,7 +122,12 @@ public class PromoService {
         List<Promo> activePromos = new ArrayList<>();
         for (String promoId : uniqueIds) {
             Optional<Promo> promo = PromoRepository.findActiveById(promoId, transaction);
-            promo.ifPresent(activePromos::add);
+            if (promo.isPresent()) {
+                activePromos.add(promo.get());
+            } else {
+                logger.info("Skipping missing or inactive promo {} for event {} ticketType {}",
+                        promoId, eventData.getEventId(), ticketTypeId);
+            }
         }
         return activePromos;
     }

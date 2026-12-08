@@ -12,6 +12,5 @@ public record UpdatePromoRequest(
         Integer amount,
         Integer groupSize,
         Timestamp endsAt,
-        Boolean isActive,
-        Boolean isPrivate) {
+        Boolean isActive) {
 }

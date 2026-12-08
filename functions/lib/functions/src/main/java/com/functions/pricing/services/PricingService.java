@@ -65,6 +65,18 @@ public class PricingService {
             EventData eventData,
             ResolvedEventTicketType ticketType,
             int quantity,
+            com.google.cloud.Timestamp pricingTime,
+            @Nullable Transaction transaction) {
+        Instant effectiveTime = pricingTime != null
+                ? Instant.ofEpochSecond(pricingTime.getSeconds(), pricingTime.getNanos())
+                : Instant.now();
+        return quote(eventData, ticketType, quantity, effectiveTime, transaction);
+    }
+
+    public static PriceQuote quote(
+            EventData eventData,
+            ResolvedEventTicketType ticketType,
+            int quantity,
             @Nullable Transaction transaction) {
         return quote(eventData, ticketType, quantity, Instant.now(), transaction);
     }
@@ -122,7 +134,8 @@ public class PricingService {
         }
 
         if (promo.getType() == PromoType.EARLY_BIRD) {
-            if (promo.getEndsAt() == null || !now.isBefore(promo.getEndsAt().toSqlTimestamp().toInstant())) {
+            com.google.cloud.Timestamp endsAt = promo.getEndsAt();
+            if (endsAt == null || !now.isBefore(Instant.ofEpochSecond(endsAt.getSeconds(), endsAt.getNanos()))) {
                 return 0L;
             }
             if (promo.getAmountType() == PromoAmountType.FLAT) {

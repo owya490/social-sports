@@ -52,10 +52,11 @@ public class PyngCheckoutFulfilmentService implements FulfilmentSessionService<P
         SimpleEntry<Map<String, FulfilmentEntity>, List<String>> orderedFulfilmentEntities = FulfilmentSessionService
                 .getOrderedFulfilmentEntities(fulfilmentEntities);
 
-        PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, null);
+        Timestamp sessionStartTime = Timestamp.now();
+        PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, sessionStartTime, null);
         PyngCheckoutFulfilmentSession session = PyngCheckoutFulfilmentSession.builder()
                 .id(fulfilmentSessionId)
-                .fulfilmentSessionStartTime(Timestamp.now())
+                .fulfilmentSessionStartTime(sessionStartTime)
                 .eventData(eventData)
                 .fulfilmentEntityMap(orderedFulfilmentEntities.getKey())
                 .fulfilmentEntityIds(orderedFulfilmentEntities.getValue())
