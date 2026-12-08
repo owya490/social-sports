@@ -320,7 +320,7 @@ public class CheckoutService {
                 .setCancelUrl(request.cancelUrl())
                 .setExpiresAt(Instant.now().getEpochSecond() + StripeConfig.CHECKOUT_SESSION_EXPIRY_SECONDS)
                 .setPaymentIntentData(SessionCreateParams.PaymentIntentData.builder()
-                        .setApplicationFeeAmount(StripeConfig.calculateSportsHubFee(totalOrderPrice, eventData.getOrganiserId()))
+                        .setApplicationFeeAmount(PricingService.calculateSportsHubFee(totalOrderPrice, eventData.getOrganiserId()))
                         .setCaptureMethod(request.captureMethod())
                         .build());
 

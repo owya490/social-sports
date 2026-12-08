@@ -3,6 +3,7 @@ package com.functions.pricing.services;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import javax.annotation.Nullable;
 
@@ -17,6 +18,27 @@ import com.functions.stripe.services.StripeService;
 import com.google.cloud.firestore.Transaction;
 
 public class PricingService {
+
+    public static final double SPORTSHUB_FEE_PERCENTAGE = 0.01; // 1%
+
+    private static final Set<String> SPORTSHUB_FEE_EXEMPT_ACCOUNTS = Set.of(
+            "KOy7g8V970QGRW0dlJdrf6zSmiV2", // Going Global Volleyball Club
+            "lF3ubYlMvdSpg9XR9J75PESF4Y32", // Sydney Thunder Volleyball
+            "98PJNSoCmNU5zslxa1wIdZ3mPdf2", // Sydney Grass Volleyball
+            "Pvwt23x0JrdlzomKHnJYcy3tJ8z2", // Raptors Volleyball Club
+            "qfsJZjCeWtWb0RZzl7kNK2Mh1Xx1"  // Japan Volleyball AU Club
+    );
+
+    public static boolean isSportsHubFeeExempt(String organiserId) {
+        return organiserId != null && SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId);
+    }
+
+    public static long calculateSportsHubFee(long priceInCents, String organiserId) {
+        if (isSportsHubFeeExempt(organiserId)) {
+            return 0;
+        }
+        return (long) Math.ceil(priceInCents * SPORTSHUB_FEE_PERCENTAGE);
+    }
 
     public static PriceQuote quote(
             EventData eventData,

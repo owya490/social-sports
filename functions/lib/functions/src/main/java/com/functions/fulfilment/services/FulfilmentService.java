@@ -638,7 +638,7 @@ public class FulfilmentService {
             return Optional.of(new GetFulfilmentEntityInfoResponse(entity.getType(),
                     url, fulfilmentSession.getEventData().getEventId(),
                     formId, formResponseId, checkoutUrl, quantity, ticketName, unitPriceCents,
-                    purchaserName, purchaserEmail, discountCents));
+                    discountCents, purchaserName, purchaserEmail));
         } catch (Exception e) {
             logger.error(
                     "Failed to get fulfilment entity info for session ID: {} and entity ID: {}",

@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import com.functions.pricing.services.PricingService;
+
 public class StripeConfigTest {
     private static final String EXEMPT_ORGANISER_ID = "KOy7g8V970QGRW0dlJdrf6zSmiV2";
     private static final String STANDARD_ORGANISER_ID = "organiser-1";
@@ -21,7 +23,7 @@ public class StripeConfigTest {
         // $100.00 -> 30c + 1.65% Stripe + 1% SportsHub = 295c
         assertEquals(295L, StripeConfig.calculateStripeFee(10_000L, STANDARD_ORGANISER_ID));
         assertEquals(57L, StripeConfig.calculateStripeFee(1_001L, STANDARD_ORGANISER_ID));
-        assertEquals(100L, StripeConfig.calculateSportsHubFee(10_000L, STANDARD_ORGANISER_ID));
-        assertEquals(0L, StripeConfig.calculateSportsHubFee(10_000L, EXEMPT_ORGANISER_ID));
+        assertEquals(100L, PricingService.calculateSportsHubFee(10_000L, STANDARD_ORGANISER_ID));
+        assertEquals(0L, PricingService.calculateSportsHubFee(10_000L, EXEMPT_ORGANISER_ID));
     }
 }
