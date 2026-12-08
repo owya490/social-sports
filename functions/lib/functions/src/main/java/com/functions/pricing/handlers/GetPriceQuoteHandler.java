@@ -1,4 +1,4 @@
-package com.functions.promos.handlers;
+package com.functions.pricing.handlers;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.functions.events.models.EventData;
@@ -9,9 +9,9 @@ import com.functions.global.exceptions.NotFoundException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
-import com.functions.promos.models.PriceQuote;
-import com.functions.promos.models.requests.GetPriceQuoteRequest;
-import com.functions.promos.services.PricingService;
+import com.functions.pricing.models.PriceQuote;
+import com.functions.pricing.models.requests.GetPriceQuoteRequest;
+import com.functions.pricing.services.PricingService;
 import com.functions.utils.JavaUtils;
 
 public class GetPriceQuoteHandler implements Handler<GetPriceQuoteRequest, PriceQuote> {

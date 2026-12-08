@@ -1,4 +1,4 @@
-package com.functions.promos.models.requests;
+package com.functions.pricing.models.requests;
 
 public record GetPriceQuoteRequest(
         String eventId,

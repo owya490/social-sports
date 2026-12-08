@@ -1,4 +1,4 @@
-package com.functions.promos.services;
+package com.functions.pricing.promo.services;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -13,13 +13,13 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.EventPromo;
 import com.functions.global.exceptions.NotFoundException;
 import com.functions.global.services.EventAuthorizationService;
-import com.functions.promos.models.Promo;
-import com.functions.promos.models.PromoAmountType;
-import com.functions.promos.models.PromoRecord;
-import com.functions.promos.models.PromoType;
-import com.functions.promos.models.requests.CreatePromoRequest;
-import com.functions.promos.models.requests.UpdatePromoRequest;
-import com.functions.promos.repositories.PromoRepository;
+import com.functions.pricing.promo.models.Promo;
+import com.functions.pricing.promo.models.PromoAmountType;
+import com.functions.pricing.promo.models.PromoRecord;
+import com.functions.pricing.promo.models.PromoType;
+import com.functions.pricing.promo.models.requests.CreatePromoRequest;
+import com.functions.pricing.promo.models.requests.UpdatePromoRequest;
+import com.functions.pricing.promo.repositories.PromoRepository;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Transaction;
 

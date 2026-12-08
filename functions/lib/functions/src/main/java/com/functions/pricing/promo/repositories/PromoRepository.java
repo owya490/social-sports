@@ -1,4 +1,4 @@
-package com.functions.promos.repositories;
+package com.functions.pricing.promo.repositories;
 
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.ACTIVE;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.INACTIVE;
@@ -14,8 +14,8 @@ import java.util.concurrent.ExecutionException;
 import javax.annotation.Nullable;
 
 import com.functions.firebase.services.FirebaseService;
-import com.functions.promos.models.Promo;
-import com.functions.promos.models.PromoRecord;
+import com.functions.pricing.promo.models.Promo;
+import com.functions.pricing.promo.models.PromoRecord;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;

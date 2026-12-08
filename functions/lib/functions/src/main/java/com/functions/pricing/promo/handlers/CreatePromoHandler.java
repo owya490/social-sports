@@ -1,12 +1,12 @@
-package com.functions.promos.handlers;
+package com.functions.pricing.promo.handlers;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
-import com.functions.promos.models.PromoRecord;
-import com.functions.promos.models.requests.CreatePromoRequest;
-import com.functions.promos.services.PromoService;
+import com.functions.pricing.promo.models.PromoRecord;
+import com.functions.pricing.promo.models.requests.CreatePromoRequest;
+import com.functions.pricing.promo.services.PromoService;
 import com.functions.utils.JavaUtils;
 
 public class CreatePromoHandler implements Handler<CreatePromoRequest, PromoRecord> {

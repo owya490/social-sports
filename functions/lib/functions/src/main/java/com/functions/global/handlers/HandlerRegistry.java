@@ -34,11 +34,11 @@ import com.functions.tickets.handlers.GetTicketHandler;
 import com.functions.tickets.handlers.BookingApprovalHandler;
 import com.functions.users.handlers.GetPartnerUserHandler;
 import com.functions.users.handlers.ProvisionUserHandler;
-import com.functions.promos.handlers.CreatePromoHandler;
-import com.functions.promos.handlers.DeletePromoHandler;
-import com.functions.promos.handlers.GetPriceQuoteHandler;
-import com.functions.promos.handlers.GetPromosHandler;
-import com.functions.promos.handlers.UpdatePromoHandler;
+import com.functions.pricing.promo.handlers.CreatePromoHandler;
+import com.functions.pricing.promo.handlers.DeletePromoHandler;
+import com.functions.pricing.handlers.GetPriceQuoteHandler;
+import com.functions.pricing.promo.handlers.GetPromosHandler;
+import com.functions.pricing.promo.handlers.UpdatePromoHandler;
 import com.functions.waitlist.handlers.UpdateFulfilmentEntityWithWaitlistDataHandler;
 import com.functions.wrapped.handlers.GetWrappedHandler;
 

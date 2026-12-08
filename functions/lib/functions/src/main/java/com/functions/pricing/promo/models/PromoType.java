@@ -1,4 +1,4 @@
-package com.functions.promos.models;
+package com.functions.pricing.promo.models;
 
 public enum PromoType {
     GROUP_DEAL,

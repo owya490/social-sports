@@ -1,4 +1,4 @@
-package com.functions.promos.services;
+package com.functions.pricing.services;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -8,10 +8,11 @@ import javax.annotation.Nullable;
 
 import com.functions.events.models.EventData;
 import com.functions.events.models.ResolvedEventTicketType;
-import com.functions.promos.models.PriceQuote;
-import com.functions.promos.models.Promo;
-import com.functions.promos.models.PromoAmountType;
-import com.functions.promos.models.PromoType;
+import com.functions.pricing.models.PriceQuote;
+import com.functions.pricing.promo.models.Promo;
+import com.functions.pricing.promo.models.PromoAmountType;
+import com.functions.pricing.promo.models.PromoType;
+import com.functions.pricing.promo.services.PromoService;
 import com.functions.stripe.services.StripeService;
 import com.google.cloud.firestore.Transaction;
 

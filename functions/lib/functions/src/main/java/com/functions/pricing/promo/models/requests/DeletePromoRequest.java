@@ -1,4 +1,4 @@
-package com.functions.promos.models.requests;
+package com.functions.pricing.promo.models.requests;
 
 public record DeletePromoRequest(String promoId) {
 }

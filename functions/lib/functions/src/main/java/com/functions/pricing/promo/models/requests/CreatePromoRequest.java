@@ -1,11 +1,10 @@
-package com.functions.promos.models.requests;
+package com.functions.pricing.promo.models.requests;
 
-import com.functions.promos.models.PromoAmountType;
-import com.functions.promos.models.PromoType;
+import com.functions.pricing.promo.models.PromoAmountType;
+import com.functions.pricing.promo.models.PromoType;
 import com.google.cloud.Timestamp;
 
-public record UpdatePromoRequest(
-        String promoId,
+public record CreatePromoRequest(
         String name,
         PromoType type,
         PromoAmountType amountType,
