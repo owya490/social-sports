@@ -69,10 +69,9 @@ public abstract class FulfilmentSession {
     private String purchaserEmail;
     private String purchaserName;
 
-    public Integer getPrice() {
-        return null;
-    }
+    public abstract Integer getPrice();
 
+    /** Overridden by paid checkout session subclasses; null for sessions without pricing (e.g. waitlist). */
     public Integer getDiscount() {
         return null;
     }
