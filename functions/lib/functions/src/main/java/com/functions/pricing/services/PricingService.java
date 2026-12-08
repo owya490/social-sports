@@ -16,6 +16,7 @@ import com.functions.pricing.models.PriceQuote;
 import com.functions.pricing.promo.models.Promo;
 import com.functions.pricing.promo.services.PromoService;
 import com.functions.stripe.services.StripeService;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Transaction;
 
 public class PricingService {
@@ -63,20 +64,12 @@ public class PricingService {
             EventData eventData,
             ResolvedEventTicketType ticketType,
             int quantity,
-            com.google.cloud.Timestamp pricingTime,
+            @Nullable Timestamp pricingTime,
             @Nullable Transaction transaction) {
         Instant effectiveTime = pricingTime != null
                 ? Instant.ofEpochSecond(pricingTime.getSeconds(), pricingTime.getNanos())
                 : Instant.now();
         return quote(eventData, ticketType, quantity, effectiveTime, transaction);
-    }
-
-    public static PriceQuote quote(
-            EventData eventData,
-            ResolvedEventTicketType ticketType,
-            int quantity,
-            @Nullable Transaction transaction) {
-        return quote(eventData, ticketType, quantity, Instant.now(), transaction);
     }
 
     public static PriceQuote quote(

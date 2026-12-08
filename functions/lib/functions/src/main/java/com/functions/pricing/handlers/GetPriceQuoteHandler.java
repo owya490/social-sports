@@ -1,5 +1,7 @@
 package com.functions.pricing.handlers;
 
+import java.time.Instant;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.functions.events.models.EventData;
 import com.functions.events.models.ResolvedEventTicketType;
@@ -37,6 +39,6 @@ public class GetPriceQuoteHandler implements Handler<GetPriceQuoteRequest, Price
                 .orElseThrow(() -> new NotFoundException("Event not found: " + request.eventId()));
         ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(
                 eventData, request.eventTicketTypeId());
-        return PricingService.quote(eventData, ticketType, request.quantity(), null);
+        return PricingService.quote(eventData, ticketType, request.quantity(), Instant.now(), null);
     }
 }

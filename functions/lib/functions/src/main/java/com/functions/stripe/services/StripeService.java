@@ -13,6 +13,7 @@ import com.functions.stripe.exceptions.CheckoutVacancyException;
 import com.functions.stripe.models.requests.CreateStripeCheckoutSessionRequest;
 import com.functions.stripe.models.responses.CreateStripeCheckoutSessionResponse;
 import com.functions.utils.UrlUtils;
+import com.google.cloud.Timestamp;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.checkout.Session;
@@ -51,7 +52,7 @@ public class StripeService {
     public static CreateStripeCheckoutSessionResponse getStripeCheckoutUrl(String eventId, boolean isPrivate, Integer numTickets,
             Optional<String> successUrl, Optional<String> cancelUrl, String fulfilmentSessionId,
             String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope,
-            com.google.cloud.Timestamp fulfilmentSessionStartTime) {
+            Timestamp fulfilmentSessionStartTime) {
 
         String newSuccessUrl = successUrl.orElse(
                 UrlUtils.getUrlWithCurrentEnvironment(String.format("/event/success/%s", eventId))
@@ -103,7 +104,7 @@ public class StripeService {
     public static CreateStripeCheckoutSessionResponse getDelayedStripeCheckoutUrl(String eventId, boolean isPrivate, Integer numTickets,
             Optional<String> successUrl, Optional<String> cancelUrl, String fulfilmentSessionId,
             String endFulfilmentEntityId, String eventTicketTypeId, FulfilmentInitialisationScope scope,
-            com.google.cloud.Timestamp fulfilmentSessionStartTime) {
+            Timestamp fulfilmentSessionStartTime) {
 
         String newSuccessUrl = successUrl.orElse(
                 UrlUtils.getUrlWithCurrentEnvironment(String.format("/event/success/%s", eventId))
