@@ -36,9 +36,7 @@ import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Transaction;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Account;
-import com.stripe.model.Coupon;
 import com.stripe.model.checkout.Session;
-import com.stripe.param.CouponCreateParams;
 import com.stripe.param.checkout.SessionCreateParams;
 import com.stripe.param.checkout.SessionCreateParams.PaymentIntentData.CaptureMethod;
 
@@ -290,12 +288,18 @@ public class CheckoutService {
             PriceQuote priceQuote) throws StripeException {
         
         ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, request.eventTicketTypeId());
-        long unitAmount = priceQuote.unitPriceCents();
         long totalOrderPrice = priceQuote.totalCents();
-        long expiresAt = Instant.now().getEpochSecond() + StripeConfig.CHECKOUT_SESSION_EXPIRY_SECONDS;
-        com.stripe.net.RequestOptions stripeOptions = com.stripe.net.RequestOptions.builder()
-                .setStripeAccount(stripeAccountId)
-                .build();
+        long unitAmount = totalOrderPrice / request.quantity();
+
+        SessionCreateParams.LineItem.PriceData.ProductData.Builder productDataBuilder =
+                SessionCreateParams.LineItem.PriceData.ProductData.builder()
+                        .setName(eventData.getName() != null ? eventData.getName() : "")
+                        .putMetadata("eventId", eventData.getEventId())
+                        .putMetadata("isPrivate", request.isPrivate().toString())
+                        .putMetadata("eventTicketTypeId", ticketType.getId());
+        if (priceQuote.discountCents() > 0 && !priceQuote.appliedPromoNames().isEmpty()) {
+            productDataBuilder.setDescription(String.join(", ", priceQuote.appliedPromoNames()));
+        }
 
         // Build Stripe checkout session parameters
         SessionCreateParams.Builder paramsBuilder = SessionCreateParams.builder()
@@ -303,12 +307,7 @@ public class CheckoutService {
                 .addLineItem(SessionCreateParams.LineItem.builder()
                         .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
                                 .setCurrency(StripeConfig.CURRENCY)
-                                .setProductData(SessionCreateParams.LineItem.PriceData.ProductData.builder()
-                                        .setName(eventData.getName() != null ? eventData.getName() : "")
-                                        .putMetadata("eventId", eventData.getEventId())
-                                        .putMetadata("isPrivate", request.isPrivate().toString())
-                                        .putMetadata("eventTicketTypeId", ticketType.getId())
-                                        .build())
+                                .setProductData(productDataBuilder.build())
                                 .setUnitAmount(unitAmount)
                                 .build())
                         .setQuantity((long) request.quantity())
@@ -338,7 +337,7 @@ public class CheckoutService {
                         .build())
                 .setSuccessUrl(request.successUrl())
                 .setCancelUrl(request.cancelUrl())
-                .setExpiresAt(expiresAt)
+                .setExpiresAt(Instant.now().getEpochSecond() + StripeConfig.CHECKOUT_SESSION_EXPIRY_SECONDS)
                 .setPaymentIntentData(SessionCreateParams.PaymentIntentData.builder()
                         .setApplicationFeeAmount(PricingService.calculateSportsHubFee(totalOrderPrice, eventData.getOrganiserId()))
                         .setCaptureMethod(request.captureMethod())
@@ -363,42 +362,22 @@ public class CheckoutService {
                     .build());
         }
 
-        // Stripe Checkout cannot combine discounts with allow_promotion_codes.
-        if (priceQuote.discountCents() > 0) {
-            String couponName = formatCouponName(priceQuote.appliedPromoNames());
-            Coupon coupon = Coupon.create(
-                    CouponCreateParams.builder()
-                            .setAmountOff(priceQuote.discountCents())
-                            .setCurrency(StripeConfig.CURRENCY)
-                            .setDuration(CouponCreateParams.Duration.ONCE)
-                            .setMaxRedemptions(1L)
-                            .setRedeemBy(expiresAt)
-                            .setName(couponName)
-                            .build(),
-                    stripeOptions);
-            paramsBuilder.addDiscount(SessionCreateParams.Discount.builder()
-                    .setCoupon(coupon.getId())
-                    .build());
-        } else if (Boolean.TRUE.equals(eventData.getPromotionalCodesEnabled())) {
+        // Add promotional codes if enabled
+        Boolean promotionalCodesEnabled = eventData.getPromotionalCodesEnabled();
+        if (promotionalCodesEnabled != null && Boolean.TRUE.equals(promotionalCodesEnabled)) {
             paramsBuilder.setAllowPromotionCodes(true);
         }
 
         // Create Stripe checkout session with connected account
         SessionCreateParams params = paramsBuilder.build();
-        Session session = Session.create(params, stripeOptions);
+        Session session = Session.create(params,
+                com.stripe.net.RequestOptions.builder()
+                        .setStripeAccount(stripeAccountId)
+                        .build());
             
         logger.info("Created Stripe checkout session {} for event {}", session.getId(), eventData.getEventId());
 
         return new StripeSessionResult(session.getId(), session.getUrl());
-    }
-
-    private static String formatCouponName(java.util.List<String> appliedPromoNames) {
-        if (appliedPromoNames == null || appliedPromoNames.isEmpty()) {
-            return "Discount";
-        }
-        String joined = String.join(", ", appliedPromoNames);
-        // Stripe limits coupon names to 40 characters.
-        return joined.length() <= 40 ? joined : joined.substring(0, 40);
     }
 
     /**

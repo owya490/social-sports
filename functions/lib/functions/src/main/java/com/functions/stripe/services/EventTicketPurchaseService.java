@@ -19,7 +19,10 @@ import com.functions.firebase.services.FirebaseService.CollectionPaths;
 import com.functions.fulfilment.models.PaymentProvider;
 import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
+import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
@@ -40,55 +43,53 @@ public class EventTicketPurchaseService {
     }
 
     /**
-     * Retrieves form response IDs from a fulfilment session on a best-effort basis.
-     * Returns an empty list if the session is not found or has no form entities.
-     * 
-     * @param transaction The Firestore transaction
-     * @param fulfilmentSessionId The fulfilment session ID
-     * @return List of form response IDs
+     * Loads a fulfilment session on a best-effort basis inside the purchase transaction.
+     * Returns null if the session is missing or cannot be read.
      */
-    private static List<String> getFormResponseIdsFromFulfilmentSession(
+    private static FulfilmentSession loadFulfilmentSession(
             Transaction transaction, String fulfilmentSessionId) {
-        
         if (fulfilmentSessionId == null || fulfilmentSessionId.isEmpty()) {
-            return new ArrayList<>();
+            return null;
         }
-        
         try {
             Firestore db = FirebaseService.getFirestore();
             DocumentReference fulfilmentSessionRef = db.collection(CollectionPaths.FULFILMENT_SESSIONS_ROOT_PATH)
                 .document(fulfilmentSessionId);
-            
             DocumentSnapshot fulfilmentSessionSnapshot = transaction.get(fulfilmentSessionRef).get();
-            
             if (!fulfilmentSessionSnapshot.exists()) {
-                logger.error("Fulfilment session not found: {}. Skipping form response IDs.", fulfilmentSessionId);
-                return new ArrayList<>();
+                logger.error("Fulfilment session not found: {}. Skipping session metadata.", fulfilmentSessionId);
+                return null;
             }
-            
-            FulfilmentSession fulfilmentSession = FulfilmentSession.fromFirestore(fulfilmentSessionSnapshot);
-            if (fulfilmentSession.getFulfilmentEntityMap() == null
-                    || fulfilmentSession.getFulfilmentEntityMap().isEmpty()) {
-                logger.info("No fulfilment entity map found in fulfilment session {}", fulfilmentSessionId);
-                return new ArrayList<>();
-            }
-
-            List<String> formResponseIds = extractFormResponseIds(fulfilmentSession);
-            
-            if (!formResponseIds.isEmpty()) {
-                logger.info("Retrieved {} form response IDs from fulfilment session {}: {}", 
-                           formResponseIds.size(), fulfilmentSessionId, formResponseIds);
-            } else {
-                logger.info("No form response IDs found in fulfilment session {}", fulfilmentSessionId);
-            }
-            
-            return formResponseIds;
-            
+            return FulfilmentSession.fromFirestore(fulfilmentSessionSnapshot);
         } catch (Exception e) {
-            logger.warn("Failed to retrieve form response IDs from fulfilment session {}: {}. " +
-                       "Continuing without form responses.", fulfilmentSessionId, e.getMessage());
-            return new ArrayList<>();
+            logger.warn("Failed to retrieve fulfilment session {}: {}. Continuing without session metadata.",
+                    fulfilmentSessionId, e.getMessage());
+            return null;
         }
+    }
+
+    private static long extractSessionDiscount(FulfilmentSession session) {
+        Integer discount = null;
+        if (session instanceof CheckoutFulfilmentSession checkout) {
+            discount = checkout.getDiscount();
+        } else if (session instanceof BookingApprovalFulfilmentSession booking) {
+            discount = booking.getDiscount();
+        } else if (session instanceof PyngCheckoutFulfilmentSession pyng) {
+            discount = pyng.getDiscount();
+        }
+        return discount != null && discount > 0 ? discount.longValue() : 0L;
+    }
+
+    private static Long extractSessionOriginalPrice(FulfilmentSession session) {
+        Integer price = null;
+        if (session instanceof CheckoutFulfilmentSession checkout) {
+            price = checkout.getPrice();
+        } else if (session instanceof BookingApprovalFulfilmentSession booking) {
+            price = booking.getPrice();
+        } else if (session instanceof PyngCheckoutFulfilmentSession pyng) {
+            price = pyng.getPrice();
+        }
+        return price != null ? price.longValue() : null;
     }
 
     static List<String> extractFormResponseIds(FulfilmentSession fulfilmentSession) {
@@ -161,8 +162,11 @@ public class EventTicketPurchaseService {
             .document(eventId);
         DocumentReference eventMetadataRef = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId);
 
-        // Retrieve form response IDs from fulfilment session (best effort)
-        List<String> formResponseIds = getFormResponseIdsFromFulfilmentSession(transaction, fulfilmentSessionId);
+        // Load fulfilment session once for form responses and promo discount audit data
+        FulfilmentSession fulfilmentSession = loadFulfilmentSession(transaction, fulfilmentSessionId);
+        List<String> formResponseIds = extractFormResponseIds(fulfilmentSession);
+        long sessionPromoDiscount = extractSessionDiscount(fulfilmentSession);
+        Long sessionOriginalPrice = extractSessionOriginalPrice(fulfilmentSession);
 
         // Read event data
         ApiFuture<DocumentSnapshot> eventFuture = transaction.get(eventRef);
@@ -198,6 +202,15 @@ public class EventTicketPurchaseService {
 
         long fees = applicationFees == null ? 0L : applicationFees;
         long discountAmount = discounts == null ? 0L : discounts;
+        long effectiveUnitPriceCents = unitPriceCents;
+        // Stripe passes discounted line item unitAmount and Stripe coupon discounts; combine with
+        // the SportsHub promo discount from the fulfilment session so tickets and orders keep full audit totals.
+        if (paymentProvider == PaymentProvider.STRIPE && sessionPromoDiscount > 0) {
+            discountAmount += sessionPromoDiscount;
+            if (sessionOriginalPrice != null) {
+                effectiveUnitPriceCents = sessionOriginalPrice;
+            }
+        }
 
         // Resolve status based on capture method
         OrderAndTicketStatus status = resolveOrderAndTicketStatus(captureMethod);
@@ -223,7 +236,7 @@ public class EventTicketPurchaseService {
             Ticket ticket = new Ticket();
             ticket.setEventId(eventId);
             ticket.setOrderId(orderRef.getId());
-            ticket.setPrice(unitPriceCents);
+            ticket.setPrice(effectiveUnitPriceCents);
             ticket.setPurchaseDate(purchaseTime);
             ticket.setStatus(status);
             ticket.setPaymentProvider(paymentProvider);

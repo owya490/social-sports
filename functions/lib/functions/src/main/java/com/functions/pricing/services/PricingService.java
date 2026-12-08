@@ -80,9 +80,12 @@ public class PricingService {
             }
         }
 
-        // Keep paid checkouts at or above Stripe's minimum charge amount.
+        // Keep paid checkouts at or above Stripe's minimum charge amount, and align to whole cents
+        // per ticket so single-line-item checkouts and order totals match exactly.
         long minPaidTotal = Math.min(subtotal, StripeService.MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT);
-        long finalTotal = Math.max(runningTotal, minPaidTotal);
+        long minUnitPrice = (long) Math.ceil((double) minPaidTotal / quantity);
+        long discountedUnitPrice = Math.min(unitPrice, Math.max(runningTotal / quantity, minUnitPrice));
+        long finalTotal = Math.multiplyExact(discountedUnitPrice, (long) quantity);
         long totalDiscount = subtotal - finalTotal;
         return new PriceQuote(unitPrice, quantity, subtotal, totalDiscount, finalTotal, appliedNames);
     }
