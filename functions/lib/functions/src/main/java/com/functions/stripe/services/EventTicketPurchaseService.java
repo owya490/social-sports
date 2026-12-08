@@ -19,10 +19,7 @@ import com.functions.firebase.services.FirebaseService.CollectionPaths;
 import com.functions.fulfilment.models.PaymentProvider;
 import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
-import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
@@ -66,30 +63,6 @@ public class EventTicketPurchaseService {
                     fulfilmentSessionId, e.getMessage());
             return null;
         }
-    }
-
-    private static long extractSessionDiscount(FulfilmentSession session) {
-        Integer discount = null;
-        if (session instanceof CheckoutFulfilmentSession checkout) {
-            discount = checkout.getDiscount();
-        } else if (session instanceof BookingApprovalFulfilmentSession booking) {
-            discount = booking.getDiscount();
-        } else if (session instanceof PyngCheckoutFulfilmentSession pyng) {
-            discount = pyng.getDiscount();
-        }
-        return discount != null && discount > 0 ? discount.longValue() : 0L;
-    }
-
-    private static Long extractSessionOriginalPrice(FulfilmentSession session) {
-        Integer price = null;
-        if (session instanceof CheckoutFulfilmentSession checkout) {
-            price = checkout.getPrice();
-        } else if (session instanceof BookingApprovalFulfilmentSession booking) {
-            price = booking.getPrice();
-        } else if (session instanceof PyngCheckoutFulfilmentSession pyng) {
-            price = pyng.getPrice();
-        }
-        return price != null ? price.longValue() : null;
     }
 
     static List<String> extractFormResponseIds(FulfilmentSession fulfilmentSession) {
@@ -165,8 +138,12 @@ public class EventTicketPurchaseService {
         // Load fulfilment session once for form responses and promo discount audit data
         FulfilmentSession fulfilmentSession = loadFulfilmentSession(transaction, fulfilmentSessionId);
         List<String> formResponseIds = extractFormResponseIds(fulfilmentSession);
-        long sessionPromoDiscount = extractSessionDiscount(fulfilmentSession);
-        Long sessionOriginalPrice = extractSessionOriginalPrice(fulfilmentSession);
+        long sessionPromoDiscount = fulfilmentSession != null && fulfilmentSession.getDiscount() != null
+                ? Math.max(0L, fulfilmentSession.getDiscount().longValue())
+                : 0L;
+        long effectiveUnitPriceCents = fulfilmentSession != null && fulfilmentSession.getPrice() != null
+                ? fulfilmentSession.getPrice().longValue()
+                : unitPriceCents;
 
         // Read event data
         ApiFuture<DocumentSnapshot> eventFuture = transaction.get(eventRef);
@@ -201,16 +178,8 @@ public class EventTicketPurchaseService {
         DocumentReference orderRef = db.collection(CollectionPaths.ORDERS).document();
 
         long fees = applicationFees == null ? 0L : applicationFees;
-        long discountAmount = discounts == null ? 0L : discounts;
-        long effectiveUnitPriceCents = unitPriceCents;
-        // Stripe passes discounted line item unitAmount and Stripe coupon discounts; combine with
-        // the SportsHub promo discount from the fulfilment session so tickets and orders keep full audit totals.
-        if (paymentProvider == PaymentProvider.STRIPE && sessionPromoDiscount > 0) {
-            discountAmount += sessionPromoDiscount;
-            if (sessionOriginalPrice != null) {
-                effectiveUnitPriceCents = sessionOriginalPrice;
-            }
-        }
+        long discountAmount = (discounts == null ? 0L : discounts)
+                + (paymentProvider == PaymentProvider.STRIPE ? sessionPromoDiscount : 0L);
 
         // Resolve status based on capture method
         OrderAndTicketStatus status = resolveOrderAndTicketStatus(captureMethod);

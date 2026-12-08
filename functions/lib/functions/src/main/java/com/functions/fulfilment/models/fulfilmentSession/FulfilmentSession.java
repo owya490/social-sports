@@ -69,6 +69,14 @@ public abstract class FulfilmentSession {
     private String purchaserEmail;
     private String purchaserName;
 
+    public Integer getPrice() {
+        return null;
+    }
+
+    public Integer getDiscount() {
+        return null;
+    }
+
     private static final Logger logger = LoggerFactory.getLogger(FulfilmentSession.class);
 
     /**
