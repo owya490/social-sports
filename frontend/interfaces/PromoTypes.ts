@@ -31,7 +31,6 @@ export interface Promo {
 export interface PromoRecord {
   promo: Promo;
   isActive: boolean;
-  isPrivate: boolean;
 }
 
 export interface EventPromo {
@@ -58,7 +57,6 @@ export interface CreatePromoRequest {
   groupSize?: number | null;
   endsAt?: string | null;
   isActive?: boolean;
-  isPrivate?: boolean;
 }
 
 export interface UpdatePromoRequest extends CreatePromoRequest {
