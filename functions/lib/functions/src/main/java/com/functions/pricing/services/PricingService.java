@@ -101,6 +101,10 @@ public class PricingService {
             }
         }
 
+        if (runningTotal <= 0) {
+            return new PriceQuote(unitPrice, quantity, subtotal, subtotal, 0, appliedNames);
+        }
+
         // Keep paid checkouts at or above Stripe's minimum charge amount, and align to whole cents
         // per ticket so single-line-item checkouts and order totals match exactly.
         int minPaidTotal = Math.min(subtotal, StripeService.MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT);
