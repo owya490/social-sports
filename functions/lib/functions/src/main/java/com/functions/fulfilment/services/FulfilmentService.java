@@ -618,6 +618,7 @@ public class FulfilmentService {
             Integer quantity = null;
             String ticketName = null;
             Integer unitPriceCents = null;
+            Integer discountCents = null;
             String purchaserName = null;
             String purchaserEmail = null;
             if (fulfilmentSession instanceof PyngCheckoutFulfilmentSession pyngSession) {
@@ -628,6 +629,7 @@ public class FulfilmentService {
                     quantity = pyngSession.getNumTickets();
                     ticketName = pyngSession.getEventTicketTypeName();
                     unitPriceCents = pyngSession.getPrice();
+                    discountCents = pyngSession.getDiscount();
                     purchaserName = fulfilmentSession.getPurchaserName();
                     purchaserEmail = fulfilmentSession.getPurchaserEmail();
                 }
@@ -636,7 +638,7 @@ public class FulfilmentService {
             return Optional.of(new GetFulfilmentEntityInfoResponse(entity.getType(),
                     url, fulfilmentSession.getEventData().getEventId(),
                     formId, formResponseId, checkoutUrl, quantity, ticketName, unitPriceCents,
-                    purchaserName, purchaserEmail));
+                    purchaserName, purchaserEmail, discountCents));
         } catch (Exception e) {
             logger.error(
                     "Failed to get fulfilment entity info for session ID: {} and entity ID: {}",

@@ -1,0 +1,99 @@
+package com.functions.promos.services;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.annotation.Nullable;
+
+import com.functions.events.models.EventData;
+import com.functions.events.models.ResolvedEventTicketType;
+import com.functions.promos.models.PriceQuote;
+import com.functions.promos.models.Promo;
+import com.functions.promos.models.PromoAmountType;
+import com.functions.promos.models.PromoType;
+import com.functions.stripe.services.StripeService;
+import com.google.cloud.firestore.Transaction;
+
+public class PricingService {
+
+    public static PriceQuote quote(
+            EventData eventData,
+            ResolvedEventTicketType ticketType,
+            int quantity,
+            @Nullable Transaction transaction) {
+        return quote(eventData, ticketType, quantity, Instant.now(), transaction);
+    }
+
+    public static PriceQuote quote(
+            EventData eventData,
+            ResolvedEventTicketType ticketType,
+            int quantity,
+            Instant now,
+            @Nullable Transaction transaction) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException("Quantity must be at least 1");
+        }
+        long unitPrice = ticketType.getPrice() != null ? ticketType.getPrice().longValue() : 0L;
+        long subtotal = Math.multiplyExact(unitPrice, (long) quantity);
+        if (subtotal <= 0) {
+            return new PriceQuote(unitPrice, quantity, subtotal, 0L, subtotal, List.of());
+        }
+
+        List<Promo> promos = PromoService.getActivePromosForTicketType(eventData, ticketType.getId(), transaction);
+        if (promos.isEmpty()) {
+            return new PriceQuote(unitPrice, quantity, subtotal, 0L, subtotal, List.of());
+        }
+
+        long runningTotal = subtotal;
+        List<String> appliedNames = new ArrayList<>();
+        for (Promo promo : promos) {
+            long discount = calculatePromoDiscount(promo, runningTotal, quantity, now);
+            if (discount > 0) {
+                runningTotal -= Math.min(discount, runningTotal);
+                if (promo.getName() != null && !promo.getName().isBlank()) {
+                    appliedNames.add(promo.getName());
+                }
+            }
+        }
+
+        // Keep paid checkouts at or above Stripe's minimum charge amount.
+        long minPaidTotal = Math.min(subtotal, StripeService.MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT);
+        long finalTotal = Math.max(runningTotal, minPaidTotal);
+        long totalDiscount = subtotal - finalTotal;
+        return new PriceQuote(unitPrice, quantity, subtotal, totalDiscount, finalTotal, appliedNames);
+    }
+
+    private static long calculatePromoDiscount(Promo promo, long runningTotal, int quantity, Instant now) {
+        if (promo.getType() == null || promo.getAmountType() == null
+                || promo.getAmount() == null || promo.getAmount() <= 0) {
+            return 0L;
+        }
+
+        if (promo.getType() == PromoType.EARLY_BIRD) {
+            if (promo.getEndsAt() == null || !now.isBefore(promo.getEndsAt().toSqlTimestamp().toInstant())) {
+                return 0L;
+            }
+            if (promo.getAmountType() == PromoAmountType.FLAT) {
+                return Math.multiplyExact(promo.getAmount().longValue(), (long) quantity);
+            }
+            return Math.round(runningTotal * (promo.getAmount() / 100.0));
+        }
+
+        if (promo.getType() == PromoType.GROUP_DEAL) {
+            Integer groupSize = promo.getGroupSize();
+            if (groupSize == null || groupSize < 2 || quantity < groupSize) {
+                return 0L;
+            }
+            int groups = quantity / groupSize;
+            if (promo.getAmountType() == PromoAmountType.FLAT) {
+                return Math.multiplyExact(promo.getAmount().longValue(), (long) groups);
+            }
+            int groupedTickets = groups * groupSize;
+            double groupedPortion = runningTotal * ((double) groupedTickets / quantity);
+            return Math.round(groupedPortion * (promo.getAmount() / 100.0));
+        }
+
+        return 0L;
+    }
+}

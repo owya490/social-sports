@@ -34,5 +34,6 @@ public record GetFulfilmentEntityInfoResponse(
                  * Purchaser contact saved on the details step.
                  */
                 @Nullable String purchaserName,
-                @Nullable String purchaserEmail) {
+                @Nullable String purchaserEmail,
+                @Nullable Integer discountCents) {
 }

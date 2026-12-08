@@ -24,6 +24,8 @@ import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
+import com.functions.promos.models.PriceQuote;
+import com.functions.promos.services.PricingService;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.exceptions.CheckoutVacancyException;
 import com.functions.stripe.services.StripeService;
@@ -58,6 +60,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
             Map<String, FulfilmentEntity> entityMap = orderedFulfilmentEntities.getKey();
             List<String> entityOrder = orderedFulfilmentEntities.getValue();
 
+            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, null);
             BookingApprovalFulfilmentSession session = BookingApprovalFulfilmentSession.builder()
                     .fulfilmentSessionStartTime(Timestamp.now())
                     .eventData(eventData)
@@ -66,6 +69,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
                     .eventTicketTypeId(ticketType.getId())
                     .eventTicketTypeName(ticketType.getName())
                     .price(ticketType.getPrice())
+                    .discount((int) priceQuote.discountCents())
                     .build();
 
             return session;

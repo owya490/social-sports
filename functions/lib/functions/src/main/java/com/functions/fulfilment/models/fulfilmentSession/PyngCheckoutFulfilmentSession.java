@@ -18,6 +18,8 @@ public class PyngCheckoutFulfilmentSession extends FulfilmentSession {
     @Nullable
     private Integer price;
     @Nullable
+    private Integer discount;
+    @Nullable
     private PyngMetadata pyngMetadata;
 
     {

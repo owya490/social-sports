@@ -19,6 +19,8 @@ import com.functions.firebase.services.FirebaseService;
 import com.functions.fulfilment.exceptions.FulfilmentSnapshotChangedException;
 import com.functions.fulfilment.models.FulfilmentInitialisationScope;
 import com.functions.global.exceptions.NotFoundException;
+import com.functions.promos.models.PriceQuote;
+import com.functions.promos.services.PricingService;
 import com.functions.stripe.config.StripeConfig;
 import com.functions.stripe.config.StripeCustomFieldKeys;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
@@ -52,7 +54,10 @@ public class CheckoutService {
     /**
      * Data transfer object holding the result of the checkout transaction.
      */
-    private static record CheckoutTransactionResult(@Nonnull EventData eventData, @Nonnull String stripeAccountId) {}
+    private static record CheckoutTransactionResult(
+            @Nonnull EventData eventData,
+            @Nonnull String stripeAccountId,
+            @Nonnull PriceQuote priceQuote) {}
 
     /**
      * Creates a Stripe checkout session for an event.
@@ -97,15 +102,21 @@ public class CheckoutService {
             PrivateUserData privateUserData = Users.getPrivateUserDataById(organiserId, Optional.of(transaction));
             
             String stripeAccountId = validateAndGetStripeAccount(organiserId, privateUserData);
+            ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, request.eventTicketTypeId());
+            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, request.quantity(), validationTime, transaction);
 
             commitReservation(transaction, request, eventData, privateUserData, scope, validationTime);
 
-            return new CheckoutTransactionResult(eventData, stripeAccountId);
+            return new CheckoutTransactionResult(eventData, stripeAccountId, priceQuote);
         });
         logger.info("Reservation committed successfully for event {}", request.eventId());
 
         // Section B: Create Stripe session (external I/O) with retries
-        StripeSessionResult sessionResult = createStripeSessionWithRetries(request, checkoutTransactionResult.eventData(), checkoutTransactionResult.stripeAccountId());
+        StripeSessionResult sessionResult = createStripeSessionWithRetries(
+                request,
+                checkoutTransactionResult.eventData(),
+                checkoutTransactionResult.stripeAccountId(),
+                checkoutTransactionResult.priceQuote());
         logger.info("Stripe session {} created successfully for event {}", 
                 sessionResult.sessionId(), checkoutTransactionResult.eventData().getEventId());
 
@@ -219,7 +230,10 @@ public class CheckoutService {
      * If all retries fail, it triggers a reservation revert.
      */
     private static StripeSessionResult createStripeSessionWithRetries(
-            CreateStripeCheckoutSessionRequest request, EventData eventData, String stripeAccountId) {
+            CreateStripeCheckoutSessionRequest request,
+            EventData eventData,
+            String stripeAccountId,
+            PriceQuote priceQuote) {
         
         StripeSessionResult sessionResult = null;
         int maxRetries = 5;
@@ -229,7 +243,7 @@ public class CheckoutService {
 
         while (retryCount < maxRetries) {
             try {
-                sessionResult = createStripeSession(request, eventData, stripeAccountId);
+                sessionResult = createStripeSession(request, eventData, stripeAccountId, priceQuote);
                 success = true;
                 break; 
             } catch (StripeException e) {
@@ -268,27 +282,17 @@ public class CheckoutService {
      * Creates a Stripe checkout session OUTSIDE any transaction.
      */
     private static StripeSessionResult createStripeSession(
-            CreateStripeCheckoutSessionRequest request, EventData eventData, String stripeAccountId) throws StripeException {
+            CreateStripeCheckoutSessionRequest request,
+            EventData eventData,
+            String stripeAccountId,
+            PriceQuote priceQuote) throws StripeException {
         
         ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, request.eventTicketTypeId());
-        long unitAmount = ticketType.getPrice() != null ? ticketType.getPrice().longValue() : 0L;
+        long totalOrderPrice = priceQuote.totalCents();
 
         // Build Stripe checkout session parameters
         SessionCreateParams.Builder paramsBuilder = SessionCreateParams.builder()
                 .setMode(SessionCreateParams.Mode.PAYMENT)
-                .addLineItem(SessionCreateParams.LineItem.builder()
-                        .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
-                                .setCurrency(StripeConfig.CURRENCY)
-                                .setProductData(SessionCreateParams.LineItem.PriceData.ProductData.builder()
-                                        .setName(eventData.getName() != null ? eventData.getName() : "")
-                                        .putMetadata("eventId", eventData.getEventId())
-                                        .putMetadata("isPrivate", request.isPrivate().toString())
-                                        .putMetadata("eventTicketTypeId", ticketType.getId())
-                                        .build())
-                                .setUnitAmount(unitAmount)
-                                .build())
-                        .setQuantity((long) request.quantity())
-                        .build())
                 .putMetadata("eventId", eventData.getEventId())
                 .putMetadata("isPrivate", request.isPrivate().toString())
                 .putMetadata("fulfilmentSessionId", 
@@ -316,17 +320,41 @@ public class CheckoutService {
                 .setCancelUrl(request.cancelUrl())
                 .setExpiresAt(Instant.now().getEpochSecond() + StripeConfig.CHECKOUT_SESSION_EXPIRY_SECONDS)
                 .setPaymentIntentData(SessionCreateParams.PaymentIntentData.builder()
-                        .setApplicationFeeAmount(StripeConfig.calculateSportsHubFee(unitAmount * (long) request.quantity(), eventData.getOrganiserId()))
+                        .setApplicationFeeAmount(StripeConfig.calculateSportsHubFee(totalOrderPrice, eventData.getOrganiserId()))
                         .setCaptureMethod(request.captureMethod())
                         .build());
 
+        if (priceQuote.discountCents() <= 0) {
+            paramsBuilder.addLineItem(buildLineItem(
+                    eventData, request, ticketType, priceQuote.unitPriceCents(), request.quantity(), null));
+        } else {
+            // Split into at most 2 integer-cent line items so the Stripe total is exact while
+            // still allowing Stripe promotion codes on the checkout session.
+            long quantity = request.quantity();
+            long baseUnit = totalOrderPrice / quantity;
+            long remainder = totalOrderPrice % quantity;
+            String description = priceQuote.appliedPromoNames().isEmpty()
+                    ? null
+                    : String.join(", ", priceQuote.appliedPromoNames());
+
+            if (remainder == 0) {
+                paramsBuilder.addLineItem(buildLineItem(eventData, request, ticketType, baseUnit, quantity, description));
+            } else {
+                paramsBuilder.addLineItem(buildLineItem(
+                        eventData, request, ticketType, baseUnit, quantity - remainder, description));
+                paramsBuilder.addLineItem(buildLineItem(
+                        eventData, request, ticketType, baseUnit + 1, remainder, description));
+            }
+            paramsBuilder.putMetadata("promoDiscount", String.valueOf(priceQuote.discountCents()));
+            paramsBuilder.putMetadata("originalUnitAmount", String.valueOf(priceQuote.unitPriceCents()));
+        }
+
         // Add Stripe fee if passed to customer
         Boolean stripeFeeToCustomer = eventData.getStripeFeeToCustomer();
-        if (stripeFeeToCustomer != null && Boolean.TRUE.equals(stripeFeeToCustomer) && unitAmount != 0) {
-            long totalOrderPrice = unitAmount * (long) request.quantity();
+        if (stripeFeeToCustomer != null && Boolean.TRUE.equals(stripeFeeToCustomer) && totalOrderPrice != 0) {
             long stripeFee = StripeConfig.calculateStripeFee(totalOrderPrice, eventData.getOrganiserId());
-            logger.info("Stripe surcharge calculated: {} cents for event {} (price={}, quantity={})",
-                    stripeFee, eventData.getEventId(), unitAmount, request.quantity());
+            logger.info("Stripe surcharge calculated: {} cents for event {} (total={}, quantity={})",
+                    stripeFee, eventData.getEventId(), totalOrderPrice, request.quantity());
 
             paramsBuilder.addShippingOption(SessionCreateParams.ShippingOption.builder()
                     .setShippingRateData(SessionCreateParams.ShippingOption.ShippingRateData.builder()
@@ -357,6 +385,32 @@ public class CheckoutService {
         logger.info("Created Stripe checkout session {} for event {}", session.getId(), eventData.getEventId());
 
         return new StripeSessionResult(session.getId(), session.getUrl());
+    }
+
+    private static SessionCreateParams.LineItem buildLineItem(
+            EventData eventData,
+            CreateStripeCheckoutSessionRequest request,
+            ResolvedEventTicketType ticketType,
+            long unitAmount,
+            long quantity,
+            String description) {
+        SessionCreateParams.LineItem.PriceData.ProductData.Builder productBuilder =
+                SessionCreateParams.LineItem.PriceData.ProductData.builder()
+                        .setName(eventData.getName() != null ? eventData.getName() : "")
+                        .putMetadata("eventId", eventData.getEventId())
+                        .putMetadata("isPrivate", request.isPrivate().toString())
+                        .putMetadata("eventTicketTypeId", ticketType.getId());
+        if (description != null && !description.isBlank()) {
+            productBuilder.setDescription(description);
+        }
+        return SessionCreateParams.LineItem.builder()
+                .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
+                        .setCurrency(StripeConfig.CURRENCY)
+                        .setProductData(productBuilder.build())
+                        .setUnitAmount(unitAmount)
+                        .build())
+                .setQuantity(quantity)
+                .build();
     }
 
     /**

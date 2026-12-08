@@ -17,6 +17,8 @@ public class CheckoutFulfilmentSession extends FulfilmentSession {
     private String eventTicketTypeName;
     @Nullable
     private Integer price;
+    @Nullable
+    private Integer discount;
 
     {
         setType(FulfilmentSessionType.CHECKOUT);

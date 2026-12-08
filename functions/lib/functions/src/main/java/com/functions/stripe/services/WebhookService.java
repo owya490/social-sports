@@ -416,23 +416,23 @@ public class WebhookService {
             String fullName,
             String phoneNumber,
             Session.TotalDetails totalDetails,
+            Map<String, String> sessionMetadata,
             String fulfilmentSessionId,
             String paymentIntentId,
             String captureMethod,
             String eventTicketTypeId) throws Exception {
 
-        LineItem item = getSingleCheckoutLineItem(lineItems, checkoutSessionId, false);
-        if (item == null) {
-            return null;
-        }
-
-        Long quantity = item.getQuantity();
+        Long quantity = getCheckoutTicketQuantity(lineItems, checkoutSessionId, false);
         if (quantity == null) {
-            logger.error("Item quantity is null for checkout session {}", checkoutSessionId);
             return null;
         }
 
-        Long unitAmount = item.getPrice() != null ? item.getPrice().getUnitAmount() : null;
+        Long originalUnitAmount = parseOptionalLong(sessionMetadata, "originalUnitAmount");
+        long promoDiscount = Optional.ofNullable(parseOptionalLong(sessionMetadata, "promoDiscount")).orElse(0L);
+        LineItem firstItem = lineItems.get(0);
+        Long unitAmount = originalUnitAmount != null
+                ? originalUnitAmount
+                : (firstItem.getPrice() != null ? firstItem.getPrice().getUnitAmount() : null);
         if (unitAmount == null) {
             logger.error("Item unit amount is null for checkout session {}", checkoutSessionId);
             return null;
@@ -451,7 +451,7 @@ public class WebhookService {
                         fulfilmentSessionId,
                         phoneNumber,
                         resolveApplicationFees(totalDetails),
-                        resolveDiscounts(totalDetails),
+                        resolveDiscounts(totalDetails) + promoDiscount,
                         paymentIntentId,
                         captureMethod,
                         PaymentProvider.STRIPE);
@@ -462,6 +462,17 @@ public class WebhookService {
         appendUniqueValue(minted.eventMetadata().getCompletedStripeCheckoutSessionIds(), checkoutSessionId);
         transaction.set(minted.eventMetadataRef(), minted.eventMetadata());
         return minted.orderId();
+    }
+
+    private static Long parseOptionalLong(Map<String, String> metadata, String key) {
+        if (metadata == null) {
+            return null;
+        }
+        String raw = metadata.get(key);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return Long.parseLong(raw.trim());
     }
 
     static long resolveApplicationFees(Session.TotalDetails totalDetails) {
@@ -621,7 +632,7 @@ public class WebhookService {
         transaction.set(attendeeRef, data, com.google.cloud.firestore.SetOptions.merge());
     }
 
-    private static LineItem getSingleCheckoutLineItem(
+    private static Long getCheckoutTicketQuantity(
             List<LineItem> lineItems,
             String checkoutSessionId,
             boolean expiredCheckout) {
@@ -632,16 +643,23 @@ public class WebhookService {
             return null;
         }
 
-        // CheckoutService creates one Stripe line item per event purchase and stores ticket count
-        // on that item's quantity. Reject any other payload shape so multi-item checkouts cannot
-        // quietly under-restock or mis-price tickets.
-        if (lineItems.size() != 1) {
-            logger.error("Expected exactly 1 line item for {} session {} but found {}",
+        // CheckoutService creates 1 line item normally, or 2 when a promo discount splits cents.
+        if (lineItems.size() > 2) {
+            logger.error("Expected 1 or 2 line items for {} session {} but found {}",
                     checkoutType, checkoutSessionId, lineItems.size());
             return null;
         }
 
-        return lineItems.get(0);
+        long totalQuantity = 0L;
+        for (LineItem item : lineItems) {
+            Long quantity = item != null ? item.getQuantity() : null;
+            if (quantity == null || quantity <= 0) {
+                logger.error("Item quantity is missing or invalid for {} session {}", checkoutType, checkoutSessionId);
+                return null;
+            }
+            totalQuantity += quantity;
+        }
+        return totalQuantity;
     }
 
     static long getRequiredCheckoutQuantity(
@@ -649,20 +667,12 @@ public class WebhookService {
             String checkoutSessionId,
             boolean expiredCheckout) {
 
-        LineItem item = getSingleCheckoutLineItem(lineItems, checkoutSessionId, expiredCheckout);
+        Long quantity = getCheckoutTicketQuantity(lineItems, checkoutSessionId, expiredCheckout);
         String checkoutType = expiredCheckout ? "expired checkout" : "checkout";
-        if (item == null) {
-            throw new IllegalStateException(
-                    String.format("Unable to read line item for %s session %s", checkoutType, checkoutSessionId));
-        }
-
-        Long quantity = item.getQuantity();
         if (quantity == null) {
-            logger.error("Item quantity is null for {} session {}", checkoutType, checkoutSessionId);
             throw new IllegalStateException(
-                    String.format("Missing quantity for %s session %s", checkoutType, checkoutSessionId));
+                    String.format("Unable to read line item quantity for %s session %s", checkoutType, checkoutSessionId));
         }
-
         return quantity;
     }
     
@@ -792,6 +802,7 @@ public class WebhookService {
                         fullName,
                         phoneNumber,
                         checkoutSession.getTotalDetails(),
+                        checkoutSession.getMetadata(),
                         fulfilmentSessionId,
                         paymentIntentId,
                         captureMethod,

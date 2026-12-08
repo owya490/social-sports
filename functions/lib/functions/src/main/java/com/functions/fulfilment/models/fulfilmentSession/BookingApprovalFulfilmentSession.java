@@ -17,6 +17,8 @@ public class BookingApprovalFulfilmentSession extends FulfilmentSession {
     private String eventTicketTypeName;
     @Nullable
     private Integer price;
+    @Nullable
+    private Integer discount;
 
     {
         setType(FulfilmentSessionType.BOOKING_APPROVAL);

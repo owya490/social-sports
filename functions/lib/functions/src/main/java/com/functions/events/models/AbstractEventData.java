@@ -75,6 +75,8 @@ public abstract class AbstractEventData {
 	 */
 	@Nullable
 	private Map<String, EventTicketType> eventTicketTypes;
+	@Nullable
+	private Map<String, List<EventPromo>> eventPromos;
 
 	@Data
 	public static class LocationLatLng {

@@ -58,6 +58,15 @@ import com.functions.users.models.requests.GetPartnerUserRequest;
 import com.functions.users.models.requests.ProvisionUserRequest;
 import com.functions.users.models.responses.GetPartnerUserResponse;
 import com.functions.users.models.responses.ProvisionUserResponse;
+import com.functions.promos.models.PriceQuote;
+import com.functions.promos.models.PromoRecord;
+import com.functions.promos.models.requests.CreatePromoRequest;
+import com.functions.promos.models.requests.DeletePromoRequest;
+import com.functions.promos.models.requests.GetPriceQuoteRequest;
+import com.functions.promos.models.requests.GetPromosRequest;
+import com.functions.promos.models.requests.UpdatePromoRequest;
+import com.functions.promos.models.responses.DeletePromoResponse;
+import com.functions.promos.models.responses.GetPromosResponse;
 import com.functions.wrapped.models.requests.GetWrappedRequest;
 import com.functions.wrapped.models.responses.GetWrappedResponse;
 
@@ -124,7 +133,12 @@ public enum EndpointType {
     GET_EVENT_ATTENDEE_NAMES(GetEventAttendeeNamesRequest.class, GetEventAttendeeNamesResponse.class,
             AuthLevel.PUBLIC),
     BOOKING_APPROVAL(BookingApprovalRequest.class, BookingApprovalResponse.class, AuthLevel.AUTHENTICATED),
-    PROVISION_USER(ProvisionUserRequest.class, ProvisionUserResponse.class, AuthLevel.AUTHENTICATED);
+    PROVISION_USER(ProvisionUserRequest.class, ProvisionUserResponse.class, AuthLevel.AUTHENTICATED),
+    CREATE_PROMO(CreatePromoRequest.class, PromoRecord.class, AuthLevel.AUTHENTICATED),
+    UPDATE_PROMO(UpdatePromoRequest.class, PromoRecord.class, AuthLevel.AUTHENTICATED),
+    DELETE_PROMO(DeletePromoRequest.class, DeletePromoResponse.class, AuthLevel.AUTHENTICATED),
+    GET_PROMOS(GetPromosRequest.class, GetPromosResponse.class, AuthLevel.AUTHENTICATED),
+    GET_PRICE_QUOTE(GetPriceQuoteRequest.class, PriceQuote.class, AuthLevel.PUBLIC);
 
     private final Class<?> requestClass;
     private final Class<?> responseClass;
