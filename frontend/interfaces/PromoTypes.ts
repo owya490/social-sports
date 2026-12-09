@@ -75,6 +75,16 @@ export interface GetPromosResponse {
   promos: PromoRecord[];
 }
 
+export type EventResolvedPromosMap = Partial<Record<EventTicketTypeId, Promo[]>>;
+
+export interface GetPromosForEventRequest {
+  eventId: EventId;
+}
+
+export interface GetPromosForEventResponse {
+  promosByTicketType: EventResolvedPromosMap;
+}
+
 export interface GetPriceQuoteRequest {
   eventId: EventId;
   eventTicketTypeId: EventTicketTypeId;

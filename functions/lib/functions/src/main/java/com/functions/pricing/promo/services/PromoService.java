@@ -1,6 +1,9 @@
 package com.functions.pricing.promo.services;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +17,7 @@ import org.slf4j.LoggerFactory;
 
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventPromo;
+import com.functions.events.models.EventTicketType;
 import com.functions.global.exceptions.NotFoundException;
 import com.functions.global.services.EventAuthorizationService;
 import com.functions.pricing.promo.models.EarlyBirdPromo;
@@ -142,6 +146,74 @@ public class PromoService {
             activePromos.add(promo);
         }
         return activePromos;
+    }
+
+    /**
+     * Resolves active, currently available promos for every paid ticket type on an event.
+     * Deduplicates repository lookups when multiple ticket types share a promo.
+     */
+    public static Map<String, List<Promo>> getActivePromosForEvent(EventData eventData, Instant now) {
+        if (eventData == null) {
+            return Map.of();
+        }
+        String eventOrganiserId = eventData.getOrganiserId();
+        if (eventOrganiserId == null || eventOrganiserId.isBlank()) {
+            return Map.of();
+        }
+        Map<String, List<EventPromo>> eventPromos = eventData.getEventPromos();
+        if (eventPromos == null || eventPromos.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, EventTicketType> ticketTypes = eventData.getEventTicketTypes();
+        boolean filterByTicketTypes = ticketTypes != null && !ticketTypes.isEmpty();
+
+        Map<String, Optional<Promo>> promoCache = new HashMap<>();
+        Map<String, List<Promo>> result = new LinkedHashMap<>();
+
+        for (Map.Entry<String, List<EventPromo>> entry : eventPromos.entrySet()) {
+            String ticketTypeId = entry.getKey();
+            List<EventPromo> attached = entry.getValue();
+            if (ticketTypeId == null || ticketTypeId.isBlank() || attached == null || attached.isEmpty()) {
+                continue;
+            }
+            if (filterByTicketTypes) {
+                EventTicketType ticketType = ticketTypes.get(ticketTypeId);
+                if (ticketType == null || ticketType.getPrice() == null || ticketType.getPrice() <= 0) {
+                    continue;
+                }
+            }
+
+            Set<String> uniqueIds = new LinkedHashSet<>();
+            for (EventPromo promoRef : attached) {
+                if (promoRef != null && promoRef.getPromoId() != null && !promoRef.getPromoId().isBlank()) {
+                    uniqueIds.add(promoRef.getPromoId());
+                }
+            }
+
+            List<Promo> resolved = new ArrayList<>();
+            for (String promoId : uniqueIds) {
+                Optional<Promo> maybePromo = promoCache.computeIfAbsent(
+                        promoId, id -> PromoRepository.findActiveById(id, null));
+                if (maybePromo.isEmpty()) {
+                    continue;
+                }
+                Promo promo = maybePromo.get();
+                if (!eventOrganiserId.equals(promo.getOrganiserId())) {
+                    logger.warn("Skipping promo {} owned by {} for event {} owned by {}",
+                            promoId, promo.getOrganiserId(), eventData.getEventId(), eventOrganiserId);
+                    continue;
+                }
+                if (!promo.isAvailableAt(now)) {
+                    continue;
+                }
+                resolved.add(promo);
+            }
+
+            if (!resolved.isEmpty()) {
+                result.put(ticketTypeId, resolved);
+            }
+        }
+        return result;
     }
 
     private static Promo buildValidatedPromo(

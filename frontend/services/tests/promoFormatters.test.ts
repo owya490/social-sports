@@ -1,6 +1,6 @@
 import { Promo, PromoAmountType, PromoId, PromoType } from "@/interfaces/PromoTypes";
 import { UserId } from "@/interfaces/UserTypes";
-import { formatPromoDiscount, formatPromoSummary } from "../src/promos/promoFormatters";
+import { formatPromoBadgeLabel, formatPromoDiscount, formatPromoSummary } from "../src/promos/promoFormatters";
 
 function makePromo(overrides: Partial<Promo>): Promo {
   return {
@@ -27,6 +27,29 @@ describe("promoFormatters", () => {
     expect(
       formatPromoDiscount(makePromo({ type: PromoType.EARLY_BIRD, amountType: PromoAmountType.PERCENT, amount: 20 }))
     ).toBe("20% off");
+  });
+
+  it("formats compact buyer badge labels", () => {
+    expect(
+      formatPromoBadgeLabel(makePromo({ type: PromoType.GROUP_DEAL, amountType: PromoAmountType.FLAT, amount: 500, groupSize: 2 }))
+    ).toBe("Buy 2, save $5");
+    expect(
+      formatPromoBadgeLabel(makePromo({ type: PromoType.GROUP_DEAL, amountType: PromoAmountType.PERCENT, amount: 15, groupSize: 4 }))
+    ).toBe("Buy 4, save 15%");
+
+    const earlyBird = formatPromoBadgeLabel(
+      makePromo({
+        type: PromoType.EARLY_BIRD,
+        amountType: PromoAmountType.PERCENT,
+        amount: 20,
+        endsAt: "2026-12-20T09:30:00.000Z",
+      })
+    );
+    expect(earlyBird).toMatch(/^20% off until \d{1,2} [A-Za-z]{3}$/);
+
+    expect(
+      formatPromoBadgeLabel(makePromo({ type: PromoType.EARLY_BIRD, amountType: PromoAmountType.FLAT, amount: 300, endsAt: null }))
+    ).toBe("Early bird · $3 off");
   });
 
   it("formats group deal and early bird summaries with date and time", () => {

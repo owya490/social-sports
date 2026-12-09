@@ -21,8 +21,9 @@ import { Timestamp } from "firebase/firestore";
 import { useState } from "react";
 import BookingButton from "../events/BookingButton";
 import ContactEventButton from "../events/ContactEventButton";
+import { EventPromoBadges } from "../events/EventPromoBadges";
 import TicketCountSelect from "../events/TicketCountSelect";
-import { EventPromosMap } from "@/interfaces/PromoTypes";
+import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes";
 import TicketTypeSelect from "../events/TicketTypeSelect";
 import { EventTicketTypeCheckout } from "../events/useEventTicketTypeCheckout";
 
@@ -46,6 +47,7 @@ interface MobileEventPaymentProps {
   organiser: PublicUserData;
   supportedPaymentProviders: PaymentProvider[];
   eventPromos?: EventPromosMap;
+  promosByTicketType?: EventResolvedPromosMap;
 }
 
 export default function MobileEventPayment(props: MobileEventPaymentProps) {
@@ -85,6 +87,12 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
   const eventRegistrationClosed = Timestamp.now() > registrationEndDate || paused;
   const bookingMaintenanceActive = isBookingMaintenanceActive();
   const eventFullySoldOut = props.vacancy === 0 && typeSoldOut;
+  const showPromoBadges =
+    !bookingMaintenanceActive && !eventRegistrationClosed && !eventInPast && props.isPaymentsActive && !isFree;
+  const selectedTypePromos =
+    showPromoBadges && effectiveEventTicketTypeId
+      ? (props.promosByTicketType?.[effectiveEventTicketTypeId] ?? [])
+      : [];
 
   return (
     <div className="py-4 px-2">
@@ -109,9 +117,12 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
           <MapPinIcon className="w-5 h-5 shrink-0 text-gray-500 group-active:text-gray-700" />
           <span className="underline leading-5">{props.location}</span>
         </a>
-        <div className="flex items-center gap-2.5 text-gray-700">
-          <CurrencyDollarIcon className="w-5 h-5 text-gray-500" />
-          <p className="text-sm font-medium leading-5">{getEventPriceDisplay(effectivePrice, true)}</p>
+        <div>
+          <div className="flex items-center gap-2.5 text-gray-700">
+            <CurrencyDollarIcon className="w-5 h-5 text-gray-500" />
+            <p className="text-sm font-medium leading-5">{getEventPriceDisplay(effectivePrice, true)}</p>
+          </div>
+          <EventPromoBadges promos={selectedTypePromos} className="mt-2" />
         </div>
       </div>
 

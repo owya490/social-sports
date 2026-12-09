@@ -22,7 +22,8 @@ import { Timestamp } from "firebase/firestore";
 import { useState } from "react";
 import BookingButton from "./BookingButton";
 import ContactEventButton from "./ContactEventButton";
-import { EventPromosMap } from "@/interfaces/PromoTypes";
+import { EventPromoBadges } from "./EventPromoBadges";
+import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes";
 import TicketCountSelect from "./TicketCountSelect";
 import TicketTypeSelect from "./TicketTypeSelect";
 import { EventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
@@ -47,6 +48,7 @@ interface EventPaymentProps {
   organiser: PublicUserData;
   supportedPaymentProviders: PaymentProvider[];
   eventPromos?: EventPromosMap;
+  promosByTicketType?: EventResolvedPromosMap;
 }
 
 export default function EventPayment(props: EventPaymentProps) {
@@ -87,6 +89,12 @@ export default function EventPayment(props: EventPaymentProps) {
   const eventRegistrationClosed = Timestamp.now() > registrationEndDate || paused;
   const bookingMaintenanceActive = isBookingMaintenanceActive();
   const eventFullySoldOut = props.vacancy === 0 && typeSoldOut;
+  const showPromoBadges =
+    !bookingMaintenanceActive && !eventRegistrationClosed && !eventInPast && props.isPaymentsActive && !isFree;
+  const selectedTypePromos =
+    showPromoBadges && effectiveEventTicketTypeId
+      ? (props.promosByTicketType?.[effectiveEventTicketTypeId] ?? [])
+      : [];
 
   return (
     <div className="md:border border-gray-200 rounded-2xl shadow-sm bg-white overflow-hidden">
@@ -121,6 +129,7 @@ export default function EventPayment(props: EventPaymentProps) {
           {showTypeSelector && (
             <p className="text-xs text-gray-500 mt-1">{effectiveVacancy} spots remaining for this type</p>
           )}
+          <EventPromoBadges promos={selectedTypePromos} className="mt-2.5" />
         </div>
 
         <div className="border-t border-gray-200 my-6"></div>
