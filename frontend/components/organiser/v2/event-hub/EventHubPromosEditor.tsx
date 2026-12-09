@@ -178,7 +178,12 @@ export function EventHubPromosEditor({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex items-start gap-2">
           <PercentBadgeIcon className="h-4 w-4 text-foreground-muted shrink-0 mt-0.5" aria-hidden />
-          <p className="text-sm font-semibold text-foreground font-sans">Promos</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground font-sans">Promos</p>
+            <p className="text-xs text-foreground-muted font-sans mt-0.5">
+              Attach discounts per ticket type. Manage promos under Promotions.
+            </p>
+          </div>
         </div>
         {isActive && sortedTypes.length > 0 ? (
           <EventHubGhostButton onClick={openAddDialog} disabled={saving}>

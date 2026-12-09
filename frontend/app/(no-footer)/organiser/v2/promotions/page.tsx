@@ -1,23 +1,34 @@
 "use client";
 
-import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
-import { PromoFormDialog } from "@/components/organiser/v2/promotions/PromoFormDialog";
+import { PromoFormPanel } from "@/components/organiser/v2/promotions/PromoFormPanel";
+import { PromotionsHeader } from "@/components/organiser/v2/promotions/PromotionsHeader";
+import {
+  EntityListEmptyPrimaryAction,
+  EntityListEmptyState,
+} from "@/components/organiser/v2/shared/EntityListEmptyState";
 import { useUser } from "@/components/utility/UserContext";
-import { CreatePromoRequest, PromoId, PromoRecord } from "@/interfaces/PromoTypes";
+import { CreatePromoRequest, PromoRecord, PromoType } from "@/interfaces/PromoTypes";
 import { formatPromoSummary } from "@/services/src/promos/promoFormatters";
 import { createPromo, deletePromo, getPromos, updatePromo } from "@/services/src/promos/promosService";
-import { PencilIcon, PercentBadgeIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
-import { useCallback, useEffect, useState } from "react";
+import { ChevronRightIcon, PercentBadgeIcon } from "@heroicons/react/24/outline";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import Skeleton from "react-loading-skeleton";
+
+function promoTypeLabel(type: PromoType): string {
+  return type === PromoType.GROUP_DEAL ? "Group deal" : "Early bird";
+}
 
 export default function OrganiserPromotionsPage() {
   const { user } = useUser();
   const [promos, setPromos] = useState<PromoRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [editing, setEditing] = useState<PromoRecord | null>(null);
-  const [deletingId, setDeletingId] = useState<PromoId | null>(null);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const loadPromos = useCallback(async () => {
     if (!user.userId) return;
@@ -26,7 +37,7 @@ export default function OrganiserPromotionsPage() {
     try {
       setPromos(await getPromos());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load promos");
+      setError(err instanceof Error ? err.message : "Could not load promotions.");
     } finally {
       setLoading(false);
     }
@@ -35,6 +46,21 @@ export default function OrganiserPromotionsPage() {
   useEffect(() => {
     void loadPromos();
   }, [loadPromos]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setPanelOpen(true);
+  };
+
+  const openEdit = (record: PromoRecord) => {
+    setEditing(record);
+    setPanelOpen(true);
+  };
+
+  const closePanel = () => {
+    setPanelOpen(false);
+    setEditing(null);
+  };
 
   const handleSave = async (values: CreatePromoRequest) => {
     if (editing) {
@@ -47,129 +73,98 @@ export default function OrganiserPromotionsPage() {
   };
 
   const handleDelete = async (record: PromoRecord) => {
-    if (deletingId) return;
-    if (!window.confirm(`Delete promo "${record.promo.name}"?`)) return;
-    setDeletingId(record.promo.promoId);
-    setError(null);
-    try {
-      await deletePromo(record.promo.promoId);
-      setPromos((prev) => prev.filter((item) => item.promo.promoId !== record.promo.promoId));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete promo");
-    } finally {
-      setDeletingId(null);
-    }
+    await deletePromo(record.promo.promoId);
+    setPromos((prev) => prev.filter((item) => item.promo.promoId !== record.promo.promoId));
   };
 
   return (
-    <div className="min-h-screen bg-surface text-foreground pb-10">
-      <div className="bg-background border-b border-border">
-        <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto py-5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <PercentBadgeIcon className="h-5 w-5 text-foreground-muted" aria-hidden />
-            <h1 className="text-xl font-semibold text-foreground font-sans">Promotions</h1>
+    <div className="min-h-screen bg-surface text-foreground pb-2">
+      <PromotionsHeader promoCount={promos.length} loading={loading} onAdd={openCreate} />
+
+      {error ? (
+        <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto mt-6">
+          <div className="rounded-xl border border-border bg-background p-6 text-center">
+            <p className="text-sm font-semibold text-foreground font-sans">Could not load promotions</p>
+            <p className="mt-1 text-xs text-foreground-muted font-sans">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadPromos()}
+              className="mt-4 inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-contrast font-sans hover:brightness-95 transition-[filter] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Retry
+            </button>
           </div>
-          <EventHubPrimaryButton
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            <PlusIcon className="h-4 w-4" aria-hidden />
-            New promo
-          </EventHubPrimaryButton>
         </div>
-      </div>
-
-      <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pt-6">
-        {error ? (
-          <div className="mb-4 rounded-xl border border-border bg-background p-4 flex items-center justify-between gap-3">
-            <p className="text-sm text-danger font-sans">{error}</p>
-            <EventHubGhostButton onClick={() => void loadPromos()}>Retry</EventHubGhostButton>
-          </div>
-        ) : null}
-
-        {loading ? (
+      ) : loading ? (
+        <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
           <div className="rounded-xl border border-border bg-background overflow-hidden divide-y divide-border">
             {Array.from({ length: 3 }, (_, idx) => (
-              <div key={idx} className="p-4 space-y-2">
-                <Skeleton height={16} width="35%" />
+              <div key={idx} className="p-3.5 sm:p-4 space-y-2">
+                <div className="flex justify-between gap-3">
+                  <Skeleton height={14} width="35%" />
+                  <Skeleton height={18} width={64} />
+                </div>
                 <Skeleton height={12} width="55%" />
               </div>
             ))}
           </div>
-        ) : promos.length === 0 ? (
-          <div className="rounded-xl border border-border bg-background p-8 text-center space-y-3">
-            <PercentBadgeIcon className="h-6 w-6 mx-auto text-foreground-muted" aria-hidden />
-            <p className="text-sm font-medium text-foreground font-sans">No promotions yet</p>
-            <EventHubPrimaryButton
-              onClick={() => {
-                setEditing(null);
-                setDialogOpen(true);
-              }}
+        </div>
+      ) : (
+        <section aria-label="Promotions" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
+          {promos.length === 0 ? (
+            <EntityListEmptyState
+              variant="empty"
+              icon={PercentBadgeIcon}
+              title="No promotions yet"
+              description="Create a group deal or early bird discount to attach to ticket types."
             >
-              <PlusIcon className="h-4 w-4" aria-hidden />
-              New promo
-            </EventHubPrimaryButton>
-          </div>
-        ) : (
-          <ul className="rounded-xl border border-border bg-background divide-y divide-border">
-            {promos.map((record) => {
-              const isDeleting = deletingId === record.promo.promoId;
-              return (
-                <li key={record.promo.promoId} className="p-4 flex items-center justify-between gap-4">
-                  <div className="min-w-0 flex items-start gap-3">
-                    <PercentBadgeIcon className="h-4 w-4 text-foreground-muted shrink-0 mt-0.5" aria-hidden />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-foreground font-sans truncate">{record.promo.name}</p>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium font-sans ${
-                            record.isActive
-                              ? "bg-surface-muted text-foreground"
-                              : "bg-surface-muted text-foreground-muted"
-                          }`}
-                        >
-                          {record.isActive ? "Active" : "Inactive"}
-                        </span>
+              <EntityListEmptyPrimaryAction onClick={openCreate}>New promo</EntityListEmptyPrimaryAction>
+            </EntityListEmptyState>
+          ) : (
+            <ul className="rounded-xl border border-border bg-background overflow-hidden divide-y divide-border">
+              {promos.map((record) => (
+                <li key={record.promo.promoId}>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(record)}
+                    className="w-full text-left px-3.5 py-3.5 sm:px-4 sm:py-4 hover:bg-surface-hover transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+                    aria-label={`Edit ${record.promo.name}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <p className="min-w-0 text-sm font-semibold text-foreground font-sans truncate leading-snug">
+                            {record.promo.name}
+                          </p>
+                          <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-foreground-secondary font-sans">
+                            {promoTypeLabel(record.promo.type)}
+                          </span>
+                          {!record.isActive ? (
+                            <span className="shrink-0 rounded-md bg-surface-muted px-1.5 py-0.5 text-xs font-medium text-foreground-muted font-sans">
+                              Inactive
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-xs text-foreground-muted font-sans">
+                          {formatPromoSummary(record.promo)}
+                        </p>
                       </div>
-                      <p className="text-xs text-foreground-muted font-sans mt-0.5">
-                        {formatPromoSummary(record.promo)}
-                      </p>
+                      <ChevronRightIcon className="mt-1 h-4 w-4 shrink-0 text-foreground-muted" aria-hidden />
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <EventHubGhostButton
-                      onClick={() => {
-                        setEditing(record);
-                        setDialogOpen(true);
-                      }}
-                      disabled={isDeleting}
-                    >
-                      <PencilIcon className="h-4 w-4" aria-hidden />
-                      Edit
-                    </EventHubGhostButton>
-                    <EventHubGhostButton onClick={() => void handleDelete(record)} disabled={deletingId !== null}>
-                      <TrashIcon className="h-4 w-4" aria-hidden />
-                      {isDeleting ? "Deleting..." : "Delete"}
-                    </EventHubGhostButton>
-                  </div>
+                  </button>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
-      <PromoFormDialog
-        open={dialogOpen}
-        onClose={() => {
-          setDialogOpen(false);
-          setEditing(null);
-        }}
+      <PromoFormPanel
+        open={panelOpen}
+        onClose={closePanel}
         editing={editing}
         onSave={handleSave}
+        onDelete={handleDelete}
       />
     </div>
   );
