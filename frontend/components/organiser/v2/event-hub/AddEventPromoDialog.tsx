@@ -27,7 +27,7 @@ type AddEventPromoDialogProps = {
 };
 
 const selectClass =
-  "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground font-sans focus:outline-none focus:ring-2 focus:ring-focus";
+  "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-base sm:text-sm text-foreground font-sans focus:outline-none focus:ring-2 focus:ring-focus";
 
 export function AddEventPromoDialog({
   open,
@@ -114,8 +114,8 @@ export function AddEventPromoDialog({
         </div>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground-secondary font-sans">Ticket type</label>
+          <label className="block">
+            <span className="block text-xs font-medium text-foreground-secondary font-sans">Ticket type</span>
             <select
               value={effectiveTicketTypeId}
               onChange={(e) => setSelectedTicketTypeId(e.target.value as EventTicketTypeId)}
@@ -128,13 +128,13 @@ export function AddEventPromoDialog({
                 </option>
               ))}
             </select>
-          </div>
+          </label>
 
           {availablePromos.length === 0 ? (
             <p className="text-sm text-foreground-muted font-sans">No remaining active promos for this ticket type.</p>
           ) : (
-            <div>
-              <label className="block text-xs font-medium text-foreground-secondary font-sans">Promo</label>
+            <label className="block">
+              <span className="block text-xs font-medium text-foreground-secondary font-sans">Promo</span>
               <select
                 value={effectivePromoId}
                 onChange={(e) => setSelectedPromoId(e.target.value as PromoId)}
@@ -147,7 +147,7 @@ export function AddEventPromoDialog({
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
           )}
 
           {loadError ? <p className="text-sm text-danger font-sans">{loadError}</p> : null}
