@@ -98,11 +98,15 @@ public class PromoService {
 
     /**
      * Resolves active promos attached to a ticket type in list order.
-     * Missing or inactive promos are skipped so checkout still succeeds.
+     * Skips missing, inactive, or other-organiser promos so checkout still succeeds.
      */
     public static List<Promo> getActivePromosForTicketType(
             EventData eventData, String ticketTypeId, @Nullable Transaction transaction) {
         if (eventData == null || ticketTypeId == null || ticketTypeId.isBlank()) {
+            return List.of();
+        }
+        String eventOrganiserId = eventData.getOrganiserId();
+        if (eventOrganiserId == null || eventOrganiserId.isBlank()) {
             return List.of();
         }
         Map<String, List<EventPromo>> eventPromos = eventData.getEventPromos();
@@ -123,13 +127,19 @@ public class PromoService {
 
         List<Promo> activePromos = new ArrayList<>();
         for (String promoId : uniqueIds) {
-            Optional<Promo> promo = PromoRepository.findActiveById(promoId, transaction);
-            if (promo.isPresent()) {
-                activePromos.add(promo.get());
-            } else {
+            Optional<Promo> maybePromo = PromoRepository.findActiveById(promoId, transaction);
+            if (maybePromo.isEmpty()) {
                 logger.info("Skipping missing or inactive promo {} for event {} ticketType {}",
                         promoId, eventData.getEventId(), ticketTypeId);
+                continue;
             }
+            Promo promo = maybePromo.get();
+            if (!eventOrganiserId.equals(promo.getOrganiserId())) {
+                logger.warn("Skipping promo {} owned by {} for event {} owned by {}",
+                        promoId, promo.getOrganiserId(), eventData.getEventId(), eventOrganiserId);
+                continue;
+            }
+            activePromos.add(promo);
         }
         return activePromos;
     }

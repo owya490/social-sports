@@ -141,26 +141,36 @@ public class PromoServiceTest {
     }
 
     @Test
-    public void getActivePromosForTicketTypeDeduplicatesPreservesOrderAndSkipsMissing() {
+    public void getActivePromosForTicketTypeDeduplicatesPreservesOrderAndSkipsMissingOrOtherOrganiser() {
         EventData event = new EventData();
         event.setEventId("event-1");
+        event.setOrganiserId(ORGANISER);
         event.setEventPromos(Map.of("ticket-1", List.of(
                 new EventPromo("p1"),
                 new EventPromo("missing"),
+                new EventPromo("other-owner"),
                 new EventPromo("p1"),
                 new EventPromo("p2"))));
         GroupDealPromo p1 = new GroupDealPromo(ORGANISER, "First", PromoAmountType.FLAT, 200, 2);
+        GroupDealPromo other = new GroupDealPromo("other-organiser", "Foreign", PromoAmountType.FLAT, 500, 2);
         EarlyBirdPromo p2 = new EarlyBirdPromo(ORGANISER, "Second", PromoAmountType.PERCENT, 10, ENDS_AT);
 
         try (MockedStatic<PromoRepository> repo = mockStatic(PromoRepository.class)) {
             repo.when(() -> PromoRepository.findActiveById("p1", null)).thenReturn(Optional.of(p1));
             repo.when(() -> PromoRepository.findActiveById("missing", null)).thenReturn(Optional.empty());
+            repo.when(() -> PromoRepository.findActiveById("other-owner", null)).thenReturn(Optional.of(other));
             repo.when(() -> PromoRepository.findActiveById("p2", null)).thenReturn(Optional.of(p2));
 
             List<Promo> promos = PromoService.getActivePromosForTicketType(event, "ticket-1", null);
 
             assertEquals(List.of(p1, p2), promos);
             repo.verify(() -> PromoRepository.findActiveById("p1", null));
+        }
+
+        event.setOrganiserId(null);
+        try (MockedStatic<PromoRepository> repo = mockStatic(PromoRepository.class)) {
+            assertEquals(List.of(), PromoService.getActivePromosForTicketType(event, "ticket-1", null));
+            repo.verifyNoInteractions();
         }
     }
 
