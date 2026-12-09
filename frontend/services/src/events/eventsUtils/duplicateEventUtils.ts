@@ -1,17 +1,22 @@
-import { EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
+import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import { EventData, NewEventData } from "@/interfaces/EventTypes";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import {
   createEventTicketType,
   hasEventTicketTypes,
   syncEventAggregatesFromTicketTypes,
 } from "./eventTicketTypesUtils";
 
-function cloneTicketTypesForDuplicate(event: EventData): EventTicketTypesMap | undefined {
+function cloneTicketTypesForDuplicate(event: EventData): {
+  eventTicketTypes: EventTicketTypesMap | undefined;
+  idMap: Map<EventTicketTypeId, EventTicketTypeId>;
+} {
+  const idMap = new Map<EventTicketTypeId, EventTicketTypeId>();
   if (!hasEventTicketTypes(event) || event.eventTicketTypes == null) {
-    return event.eventTicketTypes;
+    return { eventTicketTypes: event.eventTicketTypes, idMap };
   }
   const cloned: EventTicketTypesMap = {};
-  for (const ticketType of Object.values(event.eventTicketTypes)) {
+  for (const [originalKey, ticketType] of Object.entries(event.eventTicketTypes)) {
     if (!ticketType) continue;
     const next = createEventTicketType({
       name: ticketType.name,
@@ -21,8 +26,27 @@ function cloneTicketTypesForDuplicate(event: EventData): EventTicketTypesMap | u
       formId: ticketType.formId ?? null,
     });
     cloned[next.id] = next;
+    idMap.set(originalKey as EventTicketTypeId, next.id);
+    if (ticketType.id) {
+      idMap.set(ticketType.id, next.id);
+    }
   }
-  return cloned;
+  return { eventTicketTypes: cloned, idMap };
+}
+
+function remapEventPromosForDuplicate(
+  eventPromos: EventPromosMap | undefined,
+  idMap: Map<EventTicketTypeId, EventTicketTypeId>
+): EventPromosMap | undefined {
+  if (!eventPromos) return undefined;
+  const remapped: EventPromosMap = {};
+  for (const [oldTicketTypeId, promos] of Object.entries(eventPromos)) {
+    const newTicketTypeId = idMap.get(oldTicketTypeId as EventTicketTypeId);
+    if (newTicketTypeId && promos?.length) {
+      remapped[newTicketTypeId] = promos.map((entry) => ({ ...entry }));
+    }
+  }
+  return Object.keys(remapped).length > 0 ? remapped : undefined;
 }
 
 type DuplicateEventOverrides = Partial<
@@ -36,9 +60,11 @@ export function buildDuplicatedNewEventData(event: EventData, overrides: Duplica
     organiser: _organiser,
     nameTokens: _nameTokens,
     locationTokens: _locationTokens,
+    eventPromos: _eventPromos,
     ...rest
   } = event;
-  const eventTicketTypes = cloneTicketTypesForDuplicate(event);
+  const { eventTicketTypes, idMap } = cloneTicketTypesForDuplicate(event);
+  const eventPromos = remapEventPromosForDuplicate(event.eventPromos, idMap);
   const inventory = hasEventTicketTypes({ eventTicketTypes })
     ? syncEventAggregatesFromTicketTypes(eventTicketTypes as EventTicketTypesMap)
     : { price: event.price, capacity: event.capacity, vacancy: event.capacity };
@@ -57,5 +83,6 @@ export function buildDuplicatedNewEventData(event: EventData, overrides: Duplica
     locationLatLng: { ...event.locationLatLng },
     ...inventory,
     ...(eventTicketTypes ? { eventTicketTypes } : {}),
+    ...(eventPromos ? { eventPromos } : {}),
   };
 }

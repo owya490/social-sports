@@ -3,7 +3,8 @@
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { PromoFormDialog } from "@/components/organiser/v2/promotions/PromoFormDialog";
 import { useUser } from "@/components/utility/UserContext";
-import { CreatePromoRequest, formatPromoSummary, PromoRecord } from "@/interfaces/PromoTypes";
+import { CreatePromoRequest, PromoId, PromoRecord } from "@/interfaces/PromoTypes";
+import { formatPromoSummary } from "@/services/src/promos/promoFormatters";
 import { createPromo, deletePromo, getPromos, updatePromo } from "@/services/src/promos/promosService";
 import { PencilIcon, PercentBadgeIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useState } from "react";
@@ -16,6 +17,7 @@ export default function OrganiserPromotionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PromoRecord | null>(null);
+  const [deletingId, setDeletingId] = useState<PromoId | null>(null);
 
   const loadPromos = useCallback(async () => {
     if (!user.userId) return;
@@ -45,13 +47,17 @@ export default function OrganiserPromotionsPage() {
   };
 
   const handleDelete = async (record: PromoRecord) => {
+    if (deletingId) return;
     if (!window.confirm(`Delete promo "${record.promo.name}"?`)) return;
+    setDeletingId(record.promo.promoId);
     setError(null);
     try {
       await deletePromo(record.promo.promoId);
       setPromos((prev) => prev.filter((item) => item.promo.promoId !== record.promo.promoId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete promo");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -108,46 +114,50 @@ export default function OrganiserPromotionsPage() {
           </div>
         ) : (
           <ul className="rounded-xl border border-border bg-background divide-y divide-border">
-            {promos.map((record) => (
-              <li key={record.promo.promoId} className="p-4 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex items-start gap-3">
-                  <PercentBadgeIcon className="h-4 w-4 text-foreground-muted shrink-0 mt-0.5" aria-hidden />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground font-sans truncate">{record.promo.name}</p>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium font-sans ${
-                          record.isActive
-                            ? "bg-surface-muted text-foreground"
-                            : "bg-surface-muted text-foreground-muted"
-                        }`}
-                      >
-                        {record.isActive ? "Active" : "Inactive"}
-                      </span>
+            {promos.map((record) => {
+              const isDeleting = deletingId === record.promo.promoId;
+              return (
+                <li key={record.promo.promoId} className="p-4 flex items-center justify-between gap-4">
+                  <div className="min-w-0 flex items-start gap-3">
+                    <PercentBadgeIcon className="h-4 w-4 text-foreground-muted shrink-0 mt-0.5" aria-hidden />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold text-foreground font-sans truncate">{record.promo.name}</p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium font-sans ${
+                            record.isActive
+                              ? "bg-surface-muted text-foreground"
+                              : "bg-surface-muted text-foreground-muted"
+                          }`}
+                        >
+                          {record.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-foreground-muted font-sans mt-0.5">
+                        {formatPromoSummary(record.promo)}
+                      </p>
                     </div>
-                    <p className="text-xs text-foreground-muted font-sans mt-0.5">
-                      {formatPromoSummary(record.promo)}
-                    </p>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <EventHubGhostButton
-                    onClick={() => {
-                      setEditing(record);
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <PencilIcon className="h-4 w-4" aria-hidden />
-                    Edit
-                  </EventHubGhostButton>
-                  <EventHubGhostButton onClick={() => void handleDelete(record)}>
-                    <TrashIcon className="h-4 w-4" aria-hidden />
-                    Delete
-                  </EventHubGhostButton>
-                </div>
-              </li>
-            ))}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <EventHubGhostButton
+                      onClick={() => {
+                        setEditing(record);
+                        setDialogOpen(true);
+                      }}
+                      disabled={isDeleting}
+                    >
+                      <PencilIcon className="h-4 w-4" aria-hidden />
+                      Edit
+                    </EventHubGhostButton>
+                    <EventHubGhostButton onClick={() => void handleDelete(record)} disabled={deletingId !== null}>
+                      <TrashIcon className="h-4 w-4" aria-hidden />
+                      {isDeleting ? "Deleting..." : "Delete"}
+                    </EventHubGhostButton>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

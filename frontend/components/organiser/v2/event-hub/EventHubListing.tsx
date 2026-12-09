@@ -65,7 +65,7 @@ type EventHubListingProps = {
   orderTicketsMap?: Map<Order, Ticket[]>;
   setEventTicketTypes?: (types: EventTicketTypesMap | undefined) => void;
   setEventPromos?: (promos: EventPromosMap | undefined) => void;
-  onPersistTicketTypes?: (nextTypes: EventTicketTypesMap) => Promise<void>;
+  onPersistTicketTypes?: (nextTypes: EventTicketTypesMap, nextPromos?: EventPromosMap) => Promise<void>;
   onPersistEventPromos?: (nextPromos: EventPromosMap) => Promise<void>;
   /** Templates have no public `/event/[id]` page — hide share + glass URL. */
   mode?: "event" | "template";
@@ -436,9 +436,11 @@ export function EventHubListing({
             <EventHubTicketTypesEditor
               eventId={eventId}
               eventTicketTypes={eventTicketTypes}
+              eventPromos={eventPromos}
               orderTicketsMap={orderTicketsMap}
               isActive={canEditDetails}
               setEventTicketTypes={setEventTicketTypes}
+              setEventPromos={setEventPromos}
               onPersistTicketTypes={onPersistTicketTypes}
               hideFormSelector={!isTemplate}
             />

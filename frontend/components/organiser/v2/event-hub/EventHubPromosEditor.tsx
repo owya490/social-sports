@@ -2,15 +2,16 @@
 
 import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
-import { EventPromosMap, formatPromoSummary, PromoId, PromoRecord } from "@/interfaces/PromoTypes";
+import { EventPromosMap, PromoId, PromoRecord } from "@/interfaces/PromoTypes";
 import { updateEventById } from "@/services/src/events/eventsService";
 import { getSortedEventTicketTypes } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
+import { formatPromoSummary } from "@/services/src/promos/promoFormatters";
 import { getPromos } from "@/services/src/promos/promosService";
-import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from "@headlessui/react";
-import { ArrowTopRightOnSquareIcon, PercentBadgeIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { EventHubGhostButton, EventHubPrimaryButton } from "./EventHubStage";
+import { PercentBadgeIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AddEventPromoDialog } from "./AddEventPromoDialog";
+import { EventHubGhostButton } from "./EventHubStage";
 
 type EventHubPromosEditorProps = {
   eventId: EventId;
@@ -20,9 +21,6 @@ type EventHubPromosEditorProps = {
   setEventPromos: (promos: EventPromosMap | undefined) => void;
   onPersistEventPromos?: (nextPromos: EventPromosMap) => Promise<void>;
 };
-
-const selectClass =
-  "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground font-sans focus:outline-none focus:ring-2 focus:ring-focus";
 
 export function EventHubPromosEditor({
   eventId,
@@ -34,30 +32,70 @@ export function EventHubPromosEditor({
 }: EventHubPromosEditorProps) {
   const [orgPromos, setOrgPromos] = useState<PromoRecord[]>([]);
   const [loadingPromos, setLoadingPromos] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedTicketTypeId, setSelectedTicketTypeId] = useState<EventTicketTypeId | "">("");
-  const [selectedPromoId, setSelectedPromoId] = useState<PromoId | "">("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loadRequestId = useRef(0);
 
   const sortedTypes = useMemo(() => getSortedEventTicketTypes(eventTicketTypes), [eventTicketTypes]);
 
+  const loadOrgPromos = useCallback(async () => {
+    const requestId = ++loadRequestId.current;
+    setLoadingPromos(true);
+    setLoadError(null);
+    try {
+      const records = await getPromos();
+      if (loadRequestId.current === requestId) {
+        setOrgPromos(records);
+      }
+    } catch (err) {
+      if (loadRequestId.current === requestId) {
+        setLoadError(err instanceof Error ? err.message : "Could not load promos");
+      }
+    } finally {
+      if (loadRequestId.current === requestId) {
+        setLoadingPromos(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
-    let cancelled = false;
+    const requestRef = loadRequestId;
+    const requestId = ++requestRef.current;
     getPromos()
       .then((records) => {
-        if (!cancelled) setOrgPromos(records);
+        if (requestRef.current === requestId) {
+          setOrgPromos(records);
+          setLoadError(null);
+        }
       })
-      .catch(() => {
-        if (!cancelled) setOrgPromos([]);
+      .catch((err) => {
+        if (requestRef.current === requestId) {
+          setLoadError(err instanceof Error ? err.message : "Could not load promos");
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadingPromos(false);
+        if (requestRef.current === requestId) {
+          setLoadingPromos(false);
+        }
       });
     return () => {
-      cancelled = true;
+      requestRef.current += 1;
     };
   }, []);
+
+  // Refetch when the organiser returns from the Promotions tab so new promos appear right away.
+  useEffect(() => {
+    if (!dialogOpen) return;
+    const handleFocus = () => {
+      void loadOrgPromos();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [dialogOpen, loadOrgPromos]);
 
   const promoById = useMemo(
     () => new Map(orgPromos.map((record) => [record.promo.promoId, record])),
@@ -81,14 +119,7 @@ export function EventHubPromosEditor({
     return rows;
   }, [sortedTypes, eventPromos]);
 
-  const availablePromosForSelectedTicket = useMemo(() => {
-    if (!selectedTicketTypeId) return [];
-    const existingIds = new Set((eventPromos?.[selectedTicketTypeId] ?? []).map((entry) => entry.promoId));
-    return orgPromos.filter((record) => record.isActive && !existingIds.has(record.promo.promoId));
-  }, [orgPromos, eventPromos, selectedTicketTypeId]);
-
   const persistPromos = async (nextPromos: EventPromosMap) => {
-    setError(null);
     setSaving(true);
     try {
       if (onPersistEventPromos) {
@@ -98,47 +129,27 @@ export function EventHubPromosEditor({
         bustOrganiserEventsCache();
       }
       setEventPromos(nextPromos);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save promos");
-      throw err;
     } finally {
       setSaving(false);
     }
   };
 
   const openAddDialog = () => {
-    const defaultTicketTypeId = sortedTypes[0]?.eventTicketTypeId ?? "";
-    setSelectedTicketTypeId(defaultTicketTypeId);
-    const existingIds = new Set(
-      defaultTicketTypeId ? (eventPromos?.[defaultTicketTypeId] ?? []).map((entry) => entry.promoId) : []
-    );
-    const firstAvailable = orgPromos.find((record) => record.isActive && !existingIds.has(record.promo.promoId));
-    setSelectedPromoId(firstAvailable?.promo.promoId ?? "");
     setError(null);
     setDialogOpen(true);
+    void loadOrgPromos();
   };
 
-  const handleTicketTypeChange = (nextTicketTypeId: EventTicketTypeId) => {
-    setSelectedTicketTypeId(nextTicketTypeId);
-    const existingIds = new Set((eventPromos?.[nextTicketTypeId] ?? []).map((entry) => entry.promoId));
-    const firstAvailable = orgPromos.find((record) => record.isActive && !existingIds.has(record.promo.promoId));
-    setSelectedPromoId(firstAvailable?.promo.promoId ?? "");
-  };
-
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTicketTypeId || !selectedPromoId) return;
-    const currentList = eventPromos?.[selectedTicketTypeId] ?? [];
-    if (currentList.some((entry) => entry.promoId === selectedPromoId)) {
-      setDialogOpen(false);
+  const handleAdd = async (ticketTypeId: EventTicketTypeId, promoId: PromoId) => {
+    const currentList = eventPromos?.[ticketTypeId] ?? [];
+    if (currentList.some((entry) => entry.promoId === promoId)) {
       return;
     }
     const nextPromos: EventPromosMap = {
       ...(eventPromos ?? {}),
-      [selectedTicketTypeId]: [...currentList, { promoId: selectedPromoId }],
+      [ticketTypeId]: [...currentList, { promoId }],
     };
     await persistPromos(nextPromos);
-    setDialogOpen(false);
   };
 
   const handleRemove = async (ticketTypeId: EventTicketTypeId, promoId: PromoId) => {
@@ -150,7 +161,12 @@ export function EventHubPromosEditor({
     } else {
       nextPromos[ticketTypeId] = nextList;
     }
-    await persistPromos(nextPromos);
+    setError(null);
+    try {
+      await persistPromos(nextPromos);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remove promo");
+    }
   };
 
   const openPromotionsTab = () => {
@@ -165,12 +181,21 @@ export function EventHubPromosEditor({
           <p className="text-sm font-semibold text-foreground font-sans">Promos</p>
         </div>
         {isActive && sortedTypes.length > 0 ? (
-          <EventHubGhostButton onClick={openAddDialog} disabled={saving || loadingPromos}>
+          <EventHubGhostButton onClick={openAddDialog} disabled={saving}>
             <PlusIcon className="h-4 w-4" aria-hidden />
             Add
           </EventHubGhostButton>
         ) : null}
       </div>
+
+      {loadError ? (
+        <div className="rounded-xl border border-border bg-background px-4 py-3 flex items-center justify-between gap-3">
+          <p className="text-sm text-danger font-sans">{loadError}</p>
+          <EventHubGhostButton onClick={() => void loadOrgPromos()} disabled={loadingPromos}>
+            Retry
+          </EventHubGhostButton>
+        </div>
+      ) : null}
 
       {attachedRows.length === 0 ? (
         <div className="rounded-xl border border-border bg-background px-4 py-3">
@@ -180,6 +205,13 @@ export function EventHubPromosEditor({
         <ul className="space-y-2">
           {attachedRows.map(({ ticketTypeId, ticketTypeName, promoId }) => {
             const record = promoById.get(promoId);
+            const title = record
+              ? record.promo.name
+              : loadingPromos
+                ? "Loading promo..."
+                : loadError
+                  ? "Promo unavailable"
+                  : "Removed promo";
             return (
               <li
                 key={`${ticketTypeId}-${promoId}`}
@@ -188,9 +220,7 @@ export function EventHubPromosEditor({
                 <div className="min-w-0 flex items-start gap-2.5">
                   <PercentBadgeIcon className="h-4 w-4 text-foreground-muted shrink-0 mt-0.5" aria-hidden />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground font-sans truncate">
-                      {record ? record.promo.name : "Removed promo"}
-                    </p>
+                    <p className="text-sm font-semibold text-foreground font-sans truncate">{title}</p>
                     <p className="text-xs text-foreground-muted font-sans mt-0.5">
                       {ticketTypeName}
                       {record ? ` · ${formatPromoSummary(record.promo)}` : ""}
@@ -216,115 +246,18 @@ export function EventHubPromosEditor({
 
       {error ? <p className="text-sm text-danger font-sans">{error}</p> : null}
 
-      <Transition appear show={dialogOpen} as={Fragment}>
-        <Dialog as="div" className="relative z-50" onClose={() => setDialogOpen(false)}>
-          <TransitionChild
-            as={Fragment}
-            enter="ease-out duration-200"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="ease-in duration-150"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
-          >
-            <div className="fixed inset-0 bg-black/40" />
-          </TransitionChild>
-          <div className="fixed inset-0 overflow-y-auto">
-            <div className="flex min-h-full items-center justify-center p-4">
-              <TransitionChild
-                as={Fragment}
-                enter="ease-out duration-200"
-                enterFrom="opacity-0 scale-95"
-                enterTo="opacity-100 scale-100"
-                leave="ease-in duration-150"
-                leaveFrom="opacity-100 scale-100"
-                leaveTo="opacity-0 scale-95"
-              >
-                <DialogPanel className="w-full max-w-md transform rounded-2xl border border-border bg-background p-6 shadow-xl">
-                  <DialogTitle className="text-base font-semibold text-foreground font-sans">Add promo</DialogTitle>
-
-                  {orgPromos.length === 0 ? (
-                    <div className="mt-4 space-y-4">
-                      <p className="text-sm text-foreground-secondary font-sans">No promotions created yet.</p>
-                      <div className="flex justify-end gap-2">
-                        <EventHubGhostButton onClick={() => setDialogOpen(false)}>Close</EventHubGhostButton>
-                        <EventHubPrimaryButton onClick={openPromotionsTab}>
-                          Create new promo
-                          <ArrowTopRightOnSquareIcon className="h-4 w-4" aria-hidden />
-                        </EventHubPrimaryButton>
-                      </div>
-                    </div>
-                  ) : (
-                    <form onSubmit={(e) => void handleAdd(e)} className="mt-4 space-y-4">
-                      <div>
-                        <label className="block text-xs font-medium text-foreground-secondary font-sans">
-                          Ticket type
-                        </label>
-                        <select
-                          value={selectedTicketTypeId}
-                          onChange={(e) => handleTicketTypeChange(e.target.value as EventTicketTypeId)}
-                          className={selectClass}
-                        >
-                          {sortedTypes.map(({ eventTicketTypeId, eventTicketType }) => (
-                            <option key={eventTicketTypeId} value={eventTicketTypeId}>
-                              {eventTicketType.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {availablePromosForSelectedTicket.length === 0 ? (
-                        <p className="text-sm text-foreground-muted font-sans">
-                          No remaining active promos for this ticket type.
-                        </p>
-                      ) : (
-                        <div>
-                          <label className="block text-xs font-medium text-foreground-secondary font-sans">
-                            Promo
-                          </label>
-                          <select
-                            value={selectedPromoId}
-                            onChange={(e) => setSelectedPromoId(e.target.value as PromoId)}
-                            className={selectClass}
-                          >
-                            {availablePromosForSelectedTicket.map((record) => (
-                              <option key={record.promo.promoId} value={record.promo.promoId}>
-                                {record.promo.name} ({formatPromoSummary(record.promo)})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between pt-2">
-                        <button
-                          type="button"
-                          onClick={openPromotionsTab}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-foreground-secondary hover:text-foreground font-sans"
-                        >
-                          Create new promo
-                          <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden />
-                        </button>
-                        <div className="flex gap-2">
-                          <EventHubGhostButton onClick={() => setDialogOpen(false)} disabled={saving}>
-                            Cancel
-                          </EventHubGhostButton>
-                          <EventHubPrimaryButton
-                            type="submit"
-                            disabled={saving || !selectedPromoId || availablePromosForSelectedTicket.length === 0}
-                          >
-                            {saving ? "Adding..." : "Add"}
-                          </EventHubPrimaryButton>
-                        </div>
-                      </div>
-                    </form>
-                  )}
-                </DialogPanel>
-              </TransitionChild>
-            </div>
-          </div>
-        </Dialog>
-      </Transition>
+      <AddEventPromoDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        sortedTypes={sortedTypes}
+        orgPromos={orgPromos}
+        loadingPromos={loadingPromos}
+        loadError={loadError}
+        eventPromos={eventPromos}
+        onRetryLoad={() => void loadOrgPromos()}
+        onAdd={handleAdd}
+        onOpenPromotionsTab={openPromotionsTab}
+      />
     </div>
   );
 }

@@ -28,7 +28,10 @@ type BookingCheckoutLineProps = {
   eventTicketType?: EventTicketType | null;
   quantity: number;
   discountCents?: number;
+  totalCents?: number;
   appliedPromoNames?: string[];
+  quoteLoading?: boolean;
+  quoteError?: string | null;
 };
 
 type BookingCheckoutActionsProps = {
@@ -37,6 +40,7 @@ type BookingCheckoutActionsProps = {
   bookingApprovalEnabled?: boolean;
   organiserId?: string | null;
   isFreeOrder?: boolean;
+  disabled?: boolean;
 };
 
 export function BookingCheckoutSummary({
@@ -46,12 +50,15 @@ export function BookingCheckoutSummary({
   eventTicketType,
   quantity,
   discountCents = 0,
+  totalCents,
   appliedPromoNames = [],
+  quoteLoading = false,
+  quoteError = null,
 }: BookingCheckoutLineProps) {
   const lineName = eventTicketType?.name.trim() || "Ticket";
   const unitPriceCents = eventTicketType?.price ?? 0;
   const lineTotalCents = unitPriceCents * quantity;
-  const finalTotalCents = Math.max(0, lineTotalCents - discountCents);
+  const finalTotalCents = totalCents ?? Math.max(0, lineTotalCents - discountCents);
 
   return (
     <div>
@@ -79,7 +86,7 @@ export function BookingCheckoutSummary({
           <p className="mt-1 text-sm font-medium text-foreground font-sans">{getEventPriceDisplay(lineTotalCents)}</p>
         </div>
       </div>
-      {discountCents > 0 ? (
+      {!quoteLoading && discountCents > 0 ? (
         <div className="mt-3 flex items-center justify-between text-sm font-sans">
           <p className="text-foreground-muted">
             {appliedPromoNames.length > 0 ? appliedPromoNames.join(", ") : "Discount"}
@@ -87,9 +94,12 @@ export function BookingCheckoutSummary({
           <p className="font-medium text-foreground">-{getEventPriceDisplay(discountCents)}</p>
         </div>
       ) : null}
+      {quoteError ? <p className="mt-3 text-xs text-danger font-sans">{quoteError}</p> : null}
       <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
         <p className="text-sm font-semibold text-foreground font-sans">Total</p>
-        <p className="text-sm font-semibold text-foreground font-sans">{getEventPriceDisplay(finalTotalCents, true)}</p>
+        <p className="text-sm font-semibold text-foreground font-sans">
+          {quoteLoading ? "Checking discounts..." : getEventPriceDisplay(finalTotalCents, true)}
+        </p>
       </div>
     </div>
   );
@@ -101,29 +111,40 @@ export function BookingCheckoutActions({
   bookingApprovalEnabled = false,
   organiserId,
   isFreeOrder = false,
+  disabled = false,
 }: BookingCheckoutActionsProps) {
-  const stripeSupported = supportedPaymentProviders.includes(PaymentProvider.STRIPE);
-  const pyngEnabled = isPayWithPyngEnabled(organiserId);
-
   if (isFreeOrder) {
     return (
-      <button type="button" className={creditCardButtonClassName} onClick={() => onPay(PaymentProvider.STRIPE)}>
+      <button
+        type="button"
+        className={creditCardButtonClassName}
+        disabled={disabled}
+        onClick={() => onPay(PaymentProvider.STRIPE)}
+      >
         {bookingApprovalEnabled ? "Request to Book" : "Book Now"}
       </button>
     );
   }
 
+  const stripeSupported = supportedPaymentProviders.includes(PaymentProvider.STRIPE);
+  const pyngEnabled = isPayWithPyngEnabled(organiserId);
+
   return (
     <div className="flex flex-col gap-2">
       {stripeSupported ? (
-        <button type="button" className={creditCardButtonClassName} onClick={() => onPay(PaymentProvider.STRIPE)}>
+        <button
+          type="button"
+          className={creditCardButtonClassName}
+          disabled={disabled}
+          onClick={() => onPay(PaymentProvider.STRIPE)}
+        >
           {bookingApprovalEnabled ? "Book with Card" : "Pay with Card"}
         </button>
       ) : null}
       <button
         type="button"
         className={pyngButtonClassName}
-        disabled={!pyngEnabled}
+        disabled={disabled || !pyngEnabled}
         onClick={() => onPay(PaymentProvider.PYNG)}
       >
         <Image src="/images/pyng-mark.png" alt="" width={20} height={20} className="h-5 w-5" />
@@ -161,13 +182,16 @@ export default function BookingCheckoutDrawer({
   eventTicketType,
   quantity,
   discountCents = 0,
+  totalCents,
   appliedPromoNames = [],
+  quoteLoading = false,
+  quoteError = null,
   onPay,
   supportedPaymentProviders,
   bookingApprovalEnabled = false,
   organiserId,
 }: BookingCheckoutDrawerProps) {
-  const finalTotalCents = Math.max(0, (eventTicketType?.price ?? 0) * quantity - discountCents);
+  const finalTotalCents = totalCents ?? Math.max(0, (eventTicketType?.price ?? 0) * quantity - discountCents);
 
   return (
     <EventHubPanel
@@ -180,7 +204,8 @@ export default function BookingCheckoutDrawer({
           supportedPaymentProviders={supportedPaymentProviders}
           bookingApprovalEnabled={bookingApprovalEnabled}
           organiserId={organiserId}
-          isFreeOrder={finalTotalCents === 0}
+          isFreeOrder={!quoteLoading && finalTotalCents === 0}
+          disabled={quoteLoading}
         />
       }
     >
@@ -191,7 +216,10 @@ export default function BookingCheckoutDrawer({
         eventTicketType={eventTicketType}
         quantity={quantity}
         discountCents={discountCents}
+        totalCents={finalTotalCents}
         appliedPromoNames={appliedPromoNames}
+        quoteLoading={quoteLoading}
+        quoteError={quoteError}
       />
     </EventHubPanel>
   );

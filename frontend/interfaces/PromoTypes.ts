@@ -80,26 +80,3 @@ export interface GetPriceQuoteRequest {
   eventTicketTypeId: EventTicketTypeId;
   quantity: number;
 }
-
-export function formatPromoDiscount(promo: Pick<Promo, "amountType" | "amount">): string {
-  if (promo.amountType === PromoAmountType.PERCENT) {
-    return `${promo.amount}% off`;
-  }
-  const dollars = (promo.amount / 100).toFixed(promo.amount % 100 === 0 ? 0 : 2);
-  return `$${dollars} off`;
-}
-
-export function formatPromoSummary(promo: Promo): string {
-  const discount = formatPromoDiscount(promo);
-  if (promo.type === PromoType.GROUP_DEAL) {
-    return `Every ${promo.groupSize ?? 2} tickets · ${discount}`;
-  }
-  if (promo.endsAt) {
-    const endDate = new Date(promo.endsAt);
-    const label = Number.isNaN(endDate.getTime())
-      ? promo.endsAt
-      : endDate.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
-    return `Early bird until ${label} · ${discount}`;
-  }
-  return `Early bird · ${discount}`;
-}

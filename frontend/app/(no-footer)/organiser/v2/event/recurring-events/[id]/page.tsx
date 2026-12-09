@@ -267,13 +267,14 @@ export default function OrganiserRecurringHubV2Page() {
               setEventPrice(inventory.price);
             }}
             setEventPromos={setEventPromos}
-            onPersistTicketTypes={async (nextTypes) => {
+            onPersistTicketTypes={async (nextTypes, nextPromos) => {
               const general = findGeneralAdmissionTicketType(nextTypes);
               const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, {
                 eventTicketTypes: nextTypes,
                 ...(general?.name === GENERAL_TICKET_TYPE_NAME
                   ? { formId: general.formId ?? null }
                   : {}),
+                ...(nextPromos !== undefined ? { eventPromos: nextPromos } : {}),
               });
               if (!success) {
                 throw new Error("Failed to update ticket types");

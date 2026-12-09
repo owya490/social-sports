@@ -10,7 +10,7 @@ import { getNextFulfilmentEntityUrl, initFulfilmentSession } from "@/services/sr
 import { getPriceQuote } from "@/services/src/promos/promosService";
 import { getErrorUrl } from "@/services/src/urlUtils";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BookingCheckoutDrawer, { offersPaymentChoice } from "./BookingCheckoutDrawer";
 
 const logger = new Logger("BookingButtonLogger");
@@ -48,29 +48,20 @@ export default function BookingButton({
   const [internalLoading, setInternalLoading] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const quoteRequestId = useRef(0);
   const eventTicketTypeId = eventTicketType?.id ?? null;
   const checkoutUnavailable = eventTicketTypeId === null;
   const showPaymentChoice = offersPaymentChoice(eventTicketType?.price);
   const hasPromos = Boolean(eventTicketTypeId && (eventPromos?.[eventTicketTypeId]?.length ?? 0) > 0);
 
   useEffect(() => {
-    if (!checkoutOpen || !hasPromos || !eventTicketTypeId || ticketCount < 1) {
-      return;
-    }
-    let cancelled = false;
-    getPriceQuote({ eventId, eventTicketTypeId, quantity: ticketCount })
-      .then((quote) => {
-        if (!cancelled) setPriceQuote(quote);
-      })
-      .catch(() => {
-        if (!cancelled) setPriceQuote(null);
-      });
+    const requestRef = quoteRequestId;
     return () => {
-      cancelled = true;
+      requestRef.current += 1;
     };
-  }, [checkoutOpen, hasPromos, eventId, eventTicketTypeId, ticketCount]);
-
-  const activeQuote = checkoutOpen && hasPromos ? priceQuote : null;
+  }, []);
 
   const startCheckout = async (paymentProvider: PaymentProvider) => {
     if (eventTicketTypeId === null || internalLoading || isBookingMaintenanceActive()) {
@@ -116,6 +107,33 @@ export default function BookingButton({
 
     if (showPaymentChoice) {
       setCheckoutOpen(true);
+      if (hasPromos && eventTicketTypeId && ticketCount >= 1) {
+        const requestId = ++quoteRequestId.current;
+        setPriceQuote(null);
+        setQuoteError(null);
+        setQuoteLoading(true);
+        getPriceQuote({ eventId, eventTicketTypeId, quantity: ticketCount })
+          .then((quote) => {
+            if (quoteRequestId.current === requestId) setPriceQuote(quote);
+          })
+          .catch((error) => {
+            logger.error(
+              `Failed to load price quote for eventId=${eventId} ticketTypeId=${eventTicketTypeId}: ${error}`
+            );
+            if (quoteRequestId.current === requestId) {
+              setPriceQuote(null);
+              setQuoteError("Could not load promo discount. Any active discount will apply at checkout.");
+            }
+          })
+          .finally(() => {
+            if (quoteRequestId.current === requestId) setQuoteLoading(false);
+          });
+      } else {
+        quoteRequestId.current += 1;
+        setPriceQuote(null);
+        setQuoteError(null);
+        setQuoteLoading(false);
+      }
       return;
     }
 
@@ -126,7 +144,11 @@ export default function BookingButton({
     if (internalLoading) {
       return;
     }
+    quoteRequestId.current += 1;
     setCheckoutOpen(false);
+    setPriceQuote(null);
+    setQuoteLoading(false);
+    setQuoteError(null);
   };
 
   const maintenanceActive = isBookingMaintenanceActive();
@@ -152,8 +174,11 @@ export default function BookingButton({
           eventDate={eventDate}
           eventTicketType={eventTicketType}
           quantity={ticketCount}
-          discountCents={activeQuote?.discountCents ?? 0}
-          appliedPromoNames={activeQuote?.appliedPromoNames ?? []}
+          discountCents={priceQuote?.discountCents ?? 0}
+          totalCents={priceQuote?.totalCents}
+          appliedPromoNames={priceQuote?.appliedPromoNames ?? []}
+          quoteLoading={quoteLoading}
+          quoteError={quoteError}
           supportedPaymentProviders={supportedPaymentProviders}
           bookingApprovalEnabled={bookingApprovalEnabled}
           organiserId={organiserId}
