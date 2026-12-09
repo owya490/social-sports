@@ -62,6 +62,7 @@ final class FulfilmentSessionParser {
     private static FulfilmentSession session(FulfilmentSessionType type, JsonNode root) throws IOException {
         Integer numTickets = integer(root.get("numTickets"));
         Integer price = integer(root.get("price"));
+        Integer discount = integer(root.get("discount"));
         String eventTicketTypeId = text(root, "eventTicketTypeId");
         switch (type) {
             case CHECKOUT:
@@ -70,6 +71,7 @@ final class FulfilmentSessionParser {
                         .eventTicketTypeId(eventTicketTypeId)
                         .eventTicketTypeName(text(root, "eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .build();
             case BOOKING_APPROVAL:
                 return BookingApprovalFulfilmentSession.builder()
@@ -77,6 +79,7 @@ final class FulfilmentSessionParser {
                         .eventTicketTypeId(eventTicketTypeId)
                         .eventTicketTypeName(text(root, "eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .build();
             case WAITLIST:
                 return WaitlistFulfilmentSession.builder()
@@ -94,6 +97,7 @@ final class FulfilmentSessionParser {
                         .eventTicketTypeId(eventTicketTypeId)
                         .eventTicketTypeName(text(root, "eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .pyngMetadata(pyngMetadata)
                         .build();
             default:

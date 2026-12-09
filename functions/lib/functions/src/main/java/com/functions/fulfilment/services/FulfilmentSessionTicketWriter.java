@@ -122,7 +122,7 @@ class FulfilmentSessionTicketWriter {
                         session.getId(),
                         null,
                         null,
-                        null,
+                        tickets.discountCents() != null ? tickets.discountCents().longValue() : null,
                         null,
                         null,
                         paymentProvider(session));

@@ -82,4 +82,27 @@ public class FulfilmentSessionTest {
         assertEquals("cs-1", pyng.getPyngMetadata().getCheckoutSessionId());
         assertTrue(session.getFulfilmentEntityMap().get("details-1") instanceof DetailsFulfilmentEntity);
     }
+
+    @Test
+    public void fromJsonReadsDiscountOnPaidSessionTypesAndAllowsMissingDiscount() throws Exception {
+        for (String type : new String[] { "CHECKOUT", "BOOKING_APPROVAL", "PYNG_CHECKOUT" }) {
+            String withDiscount = """
+                    {
+                      "id": "session-1",
+                      "type": "%s",
+                      "numTickets": 2,
+                      "price": 1500,
+                      "discount": 500,
+                      "eventTicketTypeId": "general",
+                      "eventData": { "eventId": "event-1" },
+                      "fulfilmentEntityIds": [],
+                      "fulfilmentEntityMap": {}
+                    }
+                    """.formatted(type);
+            assertEquals(Integer.valueOf(500), FulfilmentSession.fromJson(withDiscount).getDiscount());
+
+            String withoutDiscount = withDiscount.replace("\"discount\": 500,", "");
+            assertEquals(null, FulfilmentSession.fromJson(withoutDiscount).getDiscount());
+        }
+    }
 }

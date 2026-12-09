@@ -1,7 +1,5 @@
 package com.functions.stripe.config;
 
-import java.util.Set;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,20 +16,6 @@ public class StripeConfig {
     public static final String ERROR_URL = "/error";
     public static final String CURRENCY = "aud";
     public static final int CHECKOUT_SESSION_EXPIRY_SECONDS = 1800; // 30 minutes
-
-    private static final Set<String> SPORTSHUB_FEE_EXEMPT_ACCOUNTS = Set.of(
-        "KOy7g8V970QGRW0dlJdrf6zSmiV2", // Going Global Volleyball Club
-        "lF3ubYlMvdSpg9XR9J75PESF4Y32", // Sydney Thunder Volleyball
-        "98PJNSoCmNU5zslxa1wIdZ3mPdf2", // Sydney Grass Volleyball
-        "Pvwt23x0JrdlzomKHnJYcy3tJ8z2", // Raptors Volleyball Club
-        "qfsJZjCeWtWb0RZzl7kNK2Mh1Xx1"  // Japan Volleyball AU Club
-    );
-
-    private static final double SPORTSHUB_FEE_PERCENTAGE = 0.01; // 1%
-
-    // Stripe fee calculation constants
-    private static final int STRIPE_FIXED_FEE_CENTS = 30;
-    private static final double STRIPE_PERCENTAGE_FEE = 0.0165; // 1.65%
 
     // Webhook configuration
     public static final String STRIPE_WEBHOOK_ENDPOINT_SECRET = Global.getEnv("STRIPE_WEBHOOK_ENDPOINT_SECRET");
@@ -70,28 +54,5 @@ public class StripeConfig {
             logger.error("Failed to initialize Stripe configuration", e);
             throw new RuntimeException("Failed to initialize Stripe configuration", e);
         }
-    }
-
-    /**
-     * Calculates the Stripe fee for a given price.
-     * Stripe fee is 30c + 1.65% of total price.
-     * 
-     * @param priceInCents The price in cents
-     * @return The Stripe fee in cents
-     */
-    public static long calculateStripeFee(long priceInCents, String organiserId) {
-        if (!SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId)) {
-            logger.info("Organiser {} is subject to SportHub fee. Adding {} to the fee percentage. Dynamic fee is {}", organiserId, SPORTSHUB_FEE_PERCENTAGE, (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * (STRIPE_PERCENTAGE_FEE + SPORTSHUB_FEE_PERCENTAGE))));
-            return (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * (STRIPE_PERCENTAGE_FEE + SPORTSHUB_FEE_PERCENTAGE)));
-        }
-        return (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * STRIPE_PERCENTAGE_FEE));
-    }
-
-    public static long calculateSportsHubFee(long priceInCents, String organiserId) {
-        // if the organiser is exempt, no SportHub fee
-        if (SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId)) {
-            return 0;
-        }
-        return (long) Math.ceil(priceInCents * SPORTSHUB_FEE_PERCENTAGE);
     }
 }

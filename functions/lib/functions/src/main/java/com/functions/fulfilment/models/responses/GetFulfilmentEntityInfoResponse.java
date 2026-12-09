@@ -30,6 +30,7 @@ public record GetFulfilmentEntityInfoResponse(
                 @Nullable Integer quantity,
                 @Nullable String ticketName,
                 @Nullable Integer unitPriceCents,
+                @Nullable Integer discountCents,
                 /**
                  * Purchaser contact saved on the details step.
                  */

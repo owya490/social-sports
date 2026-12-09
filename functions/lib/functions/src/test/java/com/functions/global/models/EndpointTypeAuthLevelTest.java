@@ -47,6 +47,7 @@ public class EndpointTypeAuthLevelTest {
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_EVENT_BY_ID, AuthLevel.PUBLIC);
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_EVENT_ATTENDEE_NAMES, AuthLevel.PUBLIC);
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_SPORTSHUB_WRAPPED_BY_SHARE_ID, AuthLevel.PUBLIC);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.GET_PRICE_QUOTE, AuthLevel.PUBLIC);
 
         // Require a verified Firebase ID token. Handlers additionally check ownership.
         EXPECTED_AUTH_LEVELS.put(EndpointType.CREATE_EVENT, AuthLevel.AUTHENTICATED);
@@ -61,6 +62,10 @@ public class EndpointTypeAuthLevelTest {
         EXPECTED_AUTH_LEVELS.put(EndpointType.SET_ATTENDEE_TICKETS, AuthLevel.AUTHENTICATED);
         EXPECTED_AUTH_LEVELS.put(EndpointType.BOOKING_APPROVAL, AuthLevel.AUTHENTICATED);
         EXPECTED_AUTH_LEVELS.put(EndpointType.PROVISION_USER, AuthLevel.AUTHENTICATED);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.CREATE_PROMO, AuthLevel.AUTHENTICATED);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.UPDATE_PROMO, AuthLevel.AUTHENTICATED);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.DELETE_PROMO, AuthLevel.AUTHENTICATED);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.GET_PROMOS, AuthLevel.AUTHENTICATED);
     }
 
     @Test

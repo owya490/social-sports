@@ -69,6 +69,13 @@ public abstract class FulfilmentSession {
     private String purchaserEmail;
     private String purchaserName;
 
+    public abstract Integer getPrice();
+
+    /** Overridden by paid checkout session subclasses; null for sessions without pricing (e.g. waitlist). */
+    public Integer getDiscount() {
+        return null;
+    }
+
     private static final Logger logger = LoggerFactory.getLogger(FulfilmentSession.class);
 
     /**
@@ -150,6 +157,7 @@ public abstract class FulfilmentSession {
 
         Integer numTickets = getInteger(snapshot, "numTickets");
         Integer price = getInteger(snapshot, "price");
+        Integer discount = getInteger(snapshot, "discount");
         FulfilmentSessionStatus status = status(snapshot.getString("status"));
         String purchaserEmail = snapshot.getString("purchaserEmail");
         String purchaserName = snapshot.getString("purchaserName");
@@ -169,6 +177,7 @@ public abstract class FulfilmentSession {
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .status(status)
                         .purchaserEmail(purchaserEmail)
                         .purchaserName(purchaserName)
@@ -185,6 +194,7 @@ public abstract class FulfilmentSession {
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .status(status)
                         .purchaserEmail(purchaserEmail)
                         .purchaserName(purchaserName)
@@ -221,6 +231,7 @@ public abstract class FulfilmentSession {
                         .eventTicketTypeId(snapshot.getString("eventTicketTypeId"))
                         .eventTicketTypeName(snapshot.getString("eventTicketTypeName"))
                         .price(price)
+                        .discount(discount)
                         .pyngMetadata(pyngMetadata)
                         .status(status)
                         .purchaserEmail(purchaserEmail)

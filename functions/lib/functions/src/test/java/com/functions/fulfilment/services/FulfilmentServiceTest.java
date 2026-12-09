@@ -242,10 +242,10 @@ public class FulfilmentServiceTest {
                             : new FulfilmentInitialisationScope.Guest(snapshot);
                     if (approval) {
                         stripe.verify(() -> StripeService.getDelayedStripeCheckoutUrl(
-                                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), eq(expectedScope)));
+                                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), eq(expectedScope), any()));
                     } else {
                         stripe.verify(() -> StripeService.getStripeCheckoutUrl(
-                                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), eq(expectedScope)));
+                                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), eq(expectedScope), any()));
                     }
                 }
             }
@@ -365,10 +365,10 @@ public class FulfilmentServiceTest {
     private void stubStripe() {
         var response = new CreateStripeCheckoutSessionResponse("https://checkout.test/session", "cs_test", "acct_test");
         stripe.when(() -> StripeService.getStripeCheckoutUrl(
-                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), any()))
+                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(response);
         stripe.when(() -> StripeService.getDelayedStripeCheckoutUrl(
-                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), any()))
+                anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(response);
     }
 

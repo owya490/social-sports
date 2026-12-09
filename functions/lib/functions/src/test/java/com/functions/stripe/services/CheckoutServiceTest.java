@@ -27,9 +27,11 @@ import java.util.logging.Logger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import com.functions.events.models.EventData;
+import com.functions.events.models.EventPromo;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.services.EventTicketTypeService;
 import com.functions.firebase.services.FirebaseService;
@@ -37,6 +39,11 @@ import com.functions.fulfilment.models.FulfilmentInitialisationScope;
 import com.functions.global.exceptions.NotFoundException;
 import java.util.function.Consumer;
 import com.functions.events.models.PaymentProvider;
+import com.functions.pricing.promo.models.EarlyBirdPromo;
+import com.functions.pricing.promo.models.GroupDealPromo;
+import com.functions.pricing.promo.models.PromoAmountType;
+import com.functions.pricing.promo.repositories.PromoRepository;
+import com.functions.pricing.services.PricingService;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.models.requests.CreateStripeCheckoutSessionRequest;
 import com.functions.users.models.PrivateUserData;
@@ -350,6 +357,84 @@ public class CheckoutServiceTest {
         verify(transaction, times(4)).get(eventRef);
         verify(transaction, times(4)).update(eventRef, Map.of("eventTicketTypes.ticket-1.vacancy", 13));
         verifyNoMoreInteractions(transaction);
+    }
+
+    @Test
+    public void appliesPromoDiscountToStripeUnitAmountDescriptionAndFees() throws Exception {
+        event.setStripeFeeToCustomer(true);
+        event.getEventTicketTypes().get("ticket-1").setPrice(2000);
+        event.setEventPromos(Map.of("ticket-1", List.of(new EventPromo("promo-group"))));
+        GroupDealPromo promo = new GroupDealPromo("organiser-1", "Buy 2 Save $5", PromoAmountType.FLAT, 500, 2);
+
+        CreateStripeCheckoutSessionRequest req = new CreateStripeCheckoutSessionRequest(
+                "event-1", false, 2, "https://example.test/cancel", "https://example.test/success",
+                "fulfilment-1", "end-1", CaptureMethod.AUTOMATIC, "ticket-1", null);
+
+        try (MockedStatic<PromoRepository> promos = mockStatic(PromoRepository.class)) {
+            promos.when(() -> PromoRepository.findActiveById("promo-group", transaction))
+                    .thenReturn(Optional.of(promo));
+
+            CheckoutService.createStripeCheckoutSession(req, GUEST);
+
+            ArgumentCaptor<SessionCreateParams> paramsCaptor = ArgumentCaptor.forClass(SessionCreateParams.class);
+            stripeSessions.verify(() -> Session.create(paramsCaptor.capture(), any(RequestOptions.class)));
+            SessionCreateParams params = paramsCaptor.getValue();
+            // 2 * 2000 - 500 = 3500 total -> 1750 per ticket.
+            assertEquals(Long.valueOf(1750L), params.getLineItems().get(0).getPriceData().getUnitAmount());
+            assertEquals("Buy 2 Save $5", params.getLineItems().get(0).getPriceData().getProductData().getDescription());
+            assertEquals(Long.valueOf(PricingService.calculateSportsHubFee(3500L, "organiser-1")),
+                    params.getPaymentIntentData().getApplicationFeeAmount());
+            assertEquals(Long.valueOf(PricingService.calculateStripeFee(3500L, "organiser-1")),
+                    params.getShippingOptions().get(0).getShippingRateData().getFixedAmount().getAmount());
+        }
+    }
+
+    @Test
+    public void skipsStripeSurchargeWhenPromoDiscountsTotalToZero() throws Exception {
+        event.setStripeFeeToCustomer(true);
+        event.getEventTicketTypes().get("ticket-1").setPrice(1000);
+        event.setEventPromos(Map.of("ticket-1", List.of(new EventPromo("promo-free"))));
+        Timestamp endsAt = Timestamp.ofTimeSecondsAndNanos(Instant.now().plusSeconds(3600).getEpochSecond(), 0);
+        EarlyBirdPromo promo = new EarlyBirdPromo("organiser-1", "Free Pass", PromoAmountType.PERCENT, 100, endsAt);
+
+        try (MockedStatic<PromoRepository> promos = mockStatic(PromoRepository.class)) {
+            promos.when(() -> PromoRepository.findActiveById("promo-free", transaction))
+                    .thenReturn(Optional.of(promo));
+
+            CheckoutService.createStripeCheckoutSession(request(false), GUEST);
+
+            ArgumentCaptor<SessionCreateParams> paramsCaptor = ArgumentCaptor.forClass(SessionCreateParams.class);
+            stripeSessions.verify(() -> Session.create(paramsCaptor.capture(), any(RequestOptions.class)));
+            SessionCreateParams params = paramsCaptor.getValue();
+            assertEquals(Long.valueOf(0L), params.getLineItems().get(0).getPriceData().getUnitAmount());
+            assertEquals(Long.valueOf(0L), params.getPaymentIntentData().getApplicationFeeAmount());
+            assertEquals(null, params.getShippingOptions());
+        }
+    }
+
+    @Test
+    public void usesFulfilmentSessionStartTimeForEarlyBirdPricing() throws Exception {
+        event.getEventTicketTypes().get("ticket-1").setPrice(2000);
+        event.setEventPromos(Map.of("ticket-1", List.of(new EventPromo("promo-eb"))));
+        // Early bird ended in the past relative to Instant.now(), but was active at sessionStartTime.
+        Instant sessionStart = Instant.now().minusSeconds(120);
+        Timestamp endsAt = Timestamp.ofTimeSecondsAndNanos(sessionStart.plusSeconds(60).getEpochSecond(), 0);
+        EarlyBirdPromo promo = new EarlyBirdPromo("organiser-1", "Early Bird", PromoAmountType.FLAT, 400, endsAt);
+        CreateStripeCheckoutSessionRequest req = new CreateStripeCheckoutSessionRequest(
+                "event-1", false, 1, "https://example.test/cancel", "https://example.test/success",
+                "fulfilment-1", "end-1", CaptureMethod.AUTOMATIC, "ticket-1",
+                Timestamp.ofTimeSecondsAndNanos(sessionStart.getEpochSecond(), 0));
+
+        try (MockedStatic<PromoRepository> promos = mockStatic(PromoRepository.class)) {
+            promos.when(() -> PromoRepository.findActiveById("promo-eb", transaction))
+                    .thenReturn(Optional.of(promo));
+
+            CheckoutService.createStripeCheckoutSession(req, GUEST);
+
+            ArgumentCaptor<SessionCreateParams> paramsCaptor = ArgumentCaptor.forClass(SessionCreateParams.class);
+            stripeSessions.verify(() -> Session.create(paramsCaptor.capture(), any(RequestOptions.class)));
+            assertEquals(Long.valueOf(1600L), paramsCaptor.getValue().getLineItems().get(0).getPriceData().getUnitAmount());
+        }
     }
 
     private void assertUnavailableBeforeReservation() throws Exception {

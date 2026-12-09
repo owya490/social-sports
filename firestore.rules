@@ -154,6 +154,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Promotions are read and written only by the Admin SDK (Java functions); clients use backend endpoints.
+    match /Promotions/{document=**} {
+      allow read, write: if false;
+    }
+
     // Allow all reads for event collections
     // Allow only the organiser whose collection it is to update and delete
     // Allow any authenticated user to create

@@ -29,6 +29,8 @@ import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.fulfilment.models.fulfilmentEntities.PyngFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
+import com.functions.pricing.models.PriceQuote;
+import com.functions.pricing.services.PricingService;
 import com.functions.utils.UrlUtils;
 import com.google.cloud.Timestamp;
 
@@ -50,9 +52,11 @@ public class PyngCheckoutFulfilmentService implements FulfilmentSessionService<P
         SimpleEntry<Map<String, FulfilmentEntity>, List<String>> orderedFulfilmentEntities = FulfilmentSessionService
                 .getOrderedFulfilmentEntities(fulfilmentEntities);
 
+        Timestamp sessionStartTime = Timestamp.now();
+        PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, sessionStartTime, null);
         PyngCheckoutFulfilmentSession session = PyngCheckoutFulfilmentSession.builder()
                 .id(fulfilmentSessionId)
-                .fulfilmentSessionStartTime(Timestamp.now())
+                .fulfilmentSessionStartTime(sessionStartTime)
                 .eventData(eventData)
                 .fulfilmentEntityMap(orderedFulfilmentEntities.getKey())
                 .fulfilmentEntityIds(orderedFulfilmentEntities.getValue())
@@ -60,6 +64,7 @@ public class PyngCheckoutFulfilmentService implements FulfilmentSessionService<P
                 .eventTicketTypeId(ticketType.getId())
                 .eventTicketTypeName(ticketType.getName())
                 .price(ticketType.getPrice())
+                .discount(priceQuote.discountCents())
                 .pyngMetadata(null)
                 .build();
 

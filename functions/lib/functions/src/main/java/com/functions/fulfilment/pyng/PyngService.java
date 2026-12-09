@@ -188,8 +188,14 @@ public final class PyngService {
             throw new IllegalArgumentException("Ticket type " + ticketType.getId() + " is missing a price");
         }
         long amount;
+        long discount = session.getDiscount() != null ? session.getDiscount().longValue() : 0L;
+        if (discount < 0) {
+            throw new IllegalArgumentException("Pyng checkout discount cannot be negative");
+        }
         try {
-            amount = Math.multiplyExact(price.longValue(), session.getNumTickets().longValue());
+            amount = Math.subtractExact(
+                    Math.multiplyExact(price.longValue(), session.getNumTickets().longValue()),
+                    discount);
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException("Pyng checkout amount overflowed", e);
         }

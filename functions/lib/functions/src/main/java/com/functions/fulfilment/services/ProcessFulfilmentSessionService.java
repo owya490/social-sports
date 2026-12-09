@@ -128,20 +128,24 @@ public class ProcessFulfilmentSessionService {
 
     static RequestedTickets requestedTickets(FulfilmentSession session) {
         if (session instanceof CheckoutFulfilmentSession checkout) {
-            return new RequestedTickets(checkout.getNumTickets(), checkout.getEventTicketTypeId(), checkout.getPrice());
+            return new RequestedTickets(checkout.getNumTickets(), checkout.getEventTicketTypeId(), checkout.getPrice(),
+                    checkout.getDiscount());
         }
         if (session instanceof BookingApprovalFulfilmentSession booking) {
-            return new RequestedTickets(booking.getNumTickets(), booking.getEventTicketTypeId(), booking.getPrice());
+            return new RequestedTickets(booking.getNumTickets(), booking.getEventTicketTypeId(), booking.getPrice(),
+                    booking.getDiscount());
         }
         if (session instanceof WaitlistFulfilmentSession waitlist) {
-            return new RequestedTickets(waitlist.getNumTickets(), waitlist.getEventTicketTypeId(), waitlist.getPrice());
+            return new RequestedTickets(waitlist.getNumTickets(), waitlist.getEventTicketTypeId(), waitlist.getPrice(),
+                    null);
         }
         if (session instanceof PyngCheckoutFulfilmentSession pyng) {
-            return new RequestedTickets(pyng.getNumTickets(), pyng.getEventTicketTypeId(), pyng.getPrice());
+            return new RequestedTickets(pyng.getNumTickets(), pyng.getEventTicketTypeId(), pyng.getPrice(),
+                    pyng.getDiscount());
         }
         return null;
     }
 
-    record RequestedTickets(Integer count, String ticketTypeId, Integer priceCents) {
+    record RequestedTickets(Integer count, String ticketTypeId, Integer priceCents, Integer discountCents) {
     }
 }

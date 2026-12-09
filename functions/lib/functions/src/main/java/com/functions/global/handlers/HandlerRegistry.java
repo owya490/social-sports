@@ -34,6 +34,11 @@ import com.functions.tickets.handlers.GetTicketHandler;
 import com.functions.tickets.handlers.BookingApprovalHandler;
 import com.functions.users.handlers.GetPartnerUserHandler;
 import com.functions.users.handlers.ProvisionUserHandler;
+import com.functions.pricing.promo.handlers.CreatePromoHandler;
+import com.functions.pricing.promo.handlers.DeletePromoHandler;
+import com.functions.pricing.handlers.GetPriceQuoteHandler;
+import com.functions.pricing.promo.handlers.GetPromosHandler;
+import com.functions.pricing.promo.handlers.UpdatePromoHandler;
 import com.functions.waitlist.handlers.UpdateFulfilmentEntityWithWaitlistDataHandler;
 import com.functions.wrapped.handlers.GetWrappedHandler;
 
@@ -82,6 +87,11 @@ public class HandlerRegistry {
         handlers.put(EndpointType.GET_EVENT_ATTENDEE_NAMES, new GetEventAttendeeNamesHandler());
         handlers.put(EndpointType.BOOKING_APPROVAL, new BookingApprovalHandler());
         handlers.put(EndpointType.PROVISION_USER, new ProvisionUserHandler());
+        handlers.put(EndpointType.CREATE_PROMO, new CreatePromoHandler());
+        handlers.put(EndpointType.UPDATE_PROMO, new UpdatePromoHandler());
+        handlers.put(EndpointType.DELETE_PROMO, new DeletePromoHandler());
+        handlers.put(EndpointType.GET_PROMOS, new GetPromosHandler());
+        handlers.put(EndpointType.GET_PRICE_QUOTE, new GetPriceQuoteHandler());
     }
 
     /**

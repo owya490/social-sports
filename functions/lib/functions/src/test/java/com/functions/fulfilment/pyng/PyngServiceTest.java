@@ -256,6 +256,50 @@ public class PyngServiceTest {
         }
     }
 
+    @Test
+    public void createHostedCheckoutSubtractsSessionDiscountFromAmount() throws Exception {
+        AtomicReference<PyngCheckoutClient.Exchange> captured = new AtomicReference<>();
+        PyngService.client = new PyngCheckoutClient(request -> {
+            captured.set(request);
+            return new PyngCheckoutClient.RawResponse(201, """
+                    {"data":{"checkoutSessionId":"cs-1","launchUrl":"https://sample.pyng.com.au/launch/opaque","status":"Created","expiresAt":1,"orderId":"%s","siteId":"site-1"},"traceId":"trace-1","timestamp":1}
+                    """.formatted(SESSION_ID));
+        });
+        PyngCheckoutFulfilmentSession checkout = session(null);
+        checkout.setDiscount(500);
+
+        PyngService.createHostedCheckout(checkout);
+
+        JsonNode body = JavaUtils.objectMapper.readTree(captured.get().body());
+        assertEquals(2500, body.get("amount").asInt());
+    }
+
+    @Test
+    public void createHostedCheckoutRejectsNegativeOrFullDiscountAmount() {
+        PyngService.client = new PyngCheckoutClient(request -> {
+            fail("Pyng must not be called for invalid discounted amount");
+            return null;
+        });
+
+        PyngCheckoutFulfilmentSession negative = session(null);
+        negative.setDiscount(-1);
+        try {
+            PyngService.createHostedCheckout(negative);
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("negative"));
+        }
+
+        PyngCheckoutFulfilmentSession free = session(null);
+        free.setDiscount(3000);
+        try {
+            PyngService.createHostedCheckout(free);
+            fail("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("cents"));
+        }
+    }
+
     private static PyngCheckoutFulfilmentSession session(PaymentStatus status) {
         EventData event = new EventData();
         event.setEventId("event-1");
