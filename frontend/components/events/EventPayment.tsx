@@ -22,6 +22,7 @@ import { Timestamp } from "firebase/firestore";
 import { useState } from "react";
 import BookingButton from "./BookingButton";
 import ContactEventButton from "./ContactEventButton";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import TicketCountSelect from "./TicketCountSelect";
 import TicketTypeSelect from "./TicketTypeSelect";
 import { EventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
@@ -45,6 +46,7 @@ interface EventPaymentProps {
   eventName: string;
   organiser: PublicUserData;
   supportedPaymentProviders: PaymentProvider[];
+  eventPromos?: EventPromosMap;
 }
 
 export default function EventPayment(props: EventPaymentProps) {
@@ -214,6 +216,7 @@ export default function EventPayment(props: EventPaymentProps) {
                         setLoading={props.setLoading}
                         bookingApprovalEnabled={props.bookingApprovalEnabled}
                         eventTicketType={selectedType?.eventTicketType}
+                        eventPromos={props.eventPromos}
                         eventName={props.eventName}
                         organiser={props.organiser}
                         organiserId={props.organiserId}

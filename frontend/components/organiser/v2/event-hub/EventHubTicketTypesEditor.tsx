@@ -9,6 +9,7 @@ import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicket
 import { EventId } from "@/interfaces/EventTypes";
 import { FormId } from "@/interfaces/FormTypes";
 import { Order } from "@/interfaces/OrderTypes";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { updateEventById } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
@@ -27,11 +28,13 @@ import { EventHubGhostButton, EventHubPrimaryButton } from "./EventHubStage";
 type EventHubTicketTypesEditorProps = {
   eventId: EventId;
   eventTicketTypes: EventTicketTypesMap | undefined;
+  eventPromos?: EventPromosMap;
   orderTicketsMap: Map<Order, Ticket[]>;
   isActive: boolean;
   setEventTicketTypes: (types: EventTicketTypesMap | undefined) => void;
+  setEventPromos?: (promos: EventPromosMap | undefined) => void;
   /** When set (e.g. recurring templates), saves via this instead of updateEventById. */
-  onPersistTicketTypes?: (nextTypes: EventTicketTypesMap) => Promise<void>;
+  onPersistTicketTypes?: (nextTypes: EventTicketTypesMap, nextPromos?: EventPromosMap) => Promise<void>;
   /** Hide form picker when forms are managed elsewhere (e.g. event hub Registration). */
   hideFormSelector?: boolean;
 };
@@ -39,9 +42,11 @@ type EventHubTicketTypesEditorProps = {
 export function EventHubTicketTypesEditor({
   eventId,
   eventTicketTypes,
+  eventPromos,
   orderTicketsMap,
   isActive,
   setEventTicketTypes,
+  setEventPromos,
   onPersistTicketTypes,
   hideFormSelector = true,
 }: EventHubTicketTypesEditorProps) {
@@ -57,21 +62,25 @@ export function EventHubTicketTypesEditor({
 
   const persistTicketTypes = async (
     nextTypes: EventTicketTypesMap,
-    options?: { syncEventFormId?: boolean; formId?: FormId | null }
+    options?: { syncEventFormId?: boolean; formId?: FormId | null; nextPromos?: EventPromosMap }
   ) => {
     setError(null);
     setSaving(true);
     try {
       if (onPersistTicketTypes) {
-        await onPersistTicketTypes(nextTypes);
+        await onPersistTicketTypes(nextTypes, options?.nextPromos);
       } else {
         await updateEventById(eventId, {
           eventTicketTypes: nextTypes,
           ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
+          ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
         });
         bustOrganiserEventsCache();
       }
       setEventTicketTypes(nextTypes);
+      if (options?.nextPromos !== undefined) {
+        setEventPromos?.(options.nextPromos);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save ticket types");
       throw e;
@@ -138,7 +147,16 @@ export function EventHubTicketTypesEditor({
     const confirmed = window.confirm(`Delete ticket type "${eventTicketTypes[id].name}"? This cannot be undone.`);
     if (!confirmed) return;
     const { [id]: _removed, ...rest } = eventTicketTypes;
-    await persistTicketTypes(rest);
+    let nextPromos: EventPromosMap | undefined;
+    if (eventPromos && id in eventPromos) {
+      const { [id]: _removedPromo, ...remainingPromos } = eventPromos;
+      nextPromos = remainingPromos;
+    }
+    try {
+      await persistTicketTypes(rest, { nextPromos });
+    } catch {
+      // persistTicketTypes sets the visible error state.
+    }
   };
 
   const openAdd = () => {

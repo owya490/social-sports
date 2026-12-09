@@ -22,6 +22,7 @@ import { useState } from "react";
 import BookingButton from "../events/BookingButton";
 import ContactEventButton from "../events/ContactEventButton";
 import TicketCountSelect from "../events/TicketCountSelect";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import TicketTypeSelect from "../events/TicketTypeSelect";
 import { EventTicketTypeCheckout } from "../events/useEventTicketTypeCheckout";
 
@@ -44,6 +45,7 @@ interface MobileEventPaymentProps {
   eventName: string;
   organiser: PublicUserData;
   supportedPaymentProviders: PaymentProvider[];
+  eventPromos?: EventPromosMap;
 }
 
 export default function MobileEventPayment(props: MobileEventPaymentProps) {
@@ -207,6 +209,7 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
                         setLoading={props.setLoading}
                         bookingApprovalEnabled={props.bookingApprovalEnabled}
                         eventTicketType={selectedType?.eventTicketType}
+                        eventPromos={props.eventPromos}
                         eventName={props.eventName}
                         organiser={props.organiser}
                         organiserId={props.organiserId}

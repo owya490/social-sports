@@ -30,6 +30,7 @@ type PyngDetailsCheckoutProps = {
   ticketName: string;
   quantity: number;
   unitPriceCents: number;
+  discountCents?: number;
   name: string;
   email: string;
   emailError: string;
@@ -46,6 +47,7 @@ export function PyngDetailsCheckout({
   ticketName,
   quantity,
   unitPriceCents,
+  discountCents = 0,
   name,
   email,
   emailError,
@@ -56,6 +58,7 @@ export function PyngDetailsCheckout({
   onSubmit,
 }: PyngDetailsCheckoutProps) {
   const lineTotalCents = unitPriceCents * quantity;
+  const finalTotalCents = Math.max(0, lineTotalCents - discountCents);
   const canPay = canSubmitPyngDetails(name, email) && !saving;
 
   const submit = (event: FormEvent) => {
@@ -92,9 +95,15 @@ export function PyngDetailsCheckout({
             <span className="text-foreground-muted">Subtotal</span>
             <span className="text-foreground">{getEventPriceDisplay(lineTotalCents)}</span>
           </div>
+          {discountCents > 0 ? (
+            <div className="flex items-center justify-between text-sm font-sans">
+              <span className="text-foreground-muted">Discount</span>
+              <span className="text-foreground">-{getEventPriceDisplay(discountCents)}</span>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between text-sm font-semibold font-sans">
             <span className="text-foreground">Total</span>
-            <span className="text-foreground">{getEventPriceDisplay(lineTotalCents, true)}</span>
+            <span className="text-foreground">{getEventPriceDisplay(finalTotalCents, true)}</span>
           </div>
         </div>
       </section>
@@ -144,6 +153,7 @@ type DetailsFulfilmentEntityProps = {
   ticketName: string | null;
   quantity: number | null;
   unitPriceCents: number | null;
+  discountCents?: number | null;
   purchaserName: string | null;
   purchaserEmail: string | null;
   fulfilmentSessionInfo: GetFulfilmentSessionInfoResponse | null;
@@ -158,6 +168,7 @@ export default function DetailsFulfilmentEntity({
   ticketName,
   quantity,
   unitPriceCents,
+  discountCents,
   purchaserName,
   purchaserEmail,
   fulfilmentSessionInfo,
@@ -237,6 +248,7 @@ export default function DetailsFulfilmentEntity({
         ticketName={ticketName?.trim() || "Ticket"}
         quantity={quantity ?? 0}
         unitPriceCents={unitPriceCents ?? 0}
+        discountCents={discountCents ?? 0}
         name={name}
         email={email}
         emailError={emailError}

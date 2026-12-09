@@ -10,6 +10,7 @@ import {
   Cog6ToothIcon,
   LinkIcon,
   PencilSquareIcon,
+  PercentBadgeIcon,
   RectangleStackIcon,
   Squares2X2Icon,
 } from "@heroicons/react/24/outline";
@@ -111,6 +112,13 @@ export const ORGANISER_MAIN_NAV: OrganiserNavItem[] = [
     keywords: ["urls", "short links"],
     isActive: (pathname) => pathname.startsWith("/organiser/v2/event/custom-links"),
   },
+  {
+    href: "/organiser/v2/promotions",
+    label: "Promotions",
+    icon: PercentBadgeIcon,
+    keywords: ["promos", "discounts", "deals", "early bird"],
+    isActive: (pathname) => pathname.startsWith("/organiser/v2/promotions"),
+  },
 ];
 
 export const ORGANISER_SECONDARY_NAV: OrganiserNavItem[] = [
@@ -196,6 +204,10 @@ export function resolveOrganiserBreadcrumbs(
 
   if (pathname.startsWith("/organiser/v2/gallery")) {
     return [crumb("Gallery", undefined, CameraIcon)];
+  }
+
+  if (pathname.startsWith("/organiser/v2/promotions")) {
+    return [crumb("Promotions", undefined, PercentBadgeIcon)];
   }
 
   if (pathname.startsWith("/organiser/v2/event/custom-links")) {

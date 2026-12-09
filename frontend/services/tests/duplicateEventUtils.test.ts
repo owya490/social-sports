@@ -1,5 +1,6 @@
 import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EmptyEventData, EventData } from "@/interfaces/EventTypes";
+import { PromoId } from "@/interfaces/PromoTypes";
 import { Timestamp } from "firebase/firestore";
 import { buildDuplicatedNewEventData } from "../src/events/eventsUtils/duplicateEventUtils";
 
@@ -60,5 +61,24 @@ describe("buildDuplicatedNewEventData", () => {
     expect(duplicated.endDate).toBe(endDate);
     expect(duplicated.registrationDeadline).toBe(registrationDeadline);
     expect(duplicated.isActive).toBe(true);
+  });
+
+  it("remaps eventPromos to cloned ticket type IDs and omits orphaned promo keys", () => {
+    const orphanedTicketTypeId = "ticket-deleted" as EventTicketTypeId;
+    const promoId = "promo-1" as PromoId;
+    const duplicated = buildDuplicatedNewEventData({
+      ...source,
+      eventPromos: {
+        [originalTicketTypeId]: [{ promoId }],
+        [orphanedTicketTypeId]: [{ promoId }],
+      },
+    });
+    const [clonedType] = Object.values(duplicated.eventTicketTypes ?? {});
+
+    expect(duplicated.eventPromos).toEqual({
+      [clonedType.id]: [{ promoId }],
+    });
+    expect(duplicated.eventPromos?.[originalTicketTypeId]).toBeUndefined();
+    expect(duplicated.eventPromos?.[orphanedTicketTypeId]).toBeUndefined();
   });
 });

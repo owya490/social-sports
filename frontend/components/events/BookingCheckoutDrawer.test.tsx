@@ -80,4 +80,71 @@ describe("BookingCheckoutSummary", () => {
     expect(enabled).not.toContain("Coming Soon");
     expect(actionsMarkup(EmptyEventData.supportedPaymentProviders, true)).toContain("Book with Card");
   });
+
+  it("shows applied promo discount, loading state, and quote errors", () => {
+    const discounted = renderToStaticMarkup(
+      <BookingCheckoutSummary
+        eventTicketType={{ ...EMPTY_EVENT_TICKET_TYPE, name: "General Admission", price: 1500 }}
+        quantity={2}
+        discountCents={500}
+        totalCents={2500}
+        appliedPromoNames={["Bring a friend"]}
+      />
+    );
+    expect(discounted).toContain("Bring a friend");
+    expect(discounted).toContain("-$5.00");
+    expect(discounted).toContain("$25.00 AUD");
+
+    const loading = renderToStaticMarkup(
+      <>
+        <BookingCheckoutSummary
+          eventTicketType={{ ...EMPTY_EVENT_TICKET_TYPE, name: "General Admission", price: 1500 }}
+          quantity={2}
+          discountCents={500}
+          quoteLoading
+        />
+        <BookingCheckoutActions
+          onPay={() => {}}
+          supportedPaymentProviders={[PaymentProvider.STRIPE]}
+          disabled
+        />
+      </>
+    );
+    expect(loading).toContain("Checking discounts...");
+    expect(loading).not.toContain("-$5.00");
+    expect(loading).toContain('disabled=""');
+
+    const withError = renderToStaticMarkup(
+      <BookingCheckoutSummary
+        eventTicketType={{ ...EMPTY_EVENT_TICKET_TYPE, name: "General Admission", price: 1500 }}
+        quantity={2}
+        quoteError="Could not load promo discount."
+      />
+    );
+    expect(withError).toContain("Could not load promo discount.");
+  });
+
+  it("hides Pyng and shows Book Now when a promo makes the order free", () => {
+    pyngFlag.mockReturnValue(true);
+    const freeMarkup = renderToStaticMarkup(
+      <BookingCheckoutActions
+        onPay={() => {}}
+        supportedPaymentProviders={[PaymentProvider.STRIPE, PaymentProvider.PYNG]}
+        isFreeOrder
+      />
+    );
+    expect(freeMarkup).toContain("Book Now");
+    expect(freeMarkup).not.toContain("Pay with PYNG");
+
+    const approvalMarkup = renderToStaticMarkup(
+      <BookingCheckoutActions
+        onPay={() => {}}
+        supportedPaymentProviders={[PaymentProvider.STRIPE, PaymentProvider.PYNG]}
+        bookingApprovalEnabled
+        isFreeOrder
+      />
+    );
+    expect(approvalMarkup).toContain("Request to Book");
+    expect(approvalMarkup).not.toContain("Pay with PYNG");
+  });
 });

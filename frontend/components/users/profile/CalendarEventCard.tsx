@@ -94,6 +94,7 @@ export default function CalendarEventCard({ event }: CalendarEventCardProps) {
                 ticketCount={ticketCount}
                 setLoading={setLoading}
                 eventTicketType={eventTicketType}
+                eventPromos={event.eventPromos}
                 eventName={event.name}
                 organiser={event.organiser}
                 organiserId={event.organiserId}

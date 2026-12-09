@@ -33,6 +33,7 @@ import {
   DEFAULT_MAX_TICKETS_PER_ORDER,
 } from "@/interfaces/EventTypes";
 import { EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
+import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Order, OrderAndTicketStatus } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import {
@@ -97,6 +98,7 @@ export function OrganiserEventHubView() {
   const [eventIsActive, setEventIsActive] = useState(false);
   const [eventIsPrivate, setEventIsPrivate] = useState(false);
   const [eventTicketTypes, setEventTicketTypes] = useState<EventTicketTypesMap | undefined>(undefined);
+  const [eventPromos, setEventPromos] = useState<EventPromosMap | undefined>(undefined);
   const [orderTicketsMap, setOrderTicketsMap] = useState<Map<Order, Ticket[]>>(new Map());
   const [registrationUpdateIssue, setRegistrationUpdateIssue] =
     useState<RegistrationUpdateIssue>(null);
@@ -146,6 +148,7 @@ export function OrganiserEventHubView() {
         setEventIsActive(event.isActive);
         setEventIsPrivate(event.isPrivate);
         setEventTicketTypes(event.eventTicketTypes);
+        setEventPromos(event.eventPromos);
         setEventHideVacancy(event.hideVacancy);
         setEventWaitlistEnabled(event.waitlistEnabled);
         setEventBookingApprovalEnabled(event.bookingApprovalEnabled);
@@ -312,6 +315,7 @@ export function OrganiserEventHubView() {
             isActive={eventIsActive}
             isPrivate={eventIsPrivate}
             eventTicketTypes={eventTicketTypes}
+            eventPromos={eventPromos}
             orderTicketsMap={orderTicketsMap}
             setEventTicketTypes={(types) => {
               setEventTicketTypes(types);
@@ -320,6 +324,10 @@ export function OrganiserEventHubView() {
               setEventCapacity(inventory.capacity);
               setEventVacancy(inventory.vacancy);
               setEventPrice(inventory.price);
+            }}
+            setEventPromos={(promos) => {
+              setEventPromos(promos);
+              setEventData((prev) => ({ ...prev, eventPromos: promos }));
             }}
             updateData={async (id, data) => {
               await updateEventById(id, data);
