@@ -22,8 +22,8 @@ import { Timestamp } from "firebase/firestore";
 import { useState } from "react";
 import BookingButton from "./BookingButton";
 import ContactEventButton from "./ContactEventButton";
-import { EventPromoBadges } from "./EventPromoBadges";
 import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes";
+import { formatGroupDealHint, getEarlyBirdPricePreview } from "@/services/src/promos/promoFormatters";
 import TicketCountSelect from "./TicketCountSelect";
 import TicketTypeSelect from "./TicketTypeSelect";
 import { EventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
@@ -88,12 +88,14 @@ export default function EventPayment(props: EventPaymentProps) {
   const eventRegistrationClosed = Timestamp.now() > registrationEndDate || paused;
   const bookingMaintenanceActive = isBookingMaintenanceActive();
   const eventFullySoldOut = props.vacancy === 0 && typeSoldOut;
-  const showPromoBadges =
+  const showPromos =
     !bookingMaintenanceActive && !eventRegistrationClosed && !eventInPast && props.isPaymentsActive && !isFree;
   const selectedTypePromos =
-    showPromoBadges && effectiveEventTicketTypeId
+    showPromos && effectiveEventTicketTypeId
       ? (props.promosByTicketType?.[effectiveEventTicketTypeId] ?? [])
       : [];
+  const earlyBirdPreview = showPromos ? getEarlyBirdPricePreview(effectivePrice, selectedTypePromos) : null;
+  const groupDealHint = showPromos ? formatGroupDealHint(selectedTypePromos, attendeeCount) : null;
 
   return (
     <div className="md:border border-gray-200 rounded-2xl shadow-sm bg-white overflow-hidden">
@@ -121,11 +123,22 @@ export default function EventPayment(props: EventPaymentProps) {
 
         <div className="mb-6">
           <h3 className="text-sm font-semibold text-core-text mb-2">Price</h3>
-          <div className="flex items-center gap-2 text-gray-700">
-            <CurrencyDollarIcon className="w-4 h-4 text-gray-500" />
-            <p className="text-sm font-medium">{getEventPriceDisplay(effectivePrice, true)}</p>
+          <div className="flex items-baseline gap-2 text-gray-700">
+            <CurrencyDollarIcon className="w-4 h-4 text-gray-500 self-center shrink-0" />
+            {earlyBirdPreview ? (
+              <>
+                <p className="text-sm font-semibold text-core-text">
+                  {getEventPriceDisplay(earlyBirdPreview.discountedUnitPriceCents, true)}
+                </p>
+                <p className="text-xs text-gray-400 line-through">{getEventPriceDisplay(effectivePrice)}</p>
+              </>
+            ) : (
+              <p className="text-sm font-medium">{getEventPriceDisplay(effectivePrice, true)}</p>
+            )}
           </div>
-          <EventPromoBadges promos={selectedTypePromos} className="mt-2.5" />
+          {earlyBirdPreview?.endsAtLabel ? (
+            <p className="text-xs text-gray-500 mt-1 pl-6">Early bird until {earlyBirdPreview.endsAtLabel}</p>
+          ) : null}
         </div>
 
         <div className="border-t border-gray-200 my-6"></div>
@@ -194,6 +207,7 @@ export default function EventPayment(props: EventPaymentProps) {
                       activeTypes={activeTypes}
                       selectedTypeId={selectedTypeId}
                       onChange={handleTicketTypeChange}
+                      promosByTicketType={showPromos ? props.promosByTicketType : undefined}
                     />
                   )}
                   {typeSoldOut ? (
@@ -214,6 +228,9 @@ export default function EventPayment(props: EventPaymentProps) {
                           }
                           selectKey={`tickets-${effectiveEventTicketTypeId}-${allCounts.join(",")}`}
                         />
+                        {groupDealHint ? (
+                          <p className="mt-1.5 text-xs text-gray-500">{groupDealHint}</p>
+                        ) : null}
                       </div>
                       <BookingButton
                         eventId={props.eventId}
@@ -229,11 +246,6 @@ export default function EventPayment(props: EventPaymentProps) {
                         supportedPaymentProviders={props.supportedPaymentProviders}
                         className="w-full py-3.5 px-6 bg-core-text text-white font-semibold rounded-xl hover:bg-white border-core-text border-[1px] hover:text-core-text transition-colors duration-200"
                       />
-                      {props.bookingApprovalEnabled && (
-                        <p className="text-xs text-gray-600 mt-2 text-center">
-                          Organiser approval required. Your card won&apos;t be charged until you&apos;re approved.
-                        </p>
-                      )}
                       <p className="text-xs text-gray-600 mt-3 text-center">
                         Registration closes {timestampToTimeOfDay(registrationEndDate)},{" "}
                         {timestampToDateString(registrationEndDate)}
