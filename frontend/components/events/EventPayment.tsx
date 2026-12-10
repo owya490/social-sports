@@ -59,7 +59,6 @@ export default function EventPayment(props: EventPaymentProps) {
     activeTypes,
     selectedTypeId,
     handleTicketTypeChange,
-    effectiveVacancy,
     effectivePrice,
     selectedType,
     effectiveEventTicketTypeId,
@@ -126,9 +125,6 @@ export default function EventPayment(props: EventPaymentProps) {
             <CurrencyDollarIcon className="w-4 h-4 text-gray-500" />
             <p className="text-sm font-medium">{getEventPriceDisplay(effectivePrice, true)}</p>
           </div>
-          {showTypeSelector && (
-            <p className="text-xs text-gray-500 mt-1">{effectiveVacancy} spots remaining for this type</p>
-          )}
           <EventPromoBadges promos={selectedTypePromos} className="mt-2.5" />
         </div>
 
