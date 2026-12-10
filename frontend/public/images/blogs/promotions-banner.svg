@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="SPORTSHUB Promotions: Group deal and Early bird discounts">
+  <rect width="1200" height="675" fill="#f7f7f7" />
+
+  <!-- Subtle architectural grid lines -->
+  <g stroke="#ebebeb" stroke-width="1">
+    <line x1="0" y1="135" x2="1200" y2="135" />
+    <line x1="0" y1="540" x2="1200" y2="540" />
+    <line x1="270" y1="0" x2="270" y2="675" />
+    <line x1="930" y1="0" x2="930" y2="675" />
+  </g>
+
+  <!-- Main Promotions card centered in 1:1 safe area (x: 310..890, y: 112..563) -->
+  <g>
+    <rect x="310" y="112" width="580" height="451" rx="20" fill="#ffffff" stroke="#e0e0e0" stroke-width="1.5" />
+
+    <!-- Header bar -->
+    <text x="350" y="168" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="24" font-weight="700" fill="#0a0a0a" letter-spacing="-0.4">Promotions</text>
+    <rect x="738" y="140" width="112" height="38" rx="11" fill="#f2b705" />
+    <text x="794" y="164" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#0a0a0a">New promo</text>
+
+    <line x1="310" y1="198" x2="890" y2="198" stroke="#e0e0e0" stroke-width="1" />
+
+    <!-- Row 1: Group deal -->
+    <text x="350" y="242" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="18" font-weight="600" fill="#0a0a0a">Bring a friend</text>
+    <rect x="488" y="224" width="88" height="24" rx="6" fill="#f7f7f7" />
+    <text x="532" y="240" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#525252">Group deal</text>
+    <text x="350" y="269" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" fill="#8a8a8a">Every 2 tickets · $5 off per group</text>
+    <path d="M842 244 L849 251 L842 258" fill="none" stroke="#8a8a8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+
+    <line x1="350" y1="296" x2="850" y2="296" stroke="#ebebeb" stroke-width="1" />
+
+    <!-- Row 2: Early bird -->
+    <text x="350" y="338" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="18" font-weight="600" fill="#0a0a0a">Early registration</text>
+    <rect x="522" y="320" width="80" height="24" rx="6" fill="#f7f7f7" />
+    <text x="562" y="336" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#525252">Early bird</text>
+    <text x="350" y="365" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" fill="#8a8a8a">Until Fri 6:00 pm · 20% off</text>
+    <path d="M842 340 L849 347 L842 354" fill="none" stroke="#8a8a8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+
+    <line x1="310" y1="396" x2="890" y2="396" stroke="#e0e0e0" stroke-width="1" />
+
+    <!-- Checkout summary strip -->
+    <rect x="334" y="418" width="532" height="120" rx="14" fill="#f7f7f7" />
+    <text x="358" y="448" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#525252">2 × Social Session</text>
+    <text x="842" y="448" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#525252">$40.00</text>
+
+    <text x="358" y="476" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" fill="#8a8a8a">Bring a friend</text>
+    <text x="842" y="476" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#0a0a0a">-$5.00</text>
+
+    <line x1="358" y1="494" x2="842" y2="494" stroke="#e0e0e0" stroke-width="1" />
+
+    <text x="358" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#0a0a0a">Total</text>
+    <text x="842" y="520" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="15" font-weight="700" fill="#0a0a0a">$35.00</text>
+  </g>
+</svg>
