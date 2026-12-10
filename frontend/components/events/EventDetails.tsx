@@ -29,11 +29,10 @@ interface EventDetailsProps {
   eventTags: Tag[];
   setLoading: (value: boolean) => void;
   onEffectiveVacancyChange?: (vacancy: number) => void;
-  initialPromosByTicketType?: EventResolvedPromosMap;
 }
 
 export function EventDetails(props: EventDetailsProps) {
-  const { eventData, eventTags, setLoading, onEffectiveVacancyChange, initialPromosByTicketType } = props;
+  const { eventData, eventTags, setLoading, onEffectiveVacancyChange } = props;
   const [fetchedPromos, setFetchedPromos] = useState<{
     eventId: EventData["eventId"];
     promos: EventResolvedPromosMap;
@@ -52,7 +51,6 @@ export function EventDetails(props: EventDetailsProps) {
   }, [ticketCheckout.effectiveVacancy, onEffectiveVacancyChange]);
 
   const shouldFetchPromos =
-    !initialPromosByTicketType &&
     eventData.isActive &&
     eventData.paymentsActive &&
     hasAttachedEventPromos(eventData.eventPromos);
@@ -82,8 +80,7 @@ export function EventDetails(props: EventDetailsProps) {
   }, [eventData.eventId, shouldFetchPromos]);
 
   const promosByTicketType =
-    initialPromosByTicketType ??
-    (shouldFetchPromos && fetchedPromos?.eventId === eventData.eventId ? fetchedPromos.promos : {});
+    shouldFetchPromos && fetchedPromos?.eventId === eventData.eventId ? fetchedPromos.promos : {};
 
   return (
     <div className="flex justify-center w-full px-2 md:px-0">
