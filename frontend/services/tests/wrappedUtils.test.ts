@@ -1,8 +1,13 @@
+import { mockWrappedData } from "@/interfaces/WrappedTypes";
 import {
+  formatDate,
+  formatSportLabel,
   getCurrentSydneyYear,
   getDefaultWrappedDateRange,
+  getOrganiserArchetype,
   MIN_WRAPPED_YEAR,
   parseWrappedYear,
+  usesWrappedSlideshow,
 } from "../src/wrapped/wrappedUtils";
 
 describe("wrappedUtils year helpers", () => {
@@ -21,6 +26,12 @@ describe("wrappedUtils year helpers", () => {
     expect(parseWrappedYear("2027", 2026)).toBeNull();
   });
 
+  it("enables slideshow layout starting in 2026", () => {
+    expect(usesWrappedSlideshow(2025)).toBe(false);
+    expect(usesWrappedSlideshow(2026)).toBe(true);
+    expect(usesWrappedSlideshow(2027)).toBe(true);
+  });
+
   it("computes the year in Australia/Sydney timezone", () => {
     // 2026-12-31T13:30:00Z is 2027-01-01T00:30:00+11:00 in Sydney (AEDT).
     expect(getCurrentSydneyYear(new Date("2026-12-31T13:30:00Z"))).toBe(2027);
@@ -33,5 +44,36 @@ describe("wrappedUtils year helpers", () => {
       from: "2026-01-01",
       to: "2026-12-31",
     });
+  });
+
+  it("formats ISO dates in UTC without timezone shift", () => {
+    expect(formatDate("2026-01-01")).toBe("1 Jan 2026");
+  });
+
+  it("formats sport keys into readable clubhouse labels", () => {
+    expect(formatSportLabel("pickle-ball")).toBe("Pickleball");
+    expect(formatSportLabel("volleyball")).toBe("Volleyball");
+    expect(formatSportLabel("touch-rugby")).toBe("Touch Rugby");
+    expect(formatSportLabel("   ")).toBe("Social Sport");
+  });
+
+  it("assigns organiser archetypes from clubhouse stats", () => {
+    expect(getOrganiserArchetype(mockWrappedData).title).toBe("Sellout Captain");
+    expect(
+      getOrganiserArchetype({
+        ...mockWrappedData,
+        soldOutEvents: 0,
+        longestStreakWeeks: 12,
+      }).title
+    ).toBe("Iron Streak");
+    expect(
+      getOrganiserArchetype({
+        ...mockWrappedData,
+        soldOutEvents: 0,
+        longestStreakWeeks: 2,
+        repeatAttendeeRate: 20,
+        favoriteTimeSlot: "Morning",
+      }).title
+    ).toBe("Dawn Patrol");
   });
 });

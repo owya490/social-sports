@@ -21,6 +21,11 @@ export type GetWrappedResponse = {
   sportshubWrappedData: SportshubWrapped;
 };
 
+export type SportBreakdown = {
+  sport: string;
+  eventCount: number;
+};
+
 export type SportshubWrapped = {
   organiserName: string;
   organiserId: UserId;
@@ -53,15 +58,27 @@ export type SportshubWrapped = {
   feesSavedVsEventbrite: number; // in cents
 
   wrappedId: string;
+
+  // 2026+ clubhouse metrics (optional for compatibility with older cached documents)
+  uniqueAttendees?: number | null;
+  repeatAttendeeRate?: number | null; // 0-100 percentage of unique attendees who attended 2+ events
+  soldOutEvents?: number | null;
+  totalHoursHosted?: number | null;
+  busiestMonth?: string | null;
+  busiestMonthEvents?: number | null;
+  favoriteDayOfWeek?: string | null;
+  favoriteTimeSlot?: string | null;
+  longestStreakWeeks?: number | null;
+  sportsBreakdown?: SportBreakdown[] | null;
 };
 
 export const mockWrappedData: SportshubWrapped = {
   organiserName: "Sydney Social Sports",
   organiserId: "1234567890" as UserId,
-  year: 2025,
+  year: 2026,
   dateRange: {
-    from: "2025-01-01",
-    to: "2025-12-15",
+    from: "2026-01-01",
+    to: "2026-12-10",
   },
 
   eventsCreated: 147,
@@ -90,4 +107,19 @@ export const mockWrappedData: SportshubWrapped = {
   feesSavedVsEventbrite: 484250, // $4,842.50
 
   wrappedId: "1234567890",
+
+  uniqueAttendees: 412,
+  repeatAttendeeRate: 64,
+  soldOutEvents: 29,
+  totalHoursHosted: 312,
+  busiestMonth: "October",
+  busiestMonthEvents: 19,
+  favoriteDayOfWeek: "Thursday",
+  favoriteTimeSlot: "Evening",
+  longestStreakWeeks: 18,
+  sportsBreakdown: [
+    { sport: "volleyball", eventCount: 84 },
+    { sport: "badminton", eventCount: 41 },
+    { sport: "pickle-ball", eventCount: 22 },
+  ],
 };

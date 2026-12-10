@@ -1,13 +1,26 @@
 package com.functions.wrapped.services;
 
+import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -17,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventMetadata;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.repositories.EventsRepository;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.Ticket;
@@ -27,8 +41,10 @@ import com.functions.utils.TimeUtils;
 import com.functions.wrapped.models.SportshubWrappedData;
 import com.functions.wrapped.models.SportshubWrappedData.DateRange;
 import com.functions.wrapped.models.SportshubWrappedData.MostPopularEvent;
+import com.functions.wrapped.models.SportshubWrappedData.SportBreakdown;
 import com.functions.wrapped.models.SportshubWrappedData.TopAttendee;
 import com.functions.wrapped.repositories.WrappedRepository;
+import com.google.cloud.Timestamp;
 
 /**
  * Service for generating and managing Sportshub Wrapped data.
@@ -164,6 +180,15 @@ public class WrappedService {
         int minutesSavedBookkeeping = calculateMinutesSavedBookkeeping(ticketsSold);
         long feesSavedVsEventbrite = calculateFeesSavedVsEventbrite(totalSales, ticketsSold);
 
+        AttendeeRetention attendeeRetention = calculateAttendeeRetention(eventOrderTicketMap);
+        int soldOutEvents = calculateSoldOutEvents(eventData);
+        int totalHoursHosted = calculateTotalHoursHosted(eventData);
+        BusiestMonth busiestMonth = calculateBusiestMonth(eventData);
+        String favoriteDayOfWeek = calculateFavoriteDayOfWeek(eventData);
+        String favoriteTimeSlot = calculateFavoriteTimeSlot(eventData);
+        int longestStreakWeeks = calculateLongestStreakWeeks(eventData);
+        List<SportBreakdown> sportsBreakdown = calculateSportsBreakdown(eventData);
+
         SportshubWrappedData wrappedData = new SportshubWrappedData(
                 organiserName,
                 organiserId,
@@ -177,7 +202,17 @@ public class WrappedService {
                 mostPopularEvent,
                 minutesSavedBookkeeping,
                 feesSavedVsEventbrite,
-                wrappedId);
+                wrappedId,
+                attendeeRetention.uniqueAttendees(),
+                attendeeRetention.repeatAttendeeRate(),
+                soldOutEvents,
+                totalHoursHosted,
+                busiestMonth.monthName(),
+                busiestMonth.eventCount(),
+                favoriteDayOfWeek,
+                favoriteTimeSlot,
+                longestStreakWeeks,
+                sportsBreakdown);
 
         // Cache the generated data
         WrappedRepository.saveWrappedData(organiserId, year, wrappedData);
@@ -218,6 +253,14 @@ public class WrappedService {
                 to.format(DateTimeFormatter.ISO_LOCAL_DATE));
     }
 
+    static boolean isTimestampInSydneyDateRange(Timestamp timestamp, DateRange dateRange) {
+        if (timestamp == null || dateRange == null) {
+            return false;
+        }
+        LocalDate sydneyDate = timestamp.toDate().toInstant().atZone(SYDNEY_TIMEZONE).toLocalDate();
+        return TimeUtils.isDateInRange(sydneyDate, dateRange);
+    }
+
     private static List<EventData> getAllOrganiserEventsInDateRange(List<String> eventIds, DateRange dateRange) {
         if (eventIds == null || eventIds.isEmpty()) {
             return Collections.emptyList();
@@ -227,7 +270,7 @@ public class WrappedService {
                 .map(EventsRepository::getEventById)
                 .filter(Optional::isPresent)
                 .map(Optional::get)
-                .filter(event -> event.getStartDate() != null && TimeUtils.isTimestampInRange(event.getStartDate(), dateRange))
+                .filter(event -> isTimestampInSydneyDateRange(event.getStartDate(), dateRange))
                 .toList();
     }
 
@@ -468,6 +511,232 @@ public class WrappedService {
                 + Math.round(totalSales * SPORTSHUB_FEE_PERCENTAGE);
         
         return eventbriteFees - sportshubFees;
+    }
+
+    record AttendeeRetention(int uniqueAttendees, int repeatAttendeeRate) {}
+
+    record BusiestMonth(String monthName, int eventCount) {}
+
+    static AttendeeRetention calculateAttendeeRetention(
+            Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap) {
+        if (eventOrderTicketMap == null || eventOrderTicketMap.isEmpty()) {
+            return new AttendeeRetention(0, 0);
+        }
+
+        Map<String, Set<String>> attendeeEvents = new HashMap<>();
+
+        for (Map.Entry<String, Map<Order, List<Ticket>>> eventEntry : eventOrderTicketMap.entrySet()) {
+            String eventId = eventEntry.getKey();
+            Map<Order, List<Ticket>> orderTicketsMap = eventEntry.getValue();
+            if (eventId == null || orderTicketsMap == null) {
+                continue;
+            }
+            for (Order order : orderTicketsMap.keySet()) {
+                if (order == null || order.getEmail() == null) {
+                    continue;
+                }
+                String normalizedEmail = order.getEmail().trim().toLowerCase(Locale.ENGLISH);
+                if (normalizedEmail.isEmpty()) {
+                    continue;
+                }
+                attendeeEvents.computeIfAbsent(normalizedEmail, k -> new HashSet<>()).add(eventId);
+            }
+        }
+
+        int uniqueAttendees = attendeeEvents.size();
+        if (uniqueAttendees == 0) {
+            return new AttendeeRetention(0, 0);
+        }
+
+        long repeatAttendees = attendeeEvents.values().stream()
+                .filter(events -> events.size() >= 2)
+                .count();
+        int repeatRate = (int) Math.round((repeatAttendees * 100.0) / uniqueAttendees);
+        return new AttendeeRetention(uniqueAttendees, repeatRate);
+    }
+
+    static int calculateSoldOutEvents(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return 0;
+        }
+        int soldOut = 0;
+        for (EventData event : eventData) {
+            if (event == null) {
+                continue;
+            }
+            if (isEventSoldOut(event)) {
+                soldOut++;
+            }
+        }
+        return soldOut;
+    }
+
+    private static boolean isEventSoldOut(EventData event) {
+        Map<String, EventTicketType> ticketTypes = event.getEventTicketTypes();
+        if (ticketTypes != null && !ticketTypes.isEmpty()) {
+            int totalCapacity = 0;
+            int totalVacancy = 0;
+            for (EventTicketType ticketType : ticketTypes.values()) {
+                if (ticketType == null || ticketType.getCapacity() == null) {
+                    continue;
+                }
+                totalCapacity += ticketType.getCapacity();
+                totalVacancy += Math.max(0, ticketType.getVacancy() != null ? ticketType.getVacancy() : 0);
+            }
+            return totalCapacity > 0 && totalVacancy == 0;
+        }
+
+        Integer capacity = event.getCapacity();
+        Integer vacancy = event.getVacancy();
+        return capacity != null && capacity > 0 && vacancy != null && vacancy <= 0;
+    }
+
+    static int calculateTotalHoursHosted(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return 0;
+        }
+        long totalMinutes = 0;
+        for (EventData event : eventData) {
+            if (event == null || event.getStartDate() == null || event.getEndDate() == null) {
+                continue;
+            }
+            Instant start = event.getStartDate().toDate().toInstant();
+            Instant end = event.getEndDate().toDate().toInstant();
+            long minutes = ChronoUnit.MINUTES.between(start, end);
+            // Ignore malformed durations over 24 hours so placeholder dates do not skew court hours
+            if (minutes > 0 && minutes <= 24 * 60) {
+                totalMinutes += minutes;
+            }
+        }
+        return (int) Math.round(totalMinutes / 60.0);
+    }
+
+    static BusiestMonth calculateBusiestMonth(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return new BusiestMonth(null, 0);
+        }
+        Map<Month, Integer> monthCounts = new EnumMap<>(Month.class);
+        for (EventData event : eventData) {
+            if (event == null || event.getStartDate() == null) {
+                continue;
+            }
+            Month month = event.getStartDate().toDate().toInstant().atZone(SYDNEY_TIMEZONE).getMonth();
+            monthCounts.merge(month, 1, Integer::sum);
+        }
+        if (monthCounts.isEmpty()) {
+            return new BusiestMonth(null, 0);
+        }
+        Map.Entry<Month, Integer> busiest = monthCounts.entrySet().stream()
+                .max(Comparator.comparingInt(Map.Entry<Month, Integer>::getValue)
+                        .thenComparingInt(entry -> -entry.getKey().getValue()))
+                .orElse(null);
+        if (busiest == null) {
+            return new BusiestMonth(null, 0);
+        }
+        return new BusiestMonth(
+                busiest.getKey().getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+                busiest.getValue());
+    }
+
+    static String calculateFavoriteDayOfWeek(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return null;
+        }
+        Map<DayOfWeek, Integer> dayCounts = new EnumMap<>(DayOfWeek.class);
+        for (EventData event : eventData) {
+            if (event == null || event.getStartDate() == null) {
+                continue;
+            }
+            DayOfWeek day = event.getStartDate().toDate().toInstant().atZone(SYDNEY_TIMEZONE).getDayOfWeek();
+            dayCounts.merge(day, 1, Integer::sum);
+        }
+        return dayCounts.entrySet().stream()
+                .max(Comparator.comparingInt(Map.Entry<DayOfWeek, Integer>::getValue)
+                        .thenComparingInt(entry -> -entry.getKey().getValue()))
+                .map(entry -> entry.getKey().getDisplayName(TextStyle.FULL, Locale.ENGLISH))
+                .orElse(null);
+    }
+
+    static String calculateFavoriteTimeSlot(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return null;
+        }
+        Map<String, Integer> slotCounts = new HashMap<>();
+        for (EventData event : eventData) {
+            if (event == null || event.getStartDate() == null) {
+                continue;
+            }
+            ZonedDateTime start = event.getStartDate().toDate().toInstant().atZone(SYDNEY_TIMEZONE);
+            int hour = start.getHour();
+            String slot;
+            if (hour >= 5 && hour < 12) {
+                slot = "Morning";
+            } else if (hour >= 12 && hour < 17) {
+                slot = "Afternoon";
+            } else if (hour >= 17 && hour < 21) {
+                slot = "Evening";
+            } else {
+                slot = "Night";
+            }
+            slotCounts.merge(slot, 1, Integer::sum);
+        }
+        return slotCounts.entrySet().stream()
+                .max(Comparator.comparingInt(Map.Entry<String, Integer>::getValue)
+                        .thenComparing(Map.Entry::getKey))
+                .map(Map.Entry::getKey)
+                .orElse(null);
+    }
+
+    static int calculateLongestStreakWeeks(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return 0;
+        }
+        TreeSet<LocalDate> weekStarts = new TreeSet<>();
+        for (EventData event : eventData) {
+            if (event == null || event.getStartDate() == null) {
+                continue;
+            }
+            LocalDate sydneyDate = event.getStartDate().toDate().toInstant().atZone(SYDNEY_TIMEZONE).toLocalDate();
+            weekStarts.add(sydneyDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
+        }
+
+        int longest = 0;
+        int current = 0;
+        LocalDate previousWeek = null;
+        for (LocalDate week : weekStarts) {
+            if (previousWeek != null && previousWeek.plusWeeks(1).equals(week)) {
+                current++;
+            } else {
+                current = 1;
+            }
+            if (current > longest) {
+                longest = current;
+            }
+            previousWeek = week;
+        }
+        return longest;
+    }
+
+    static List<SportBreakdown> calculateSportsBreakdown(List<EventData> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<String, Integer> sportCounts = new HashMap<>();
+        for (EventData event : eventData) {
+            if (event == null || event.getSport() == null) {
+                continue;
+            }
+            String normalizedSport = event.getSport().trim().toLowerCase(Locale.ENGLISH);
+            if (normalizedSport.isEmpty()) {
+                continue;
+            }
+            sportCounts.merge(normalizedSport, 1, Integer::sum);
+        }
+        return sportCounts.entrySet().stream()
+                .sorted(Comparator.comparingInt(Map.Entry<String, Integer>::getValue).reversed()
+                        .thenComparing(Map.Entry::getKey))
+                .map(entry -> new SportBreakdown(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     /**

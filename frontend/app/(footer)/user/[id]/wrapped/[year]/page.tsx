@@ -1,6 +1,7 @@
 "use client";
 
 import { PublicFooterSection } from "@/components/organiser/wrapped/sections/PublicFooterSection";
+import { WrappedSlideshow } from "@/components/organiser/wrapped/slideshow/WrappedSlideshow";
 import { WrappedContent } from "@/components/organiser/wrapped/WrappedContent";
 import { WrappedError } from "@/components/organiser/wrapped/WrappedError";
 import { WrappedLoading } from "@/components/organiser/wrapped/WrappedLoading";
@@ -8,11 +9,12 @@ import { SportshubWrapped } from "@/interfaces/WrappedTypes";
 import { Logger } from "@/observability/logger";
 import { getUsernameMapping } from "@/services/src/users/usersService";
 import { getWrappedData } from "@/services/src/wrapped/wrappedServices";
-import { parseWrappedYear } from "@/services/src/wrapped/wrappedUtils";
+import { parseWrappedYear, usesWrappedSlideshow } from "@/services/src/wrapped/wrappedUtils";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-const MIN_LOADING_TIME_MS = 10000;
+const LEGACY_MIN_LOADING_TIME_MS = 10000;
+const SLIDESHOW_MIN_LOADING_TIME_MS = 3500;
 
 const publicWrappedPageLogger = new Logger("publicWrappedPageLogger");
 
@@ -53,10 +55,12 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState<SportshubWrapped | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const isSlideshow = usesWrappedSlideshow(year);
 
   useEffect(() => {
     let cancelled = false;
     let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
+    const minLoadingTimeMs = isSlideshow ? SLIDESHOW_MIN_LOADING_TIME_MS : LEGACY_MIN_LOADING_TIME_MS;
 
     const fetchWrappedData = async () => {
       const startTime = Date.now();
@@ -82,7 +86,7 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
       } finally {
         if (!cancelled) {
           const elapsed = Date.now() - startTime;
-          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
+          const remainingTime = Math.max(0, minLoadingTimeMs - elapsed);
 
           loadingTimeout = setTimeout(() => {
             if (!cancelled) {
@@ -101,7 +105,7 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
         clearTimeout(loadingTimeout);
       }
     };
-  }, [username, year, wrappedId]);
+  }, [username, year, wrappedId, isSlideshow]);
 
   if (isLoading) {
     return <WrappedLoading year={year} />;
@@ -109,6 +113,18 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
 
   if (error || !data) {
     return <WrappedError message={error || "Something went wrong"} className="-mt-[var(--navbar-height)]" />;
+  }
+
+  if (isSlideshow) {
+    return (
+      <WrappedSlideshow
+        className="-mt-[var(--navbar-height)]"
+        data={data}
+        year={year}
+        mode="public"
+        username={username}
+      />
+    );
   }
 
   return (

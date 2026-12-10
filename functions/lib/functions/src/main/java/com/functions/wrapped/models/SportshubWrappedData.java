@@ -31,6 +31,58 @@ public class SportshubWrappedData {
     private long feesSavedVsEventbrite; // in cents
     private String wrappedId;
 
+    // 2026+ clubhouse metrics (nullable for backwards compatibility with older cached documents)
+    private Integer uniqueAttendees;
+    private Integer repeatAttendeeRate; // 0-100 percentage of unique attendees who attended 2+ events
+    private Integer soldOutEvents;
+    private Integer totalHoursHosted;
+    private String busiestMonth;
+    private Integer busiestMonthEvents;
+    private String favoriteDayOfWeek;
+    private String favoriteTimeSlot; // Morning, Afternoon, Evening, Night
+    private Integer longestStreakWeeks;
+    private List<SportBreakdown> sportsBreakdown;
+
+    public SportshubWrappedData(
+            String organiserName,
+            String organiserId,
+            int year,
+            DateRange dateRange,
+            int eventsCreated,
+            int ticketsSold,
+            long totalSales,
+            int totalEventViews,
+            List<TopAttendee> topRegularAttendees,
+            MostPopularEvent mostPopularEvent,
+            int minutesSavedBookkeeping,
+            long feesSavedVsEventbrite,
+            String wrappedId) {
+        this(
+                organiserName,
+                organiserId,
+                year,
+                dateRange,
+                eventsCreated,
+                ticketsSold,
+                totalSales,
+                totalEventViews,
+                topRegularAttendees,
+                mostPopularEvent,
+                minutesSavedBookkeeping,
+                feesSavedVsEventbrite,
+                wrappedId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -60,5 +112,14 @@ public class SportshubWrappedData {
         private String name;
         private int attendance;
         private long revenue; // in cents
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class SportBreakdown {
+        private String sport;
+        private int eventCount;
     }
 }

@@ -16,6 +16,13 @@ export type DashboardAnnouncement = {
 
 export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
   {
+    id: "wrapped-2026",
+    tag: "Wrapped",
+    label: "Your 2026 Wrapped",
+    description: "Year in review from SPORTSHUB",
+    href: "/organiser/wrapped/2026",
+  },
+  {
     id: "booking-approval",
     tag: "Feature",
     label: "Booking approval",
@@ -24,10 +31,10 @@ export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
     external: true,
   },
   {
-    id: "wrapped-2026",
+    id: "wrapped-2025",
     tag: "Wrapped",
-    label: "Your 2026 Wrapped",
+    label: "Your 2025 Wrapped",
     description: "Year in review from SPORTSHUB",
-    href: "/organiser/wrapped/2026",
+    href: "/organiser/wrapped/2025",
   },
 ];

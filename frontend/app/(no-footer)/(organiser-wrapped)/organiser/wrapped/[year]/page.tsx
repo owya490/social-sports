@@ -3,6 +3,7 @@
 import { BackButton } from "@/components/organiser/wrapped/BackButton";
 import { ProgressIndicator } from "@/components/organiser/wrapped/ProgressIndicator";
 import { ShareSection } from "@/components/organiser/wrapped/sections/ShareSection";
+import { WrappedSlideshow } from "@/components/organiser/wrapped/slideshow/WrappedSlideshow";
 import { WrappedContent } from "@/components/organiser/wrapped/WrappedContent";
 import { WrappedError } from "@/components/organiser/wrapped/WrappedError";
 import { WrappedLoading } from "@/components/organiser/wrapped/WrappedLoading";
@@ -10,11 +11,12 @@ import { useUser } from "@/components/utility/UserContext";
 import { SportshubWrapped } from "@/interfaces/WrappedTypes";
 import { Logger } from "@/observability/logger";
 import { getWrappedData } from "@/services/src/wrapped/wrappedServices";
-import { parseWrappedYear } from "@/services/src/wrapped/wrappedUtils";
+import { parseWrappedYear, usesWrappedSlideshow } from "@/services/src/wrapped/wrappedUtils";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const MIN_LOADING_TIME_MS = 10000;
+const LEGACY_MIN_LOADING_TIME_MS = 10000;
+const SLIDESHOW_MIN_LOADING_TIME_MS = 3500;
 
 const wrappedPageLogger = new Logger("wrappedPageLogger");
 
@@ -41,6 +43,7 @@ function WrappedPageContent({ year }: { year: number }) {
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState<SportshubWrapped | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const isSlideshow = usesWrappedSlideshow(year);
 
   useEffect(() => {
     if (!user.userId) {
@@ -49,6 +52,7 @@ function WrappedPageContent({ year }: { year: number }) {
 
     let cancelled = false;
     let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
+    const minLoadingTimeMs = isSlideshow ? SLIDESHOW_MIN_LOADING_TIME_MS : LEGACY_MIN_LOADING_TIME_MS;
 
     const fetchWrappedData = async () => {
       const startTime = Date.now();
@@ -68,7 +72,7 @@ function WrappedPageContent({ year }: { year: number }) {
       } finally {
         if (!cancelled) {
           const elapsed = Date.now() - startTime;
-          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
+          const remainingTime = Math.max(0, minLoadingTimeMs - elapsed);
 
           loadingTimeout = setTimeout(() => {
             if (!cancelled) {
@@ -87,7 +91,7 @@ function WrappedPageContent({ year }: { year: number }) {
         clearTimeout(loadingTimeout);
       }
     };
-  }, [user.userId, year]);
+  }, [user.userId, year, isSlideshow]);
 
   if (isLoading) {
     return <WrappedLoading year={year} />;
@@ -99,6 +103,18 @@ function WrappedPageContent({ year }: { year: number }) {
         message={error || "Failed to load your wrapped data. Please try again later."}
         linkHref="/organiser/v2/dashboard"
         linkText="Return to Dashboard"
+        className="-mt-[var(--navbar-height)]"
+      />
+    );
+  }
+
+  if (isSlideshow) {
+    return (
+      <WrappedSlideshow
+        data={data}
+        year={year}
+        mode="private"
+        username={user.username}
         className="-mt-[var(--navbar-height)]"
       />
     );
