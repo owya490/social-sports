@@ -66,14 +66,12 @@ export type AttendeeFormResponseLookup = {
 };
 
 /**
- * Map each ticket (and legacy purchaserMap) form response to a preferred formId hint.
- * Prefer per-ticket-type resolution; if unknown, fall back to any form attached to the event
- * so the fetch layer can still locate Temp/Submitted answers.
+ * Map each ticket form response to a preferred formId hint.
+ * Use per-ticket-type resolution first, then fall back to any form attached to the event.
  */
 export function collectAttendeeFormResponseLookups(
   event: EventFormLookupSource,
-  tickets: Ticket[],
-  legacyFormResponseIds: Iterable<FormResponseId | string> = []
+  tickets: Ticket[]
 ): AttendeeFormResponseLookup[] {
   const lookups: AttendeeFormResponseLookup[] = [];
   const seen = new Set<FormResponseId>();
@@ -94,19 +92,6 @@ export function collectAttendeeFormResponseLookups(
       formId,
       eventTicketTypeId: ticket.eventTicketTypeId ?? null,
       eventTicketTypeName: ticket.eventTicketTypeName,
-    });
-  }
-
-  for (const rawId of legacyFormResponseIds) {
-    const formResponseId = rawId as FormResponseId;
-    if (!fallbackFormId || seen.has(formResponseId)) {
-      continue;
-    }
-    seen.add(formResponseId);
-    lookups.push({
-      formResponseId,
-      formId: fallbackFormId,
-      eventTicketTypeId: null,
     });
   }
 
