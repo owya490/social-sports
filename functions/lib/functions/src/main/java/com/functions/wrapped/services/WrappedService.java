@@ -206,10 +206,14 @@ public class WrappedService {
      * @param year The year
      * @return The date range
      */
-    private static DateRange calculateDateRange(int year) {
-        // from start of the year to today (in Sydney timezone)
+    static DateRange calculateDateRange(int year) {
+        return calculateDateRange(year, LocalDate.now(SYDNEY_TIMEZONE));
+    }
+
+    static DateRange calculateDateRange(int year, LocalDate today) {
         LocalDate from = LocalDate.of(year, 1, 1);
-        LocalDate to = LocalDate.now(SYDNEY_TIMEZONE);
+        LocalDate yearEnd = LocalDate.of(year, 12, 31);
+        LocalDate to = today.isAfter(yearEnd) ? yearEnd : today;
         return new DateRange(from.format(DateTimeFormatter.ISO_LOCAL_DATE),
                 to.format(DateTimeFormatter.ISO_LOCAL_DATE));
     }

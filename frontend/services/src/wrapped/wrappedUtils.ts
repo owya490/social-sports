@@ -57,3 +57,37 @@ export function formatMinutesToTime(minutes: number): string {
 export function formatNumber(num: number): string {
   return new Intl.NumberFormat("en-AU").format(num);
 }
+
+export const MIN_WRAPPED_YEAR = 2020;
+
+export function getCurrentSydneyYear(now: Date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Sydney",
+      year: "numeric",
+    }).format(now)
+  );
+}
+
+export function parseWrappedYear(
+  rawYear: string | undefined,
+  maxYear: number = getCurrentSydneyYear()
+): number | null {
+  if (!rawYear || !/^\d{4}$/.test(rawYear)) {
+    return null;
+  }
+
+  const year = Number(rawYear);
+  if (year < MIN_WRAPPED_YEAR || year > maxYear) {
+    return null;
+  }
+
+  return year;
+}
+
+export function getDefaultWrappedDateRange(year: number): { from: string; to: string } {
+  return {
+    from: `${year}-01-01`,
+    to: `${year}-12-31`,
+  };
+}

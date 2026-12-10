@@ -24,10 +24,10 @@ export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
     external: true,
   },
   {
-    id: "wrapped-2025",
+    id: "wrapped-2026",
     tag: "Wrapped",
-    label: "Your 2025 Wrapped",
+    label: "Your 2026 Wrapped",
     description: "Year in review from SPORTSHUB",
-    href: "/organiser/wrapped/2025",
+    href: "/organiser/wrapped/2026",
   },
 ];
