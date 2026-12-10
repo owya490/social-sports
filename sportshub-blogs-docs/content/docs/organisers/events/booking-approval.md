@@ -1,79 +1,67 @@
 ---
 title: Booking Approval
 weight: 6
-prev: /docs/organiser/events/event-settings
+prev: /docs/organisers/events/event-settings
 next: /docs/organisers/events/promotions
 description: Require manual approval for bookings before attendees are confirmed and charged.
 ---
 
 ## Overview
 
-Booking Approval lets you review and approve attendees before their booking is confirmed. When enabled, players **request** a spot instead of booking instantly — and **their payment method is not charged unless you accept them**.
+Booking Approval lets you review each booking request before confirming it. Players select **Request to Book** instead of **Book Now**, and their card is not charged unless you approve them.
 
-This is ideal for events where you need to verify skill level, check membership, or curate the right group of participants.
+Use Booking Approval when you need to check skill level, membership, or registration form answers before confirming a spot.
 
 ## How It Works
 
-### For organisers
+### For Organisers
 
-1. Enable Booking Approval on a paid event (requires Stripe)
-2. Players submit booking requests through the normal checkout flow
-3. Requests appear in **Organiser Hub → your event → Attendees → Pending**
-4. Review each request and click **Approve** or **Reject**
-5. You have **48 hours** to respond — unreviewed requests are automatically declined
+1. Turn on **Booking approval** on an event with an active Stripe connection.
+2. Players submit booking requests through checkout.
+3. Review requests in **Organiser Hub → your event → Registrations → Pending**.
+4. Expand a request and select **Approve** or **Decline**.
+5. You have **48 hours** to respond. Requests not reviewed within 48 hours decline automatically.
 
-### For players
+### For Players
 
-- The booking button changes from **Book Now** to **Request to Book**
-- A message confirms: _"Organiser approval required. Your card won't be charged until you're approved."_
-- After submitting, they receive an email confirming their request is pending
-- If approved, their card is charged and they receive a booking confirmation
-- If rejected, the hold on their card is released and the spot is made available again
+- The booking button changes from **Book Now** to **Request to Book**.
+- Checkout confirms that organiser approval is required and their card will not be charged until approved.
+- After checkout, they receive an email confirming their request is pending.
+- **If approved**: Their card is charged and they receive a booking confirmation email.
+- **If declined or expired**: The hold on their card is released and the spot becomes available again.
 
-## Enable Booking Approval
+## Turn On Booking Approval
 
-Booking Approval is available on paid events with an active Stripe account.
+Booking Approval requires an active [Stripe connection](/docs/organisers/stripe/stripe-setup/).
 
-### When creating an event
+### On a Single Event
 
-1. In the event creation form, expand **Additional Settings**
-2. Set **Booking Approval Enabled** to **Yes**
+1. Open the event in [Organiser Hub](https://www.sportshub.net.au/organiser/v2/event/dashboard).
+2. Select the **Settings** tab.
+3. Under **Registration**, turn on **Booking approval**.
+
+The change applies right away to new bookings.
+
+> [!TIP]
+> When creating a new event, turn on **Pause bookings on create** inside **Event Options → Payments** if you want to turn on **Booking approval** before players start booking.
+
+### On a Recurring Event Template
+
+1. Open the recurring event template in **Organiser Hub → Recurring events**.
+2. Select the **Settings** tab.
+3. Turn on **Booking approval**.
+
+All future events created from that template will inherit the setting. Existing events do not change.
+
+## Review Pending Requests
+
+1. Open your event in Organiser Hub.
+2. Select the **Registrations** tab. (If your event has pending requests, Organiser Hub opens **Registrations → Pending** automatically.)
+3. Select the **Pending** sub-tab to view requests waiting for review.
+4. Expand a request to check the attendee's name, contact details, ticket count, and form answers (**View responses**).
+5. Select **Approve** to charge the card and confirm the spot, or **Decline** to release the card hold and return the spot to available tickets.
+
+Approved requests move to the **Approved** sub-tab, and declined or expired requests move to the **Declined** sub-tab.
 
 > [!NOTE]
-> Bookings require your approval within **48 hours** via the Organiser Hub. Requests not reviewed in time are automatically rejected.
-
-### On an existing event
-
-1. Open the event in your [Organiser Hub](https://www.sportshub.net.au/organiser)
-2. Go to the **Settings** tab
-3. Toggle **Enable Booking Approval** on
-
-The change takes effect immediately for new bookings.
-
-### For recurring events
-
-Enable Booking Approval on the **recurring event template** under the **Settings** tab. All future events generated from that template will inherit the setting.
-
-## Manage Pending Requests
-
-1. Open your event in the Organiser Hub
-2. Navigate to the **Attendees** tab
-3. Select the **Pending** tab to see all requests awaiting your review
-
-Each pending request shows the attendee's name, contact details, and ticket count. You can also view their form responses before deciding.
-
-- **Approve** — confirms the booking and charges the player's card
-- **Reject** — declines the request and releases the hold on their card
-
-Approved and rejected requests move to their respective tabs for your records.
-
-## When to Use Booking Approval
-
-Consider enabling this when:
-
-- You run skill-based or competitive sessions and need to vet participants
-- Your event is members-only or requires eligibility checks
-- You want to review form responses before confirming a spot
-- You'd rather approve players upfront than issue refunds later
-
-For open, casual events where anyone can join, leave Booking Approval off for the fastest booking experience.
+> You have **48 hours** to approve or decline each request. Unreviewed requests decline automatically.

@@ -5,52 +5,60 @@ prev: /docs/organisers/organiser-hub
 next: /docs/organisers/organiser-hub/manage-recurring-events
 ---
 
-The Organiser Hub provides comprehensive event management tools to help you efficiently oversee all your sporting events from one central location.
+Use [Organiser Hub → Events](https://www.sportshub.net.au/organiser/v2/event/dashboard) to view, edit, and manage all your events.
 
-## Event Dashboard
+## Find Your Events
 
-The Event Dashboard is your main view for accessing all your events. Here you can:
+![event-dashboard](/images/docs/organisers/organiser-hub/event-dashboard.jpg)
 
-- **View All Events**: See both past and future events in one organized list
-- **Filter by Date Range**: Narrow down events to specific time periods using the date filter
-- **Apply Custom Filters**: Use additional filters to find specific events quickly
-- **Monitor Status**: Check real-time status updates for each event
-  ![event-dashboard](/images/docs/organisers/organiser-hub/event-dashboard.jpg)
+- Open **Events** to browse upcoming and past events with search and filters.
+- Open **Events → Calendar** to view your schedule by month.
+- Select any event to open its management page.
 
-### Accessing Your Events
+In the event header, you can open the public **Event page**, **Pause** or **Resume** bookings, or select the **`...`** menu to **Duplicate event**.
 
-1. Navigate to the Organiser Hub dashboard
-2. Use the filter options to refine your event list:
-   - Select date ranges to view events from specific periods
-   - Apply event type and status filters as needed
-3. Click on any event to access detailed management options
+## Event Tabs
 
-## Event Management
-
-Once you select an event from the dashboard, you can:
-
-### Edit Event Details
+### Details
 
 ![event-details-edit](/images/docs/organisers/organiser-hub/event-details-edit.png)
 
-- Update event title, description, and information
-- Modify event dates and times
-- Change venue location and address
-- Adjust participant limits and pricing
+- **Edit details**: Update the title, description, start and end times, registration closing time, location, sport, and external event link, then select **Save details**. Ended events are view-only.
+- **Manage tickets**: Add, edit, or delete ticket types, and attach [Promotions](/docs/organisers/events/promotions/) to ticket types. You cannot delete the last ticket type or a ticket type with sold tickets.
+- **Change photo**: Update your square thumbnail (1:1) or widescreen banner image (16:9), then select **Save photos**.
+- **Share**: Copy the event link or share it directly.
 
-### Event Settings
+> [!NOTE]
+> Event visibility (**Public** or **Private**) is shown on the **Details** tab and cannot be changed after creation.
 
-- Configure registration settings
-- Set up payment options and promo codes
-- Manage communication preferences
-- Update cancellation policies
+### Registrations
 
-### Real-time Updates
+View live attendee counts and manage bookings across four sub-tabs:
 
-All changes are saved automatically and reflect immediately for participants viewing your event. This ensures your event information is always current and accurate.
+- **Approved**: View confirmed attendees. Expand a row to see the order ID, ticket IDs, and form answers (**View responses**), or select **Edit tickets** or **Remove attendee**.
+- **Pending**: Review [Booking Approval](/docs/organisers/events/booking-approval/) requests and select **Approve** or **Decline**.
+- **Declined**: View declined and expired booking requests.
+- **Teams**: Group approved attendees into teams. Select **New team** to create teams, use **Auto-fill** or **Reshuffle**, move individual players (or split multi-ticket orders) between teams, and export teams to CSV. Changes save automatically.
 
-## Tips for Effective Event Management
+Additional attendee tools on **Registrations**:
 
-- **Regular Updates**: Keep event details current, especially for location or timing changes
-- **Use Filters**: Leverage dashboard filters to quickly find specific events
-- **Monitor Participation**: Check registration numbers regularly to track event success
+- **Add attendee**: Manually add a player to the approved list (at `$0.00`).
+- **Copy emails**: Copy unique email addresses for approved attendees (filtered by ticket type if selected).
+- **Download CSV**: Export the attendee list with ticket counts, names, email addresses, and phone numbers.
+
+### Forms
+
+Attach or change a [registration form](/docs/organisers/organiser-hub/forms/) for each ticket type, view submitted answers, add manual answers (**Add answers**), and select **Download CSV** to export responses.
+
+### Settings
+
+Configure booking status, payments, booking approval, Stripe fees, promo codes, vacancy display, public attendee list, ticket limits, or delete the event. Changes save automatically. See [Event Settings](/docs/organisers/events/event-settings/) for full details.
+
+## Duplicate an Event
+
+1. Open an event in Organiser Hub.
+2. Select **`...`** in the top-right header and choose **Duplicate event**.
+3. Enter a new title and set the start, end, and registration closing times.
+4. Select **Duplicate**.
+
+SPORTSHUB copies the event details, images, settings, ticket types, and attached promotions into a new event with zero attendees.

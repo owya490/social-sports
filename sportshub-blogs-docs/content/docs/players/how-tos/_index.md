@@ -1,20 +1,20 @@
 ---
 title: How Tos
 weight: 1
+prev: /docs/players
+next: /docs/players/how-tos/event-searching
 sidebar:
   open: true
 ---
 
-## Player Guide
+## Player Guides
 
-Quick guides to help you make the most of SPORTSHUB as a player.
+Use these guides to find events, book tickets, and contact event organisers.
 
-### Getting Started
-
-- **[Find Events](event-searching)** - Discover sports events in your area
-- **[Book Events](book-an-event)** - Secure your spot with easy booking
-- **[Contact Organizers](contact-organiser)** - Get in touch with event hosts
+- **[Event Searching](event-searching)**: Find sports events near you.
+- **[Book an Event](book-an-event)**: Select tickets and complete checkout.
+- **[Contact Organiser](contact-organiser)**: Reach out to an event host.
 
 ---
 
-**Ready to get active?** [Start exploring events →](https://www.sportshub.net.au/dashboard)
+[Browse events on SPORTSHUB](https://www.sportshub.net.au/)

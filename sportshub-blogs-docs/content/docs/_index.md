@@ -1,26 +1,27 @@
 ---
 linkTitle: "Documentation"
 title: Introduction
-description: A customer-facing overview of SPORTSHUB for both organisers and players.
+description: Guides for players and organisers using SPORTSHUB.
 weight: 1
 ---
 
-🏐 SPORTSHUB is a one‑stop platform for discovering, booking, and hosting social sports events. Whether you're a player looking to join a game or an organiser running leagues and social nights, SPORTSHUB helps you do it all—fast.
+SPORTSHUB helps players find and book social sports events, and helps organisers run events and collect payments.
 
-## 🔗 Quick links
+## Quick links
 
-- 🚀 [Getting Started](/docs/getting-started)
-- 👟 [For Players](/docs/players/)
-- 🎯 [For Organisers](/docs/organisers/)
-- ☎️ [Contact Us](docs/contact-us/)
+- [Getting Started](/docs/getting-started/)
+- [For Organisers](/docs/organisers/)
+- [For Players](/docs/players/)
+- [Contact Us](/docs/contact-us/)
+- [Integrations](/docs/integrations/)
 
-## ✨ What you can expect
+## What you can do
 
-- ⚡ Fast, real‑time search and filtering
-- 🔒 Reliable payments and automatic ticketing
-- 📘 Clear documentation for both players and organisers
+- Find and filter local social sports events
+- Book tickets and pay online
+- Create single or recurring events, manage attendees, and run promotions
 
-Visit our website at [sportshub.net.au](https://www.sportshub.net.au/dashboard) or head to Getting started for more information:
+Visit [sportshub.net.au](https://www.sportshub.net.au/) or open Getting Started:
 
 {{< cards >}}
 {{< card link="/docs/getting-started" title="Getting Started" icon="document-text" subtitle="Quick overview for players and organisers" >}}

@@ -1,73 +1,42 @@
 ---
 title: Event Searching
 weight: 1
+prev: /docs/players/how-tos
+next: /docs/players/how-tos/book-an-event
 ---
 
 ![search-bar](/images/docs/players/how-tos/search-bar.png)
 
 ## How to Search for Events
 
-Find the perfect sports events near you with SPORTSHUB's powerful search and filtering tools.
+Use the search bar, sport icons, and filters on the SPORTSHUB home page to find public events.
 
 ### Quick Search
 
-1. **Visit the Dashboard**
+1. Open [sportshub.net.au](https://www.sportshub.net.au/).
+2. Browse upcoming public events, or select a sport icon at the top of the page to filter by sport.
+3. Use the search bar to search by event name or keyword.
+4. Switch the search bar to user search to find an organiser by name or username.
+5. Press Enter to view matching results.
 
-   - Go to [sportshub.net.au/dashboard](https://www.sportshub.net.au/dashboard)
-   - Browse all public available events instantly
+### Filters
 
-2. **Use the Search Bar**
-   - Enter event names or keywords
-   - Toggle to user search to search for organisers
-   <!-- - Search by location (suburb, city, or landmark) -->
-   - Hit enter to see matching results
+Select **Filters** to narrow your results, then select **Apply Filters!**. Select **Clear all** to reset all filters.
 
-### Advanced Filtering
+- **Sort By**: Sort events by **Hot**, **Top Rated**, **Price Ascending**, **Price Descending**, **Date Ascending**, or **Date Descending**.
+- **Max Price**: Move the slider to set a maximum ticket price, or leave it at **$ANY** to show all prices.
+- **Date Range**: Select a start and end date to show events within that period.
 
-Use our filtering tools to find exactly what you're looking for:
+### What Each Event Page Shows
 
-**🔥 Sort Events**
+Select an event card to view full details:
 
-- **HOT** - Popular and trending events
-- **Price** - Low to high pricing
-- **Date** - Upcoming events first
-
-**💰 Filter by Max Price**
-
-- Set maximum price using the slider
-- Find free events or premium experiences
-
-**📅 Filter by Start Date Range**
-
-- Pick specific date ranges
-- Find weekend events or weekday activities
-
-**📍 Filter by Max Proximity**
-
-- Enter your location for proximity search
-- Set maximum distance using the slider
-
-### Search Tips
-
-- **Be Flexible**: Try different keywords and locations
-- **Book Early**: Popular events fill up quickly
-- **Check Regularly**: New events are added frequently
-- **Use Filters**: Combine multiple filters for better results
-
-### Event Information
-
-Each event shows:
-
-- Sport type and skill level
-- Date, time, and duration
-- Location with map integration
-- Price and available spots
-- Organizer details
-
-### Mobile-Friendly
-
-Search works perfectly on your phone - find and book events on the go!
+- Sport and event description
+- Date and time
+- Location and map (select the map or address to open it in Google Maps)
+- Ticket types, price, and available spots (unless the organiser hides remaining spots)
+- Organiser profile link
 
 ---
 
-**Start exploring**: [Find events near you →](https://www.sportshub.net.au/dashboard)
+[Browse events on SPORTSHUB](https://www.sportshub.net.au/)

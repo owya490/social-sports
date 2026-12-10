@@ -5,98 +5,71 @@ prev: /docs/organisers/stripe
 next: /docs/organisers/stripe/promo-codes
 ---
 
-## Prerequisites
+## What You Need Before Starting
 
-Before setting up your Stripe account, ensure you have the following documents and information ready:
+Have these documents and details ready before you connect Stripe:
 
-### Required Documents
+- **Government-issued ID**: Driver's licence, passport, or national ID card.
+- **Personal details**: Full legal name, date of birth, phone number, and email address.
+- **Bank account details**: Australian BSB and account number for payouts.
+- **Business details (if applicable)**: ABN, business name, address, description, and website.
 
-- **Government-issued ID** (driver's license, passport, or national ID card)
-- **Business details & documents** (if applicable - ABN, business name, business address)
-- **Bank account details** for payouts (BSB and account number)
+## Step-by-Step Setup
 
-### Required Information
-
-- Your full legal name and date of birth
-- Complete business address (if running a business)
-- Phone number and email address
-- Business description and website (if applicable)
-
-## Step-by-Step Setup Guide
-
-### 1. Navigate to Personal Settings
+### 1. Open Settings in Organiser Hub
 
 ![organiser-hub-personal-settings](/images/docs/organisers/stripe/organiser-hub-personal-settings.png)
 
-Visit your **Organiser Hub** and navigate to the **Personal Settings** tab. You should see a **"Register for Stripe"** card displayed. Click the **Register** button to begin the setup process.
+1. Open [Organiser Hub → Settings](https://www.sportshub.net.au/organiser/v2/settings).
+2. Under Stripe payments, select **Connect Stripe**.
 
-### 2. Stripe Account Access
+### 2. Log In or Sign Up with Stripe
 
 ![stripe-login-register](/images/docs/organisers/stripe/stripe-login-register.png)
 
-Once redirected to the Stripe page, you have two options:
+On the Stripe page, either:
 
-- **Existing Stripe users**: Log in with your existing Stripe account credentials
-- **New users**: Create a new Stripe account by clicking "Sign up"
+- Log in with your existing Stripe account, or
+- Create a new Stripe account.
 
-### 3. Complete Stripe Account Creation
+### 3. Complete Stripe Onboarding
 
-Follow Stripe's guided setup process:
+Follow Stripe's setup steps:
 
-**Business Information** (if applicable)
-![stripe-business-info](/images/docs/organisers/stripe/stripe-business-info.jpg)
+- **Business information** (if applicable): Select your business type and enter your ABN and business address.
 
-- Describe your business type
-- Enter your ABN or business registration details
-- Provide your business address and other information
+  ![stripe-business-info](/images/docs/organisers/stripe/stripe-business-info.jpg)
 
-**Personal Information**
+- **Personal information**: Enter your full legal name, date of birth, and contact details.
 
-![stripe-business-info](/images/docs/organisers/stripe/stripe-personal-info.jpg)
+  ![stripe-personal-info](/images/docs/organisers/stripe/stripe-personal-info.jpg)
 
-- Enter your full legal name and date of birth
-- Provide contact information
+  > [!NOTE]
+  > Stripe requires a photo of your government-issued ID to enable payouts.
 
-> [!NOTE]
-> You will be required to Upload a photo of your government-issued ID to enable payouts after registering with Stripe. This is for legal requirements.
+- **Bank and public details**: Add your Australian bank account (BSB and account number), payout schedule, and customer-facing business details.
 
-**Banking Information & Public Details**
+  ![stripe-bank-details](/images/docs/organisers/stripe/stripe-bank-info.jpg)
 
-![stripe-bank-details](/images/docs/organisers/stripe/stripe-bank-info.jpg)
+  > [!TIP]
+  > If Stripe asks about Climate Contributions or Stripe Tax, you can skip them by selecting **No thanks** or **Not right now**.
 
-- Add your Australian bank account details (BSB and account number)
-- Set your payout schedule preference
-- Add public details for customer facing features
-
-> [!TIP]
-> Stripe will ask you to opt into Climate Contributions and Stripe Tax. Feel free to decline and opt out by pressing "No Thanks" and "Not right now" respectively.
-
-### 4. Verify Integration in SPORTSHUB
+### 4. Confirm Your Connection in SPORTSHUB
 
 ![stripe-integration-success](/images/docs/organisers/stripe/stripe-integration-success.png)
 
-Once you return to your SPORTSHUB _Organiser Hub Personal Settings_ tab, **please hit the Register for Stripe button again.** This helps our system update to ensure your account is synced between parties.
+Return to [Organiser Hub → Settings](https://www.sportshub.net.au/organiser/v2/settings) and check your Stripe panel:
 
-Finally, to verify integration success, check for:
+- When ready, you will see **Connected**, **Payouts active**, and your **Stripe account ID**.
+- If Stripe shows your account as ready but SPORTSHUB still shows **Payouts inactive**, select **Resync** (or **Continue Stripe setup**) to update your payout status.
+- Use **Open dashboard** at any time to open your Stripe dashboard.
 
-- Your **Stripe Account ID** is now displayed
-- The **"Register for Stripe"** card has disappeared
-
-> [!WARNING]
-> If your Stripe integration doesn't appear immediately, wait a few minutes, click the register button again/ refresh the page. The connection process can take a moment to sync between systems.
-
-### 5. Test Paid Event Creation
+### 5. Check Paid Event Creation
 
 ![create-paid-event-test](/images/docs/organisers/stripe/create-paid-event-test.png)
 
-Navigate to **Create Event** and verify that you can now:
-
-- Set event pricing in the event details
-- Access enabling paid events via event creation settings
-- Create paid events successfully
-
-Your Stripe integration is now complete! You can start creating paid events and collecting secure payments from your participants.
+Open **Create Event** and check that **Accept payments** is available under **Event Options**. You can now publish paid events and accept online bookings.
 
 ## Need Help?
 
-If you encounter any issues during setup, contact [SPORTSHUB Support](/docs/contact-us) for assistance with your Stripe integration.
+If you run into trouble during setup, [contact SPORTSHUB](/docs/contact-us/).

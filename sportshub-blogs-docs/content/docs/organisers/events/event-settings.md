@@ -1,79 +1,46 @@
 ---
 title: Event Settings
 weight: 5
-prev: /docs/organiser/events/event-collections
-next: /docs/organiser/events/booking-approval
+prev: /docs/organisers/events/event-collections
+next: /docs/organisers/events/booking-approval
 ---
 
 ## Overview
 
-Event settings allow you to configure how your event appears and behaves for participants. You can access event settings from the **Settings** tab when viewing an event (or recurring event template) in your [Organiser Hub](https://www.sportshub.net.au/organiser).
+Event settings control how players view and book your event. Open any event (or recurring event template) in [Organiser Hub](https://www.sportshub.net.au/organiser/v2/event/dashboard) and select the **Settings** tab. Changes save automatically.
 
-## Show Attendees on Event Page
+On a recurring event template, setting changes apply only to future events generated from that template. Existing events stay unchanged.
 
-This setting controls whether a **"Who's going"** section appears on your public event page, displaying the names of registered attendees to potential participants.
+## Registration
 
-### What Participants See
+- **Registration (Open / Paused)**: Pause new bookings while keeping the event page visible.
+- **Payments** (or **Bookings** for free events): Turn online checkout on or off. Requires an active [Stripe connection](/docs/organisers/stripe/stripe-setup/). When turned off, the event page shows **Contact Now** instead of **Book Now**.
+- **Booking approval**: Require manual organiser approval before confirming bookings and charging players. Requires an active Stripe connection. See [Booking Approval](/docs/organisers/events/booking-approval/) for full details.
 
-When enabled, a **"Who's going"** section appears on the public event page. Each attendee is displayed as a card with their initial in a circular avatar alongside their full name.
+## Checkout (Paid Events Only)
 
-- **Desktop:** The grid shows 6 attendees at a glance.
-- **Mobile:** The grid shows 8 attendees (taking advantage of the narrower card layout).
-- **View all:** If there are more attendees than can fit in the preview, a **"View all (N)"** link appears that opens a full scrollable list in a modal.
+These settings require an active Stripe connection:
 
-The design is clean, minimal, and fits right into the existing event page layout.
+- **Pass Stripe fee to customer**: Add card processing and platform fees at checkout for the player to pay. Turn this off to absorb the fees yourself.
+- **Promotional codes**: Allow players to enter [Stripe promo codes](/docs/organisers/stripe/promo-codes/) during Stripe checkout.
 
-### Privacy
+## Visibility
 
-Only full names are displayed. No email addresses, phone numbers, ticket types, payment information, or any other private data is exposed. The feature is opt-in and disabled by default.
+### Hide Vacancy
 
-### How to Enable
+Turn on **Hide vacancy** to hide the remaining ticket count on the public event page. Players still see when an event is sold out.
 
-#### For Single Events
+### Show Attendees on Event Page
 
-1. Head to your **Organiser Hub** and open the event you want to update.
-2. Navigate to the **Settings** tab.
-3. Toggle **"Show Attendees on Event Page"** to on.
+Turn on **Show attendees on event page** to display a **Who's going** section on the public event page.
 
-The attendee list will appear on the public event page immediately.
+- **What players see**: Each attendee appears with an initial avatar and their full name (up to 6 attendees in the desktop preview and 8 on mobile, with a **View all** button for larger lists).
+- **Privacy**: Only full names appear. Email addresses, phone numbers, ticket types, and payment details are never shown. This setting is off by default.
 
-#### For Recurring Events
+## Limits
 
-If you manage recurring events, you can enable this on the **recurring event template** as well. Every new event generated from that template will automatically show attendees.
+- **Max tickets per transaction**: Set the maximum number of tickets one player can book in a single order (up to the event capacity).
 
-1. Open your recurring event template in the Organiser Hub.
-2. Go to the **Settings** tab.
-3. Toggle **"Show Attendees on Event Page"** to on.
+## Danger Zone
 
-All future events created from that template will inherit the setting.
-
-### When to Use This Setting
-
-Consider enabling this when:
-
-- You want to leverage social proof to encourage more bookings
-- Your events attract a community where attendees may know each other
-- You run regular events where participants like to see who else is coming
-
-You can toggle the setting on or off at any time, and the change takes effect immediately.
-
-## Enable Booking Approval
-
-This setting lets you require manual approval before a booking is confirmed. When enabled, players click **Request to Book** instead of **Book Now**, and their payment method is **not charged unless you accept them**.
-
-### How to Enable
-
-#### For Single Events
-
-1. Head to your **Organiser Hub** and open the event you want to update.
-2. Navigate to the **Settings** tab.
-3. Toggle **Enable Booking Approval** to on.
-
-#### For Recurring Events
-
-Enable this on the **recurring event template** under the **Settings** tab. All future events generated from that template will inherit the setting.
-
-> [!NOTE]
-> You have **48 hours** to approve or reject each request in the Organiser Hub. Unreviewed requests are automatically declined.
-
-For the full workflow — including how to review pending requests — see [Booking Approval](/docs/organisers/events/booking-approval).
+- **Delete event**: Permanently remove the event and notify registered attendees by email. This cannot be undone.

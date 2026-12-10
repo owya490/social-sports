@@ -1,129 +1,102 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SPORTSHUB – Organiser Hub</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/</link><description>Recent content in Organiser Hub on SPORTSHUB</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><atom:link href="https://www.sportshub.net.au/docs/organisers/organiser-hub/index.xml" rel="self" type="application/rss+xml"/><item><title>Manage Events</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-events/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-events/</guid><description>
-&lt;p>The Organiser Hub provides comprehensive event management tools to help you efficiently oversee all your sporting events from one central location.&lt;/p>
-&lt;h2>Event Dashboard&lt;span class="hx:absolute hx:-mt-20" id="event-dashboard">&lt;/span>
-&lt;a href="#event-dashboard" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>The Event Dashboard is your main view for accessing all your events. Here you can:&lt;/p>
+&lt;p>Use &lt;a href="https://www.sportshub.net.au/organiser/v2/event/dashboard" target="_blank" rel="noopener">Organiser Hub → Events&lt;/a> to view, edit, and manage all your events.&lt;/p>
+&lt;h2>Find Your Events&lt;span class="hx:absolute hx:-mt-20" id="find-your-events">&lt;/span>
+&lt;a href="#find-your-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/event-dashboard.jpg" alt="event-dashboard" loading="lazy" />&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>View All Events&lt;/strong>: See both past and future events in one organized list&lt;/li>
-&lt;li>&lt;strong>Filter by Date Range&lt;/strong>: Narrow down events to specific time periods using the date filter&lt;/li>
-&lt;li>&lt;strong>Apply Custom Filters&lt;/strong>: Use additional filters to find specific events quickly&lt;/li>
-&lt;li>&lt;strong>Monitor Status&lt;/strong>: Check real-time status updates for each event
-&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/event-dashboard.jpg" alt="event-dashboard" loading="lazy" />&lt;/li>
+&lt;li>Open &lt;strong>Events&lt;/strong> to browse upcoming and past events with search and filters.&lt;/li>
+&lt;li>Open &lt;strong>Events → Calendar&lt;/strong> to view your schedule by month.&lt;/li>
+&lt;li>Select any event to open its management page.&lt;/li>
 &lt;/ul>
-&lt;h3>Accessing Your Events&lt;span class="hx:absolute hx:-mt-20" id="accessing-your-events">&lt;/span>
-&lt;a href="#accessing-your-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
-&lt;li>Navigate to the Organiser Hub dashboard&lt;/li>
-&lt;li>Use the filter options to refine your event list:
+&lt;p>In the event header, you can open the public &lt;strong>Event page&lt;/strong>, &lt;strong>Pause&lt;/strong> or &lt;strong>Resume&lt;/strong> bookings, or select the &lt;strong>&lt;code>...&lt;/code>&lt;/strong> menu to &lt;strong>Duplicate event&lt;/strong>.&lt;/p>
+&lt;h2>Event Tabs&lt;span class="hx:absolute hx:-mt-20" id="event-tabs">&lt;/span>
+&lt;a href="#event-tabs" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Details&lt;span class="hx:absolute hx:-mt-20" id="details">&lt;/span>
+&lt;a href="#details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/event-details-edit.png" alt="event-details-edit" loading="lazy" />&lt;/p>
 &lt;ul>
-&lt;li>Select date ranges to view events from specific periods&lt;/li>
-&lt;li>Apply event type and status filters as needed&lt;/li>
+&lt;li>&lt;strong>Edit details&lt;/strong>: Update the title, description, start and end times, registration closing time, location, sport, and external event link, then select &lt;strong>Save details&lt;/strong>. Ended events are view-only.&lt;/li>
+&lt;li>&lt;strong>Manage tickets&lt;/strong>: Add, edit, or delete ticket types, and attach &lt;a href="https://www.sportshub.net.au/docs/organisers/events/promotions/" >Promotions&lt;/a> to ticket types. You cannot delete the last ticket type or a ticket type with sold tickets.&lt;/li>
+&lt;li>&lt;strong>Change photo&lt;/strong>: Update your square thumbnail (1:1) or widescreen banner image (16:9), then select &lt;strong>Save photos&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Share&lt;/strong>: Copy the event link or share it directly.&lt;/li>
 &lt;/ul>
-&lt;/li>
-&lt;li>Click on any event to access detailed management options&lt;/li>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Event visibility (&lt;strong>Public&lt;/strong> or &lt;strong>Private&lt;/strong>) is shown on the &lt;strong>Details&lt;/strong> tab and cannot be changed after creation.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div>
+&lt;h3>Registrations&lt;span class="hx:absolute hx:-mt-20" id="registrations">&lt;/span>
+&lt;a href="#registrations" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>View live attendee counts and manage bookings across four sub-tabs:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Approved&lt;/strong>: View confirmed attendees. Expand a row to see the order ID, ticket IDs, and form answers (&lt;strong>View responses&lt;/strong>), or select &lt;strong>Edit tickets&lt;/strong> or &lt;strong>Remove attendee&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Pending&lt;/strong>: Review &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a> requests and select &lt;strong>Approve&lt;/strong> or &lt;strong>Decline&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Declined&lt;/strong>: View declined and expired booking requests.&lt;/li>
+&lt;li>&lt;strong>Teams&lt;/strong>: Group approved attendees into teams. Select &lt;strong>New team&lt;/strong> to create teams, use &lt;strong>Auto-fill&lt;/strong> or &lt;strong>Reshuffle&lt;/strong>, move individual players (or split multi-ticket orders) between teams, and export teams to CSV. Changes save automatically.&lt;/li>
+&lt;/ul>
+&lt;p>Additional attendee tools on &lt;strong>Registrations&lt;/strong>:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Add attendee&lt;/strong>: Manually add a player to the approved list (at &lt;code>$0.00&lt;/code>).&lt;/li>
+&lt;li>&lt;strong>Copy emails&lt;/strong>: Copy unique email addresses for approved attendees (filtered by ticket type if selected).&lt;/li>
+&lt;li>&lt;strong>Download CSV&lt;/strong>: Export the attendee list with ticket counts, names, email addresses, and phone numbers.&lt;/li>
+&lt;/ul>
+&lt;h3>Forms&lt;span class="hx:absolute hx:-mt-20" id="forms">&lt;/span>
+&lt;a href="#forms" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Attach or change a &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/" >registration form&lt;/a> for each ticket type, view submitted answers, add manual answers (&lt;strong>Add answers&lt;/strong>), and select &lt;strong>Download CSV&lt;/strong> to export responses.&lt;/p>
+&lt;h3>Settings&lt;span class="hx:absolute hx:-mt-20" id="settings">&lt;/span>
+&lt;a href="#settings" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Configure booking status, payments, booking approval, Stripe fees, promo codes, vacancy display, public attendee list, ticket limits, or delete the event. Changes save automatically. See &lt;a href="https://www.sportshub.net.au/docs/organisers/events/event-settings/" >Event Settings&lt;/a> for full details.&lt;/p>
+&lt;h2>Duplicate an Event&lt;span class="hx:absolute hx:-mt-20" id="duplicate-an-event">&lt;/span>
+&lt;a href="#duplicate-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open an event in Organiser Hub.&lt;/li>
+&lt;li>Select &lt;strong>&lt;code>...&lt;/code>&lt;/strong> in the top-right header and choose &lt;strong>Duplicate event&lt;/strong>.&lt;/li>
+&lt;li>Enter a new title and set the start, end, and registration closing times.&lt;/li>
+&lt;li>Select &lt;strong>Duplicate&lt;/strong>.&lt;/li>
 &lt;/ol>
-&lt;h2>Event Management&lt;span class="hx:absolute hx:-mt-20" id="event-management">&lt;/span>
-&lt;a href="#event-management" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Once you select an event from the dashboard, you can:&lt;/p>
-&lt;h3>Edit Event Details&lt;span class="hx:absolute hx:-mt-20" id="edit-event-details">&lt;/span>
-&lt;a href="#edit-event-details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/event-details-edit.png" alt="event-details-edit" loading="lazy" />&lt;/p>
+&lt;p>SPORTSHUB copies the event details, images, settings, ticket types, and attached promotions into a new event with zero attendees.&lt;/p></description></item><item><title>Manage Recurring Events</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-recurring-events/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-recurring-events/</guid><description>
+&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/recurring-event-edit.png" alt="recurring-event-edit" loading="lazy" />&lt;/p>
+&lt;p>Open &lt;a href="https://www.sportshub.net.au/organiser/v2/event/recurring-events" target="_blank" rel="noopener">Organiser Hub → Recurring events&lt;/a> and select a template to manage your recurring series.&lt;/p>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-indigo-200 hx:bg-indigo-100 hx:text-indigo-900 hx:dark:border-indigo-200/30 hx:dark:bg-indigo-900/30 hx:dark:text-indigo-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Important&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Changes you make to a recurring event template apply to &lt;strong>future events only&lt;/strong>. Already-created events keep their own details, attendees, and settings and must be edited individually.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div>
+&lt;h2>Template Tabs&lt;span class="hx:absolute hx:-mt-20" id="template-tabs">&lt;/span>
+&lt;a href="#template-tabs" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Details&lt;span class="hx:absolute hx:-mt-20" id="details">&lt;/span>
+&lt;a href="#details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Update the shared template information for future events:&lt;/p>
 &lt;ul>
-&lt;li>Update event title, description, and information&lt;/li>
-&lt;li>Modify event dates and times&lt;/li>
-&lt;li>Change venue location and address&lt;/li>
-&lt;li>Adjust participant limits and pricing&lt;/li>
+&lt;li>&lt;strong>Edit details&lt;/strong>: Change the title, description, times, location, sport, or event link, then select &lt;strong>Save details&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Manage tickets&lt;/strong>: Add or edit ticket types, attach a &lt;strong>Registration Form&lt;/strong> per ticket type, and attach &lt;a href="https://www.sportshub.net.au/docs/organisers/events/promotions/" >Promotions&lt;/a>.&lt;/li>
+&lt;li>&lt;strong>Change photo&lt;/strong>: Update the thumbnail and banner image.&lt;/li>
 &lt;/ul>
-&lt;h3>Event Settings&lt;span class="hx:absolute hx:-mt-20" id="event-settings">&lt;/span>
-&lt;a href="#event-settings" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>Configure registration settings&lt;/li>
-&lt;li>Set up payment options and promo codes&lt;/li>
-&lt;li>Manage communication preferences&lt;/li>
-&lt;li>Update cancellation policies&lt;/li>
-&lt;/ul>
-&lt;h3>Real-time Updates&lt;span class="hx:absolute hx:-mt-20" id="real-time-updates">&lt;/span>
-&lt;a href="#real-time-updates" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>All changes are saved automatically and reflect immediately for participants viewing your event. This ensures your event information is always current and accurate.&lt;/p>
-&lt;h2>Tips for Effective Event Management&lt;span class="hx:absolute hx:-mt-20" id="tips-for-effective-event-management">&lt;/span>
-&lt;a href="#tips-for-effective-event-management" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
-&lt;li>&lt;strong>Regular Updates&lt;/strong>: Keep event details current, especially for location or timing changes&lt;/li>
-&lt;li>&lt;strong>Use Filters&lt;/strong>: Leverage dashboard filters to quickly find specific events&lt;/li>
-&lt;li>&lt;strong>Monitor Participation&lt;/strong>: Check registration numbers regularly to track event success&lt;/li>
-&lt;/ul></description></item><item><title>Manage Recurring Events</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-recurring-events/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-recurring-events/</guid><description>
-&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/recurring-event-edit.png" alt="recurring-event-edit" loading="lazy" />
-Recurring events allow you to automatically generate multiple instances of the same event at regular intervals. This is perfect for regular training sessions, weekly leagues, or monthly tournaments.&lt;/p>
-&lt;h2>Managing Recurrence&lt;span class="hx:absolute hx:-mt-20" id="managing-recurrence">&lt;/span>
-&lt;a href="#managing-recurrence" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Recurrence settings:&lt;/p>
-&lt;ol>
-&lt;li>
-&lt;p>&lt;strong>Enable Recurrence&lt;/strong>: Toggle the &amp;ldquo;Enable Recurrence for this Event&amp;rdquo; switch&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Select Frequency&lt;/strong>: Choose how often your event should repeat:&lt;/p>
+&lt;h3>Past Events&lt;span class="hx:absolute hx:-mt-20" id="past-events">&lt;/span>
+&lt;a href="#past-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>View every event already created from this template, sorted by start date. Each row links directly to the event in Organiser Hub (&lt;strong>Organiser&lt;/strong>) and the public &lt;strong>Event page&lt;/strong>.&lt;/p>
+&lt;h3>Recurrence&lt;span class="hx:absolute hx:-mt-20" id="recurrence">&lt;/span>
+&lt;a href="#recurrence" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Control the schedule and reserved spots, then select &lt;strong>Save schedule&lt;/strong>:&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>Weekly&lt;/strong>: Event repeats every week on the same day&lt;/li>
-&lt;li>&lt;strong>Fortnightly&lt;/strong>: Event repeats every two weeks&lt;/li>
-&lt;li>&lt;strong>Monthly&lt;/strong>: Event repeats every month on the same date&lt;/li>
+&lt;li>&lt;strong>Create future events&lt;/strong>: Turn this off to stop creating new events, or turn it back on to extend an ended series.&lt;/li>
+&lt;li>&lt;strong>Frequency&lt;/strong>: Choose &lt;strong>Weekly&lt;/strong>, &lt;strong>Fortnightly&lt;/strong>, or &lt;strong>Monthly&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Number of recurrences&lt;/strong>: Choose how many future events to create (up to 99).&lt;/li>
+&lt;li>&lt;strong>Create days before&lt;/strong>: Choose how many days before each date SPORTSHUB creates the event page (up to &lt;strong>6 days&lt;/strong> for Weekly, &lt;strong>12 days&lt;/strong> for Fortnightly, or &lt;strong>21 days&lt;/strong> for Monthly).&lt;/li>
+&lt;li>&lt;strong>Upcoming dates&lt;/strong>: Preview every scheduled date before saving.&lt;/li>
+&lt;li>&lt;strong>Reserved slots&lt;/strong>: Add an attendee&amp;rsquo;s email address, name, and number of slots to automatically reserve spots for them on each newly created event.&lt;/li>
 &lt;/ul>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Configure Settings&lt;/strong>:&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>Number of recurrences&lt;/strong>: Set how many times the event should repeat (up to 99 times)&lt;/li>
-&lt;li>&lt;strong>Days prior for event creation&lt;/strong>: Choose how many days before each occurrence the event should be automatically created&lt;/li>
-&lt;/ul>
-&lt;/li>
+&lt;h3>Settings&lt;span class="hx:absolute hx:-mt-20" id="settings">&lt;/span>
+&lt;a href="#settings" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Configure default settings for future events (booking status, payments, booking approval, Stripe fees, promo codes, vacancy display, public attendee list, and ticket limits). Changes save automatically.&lt;/p>
+&lt;h2>Delete a Recurring Template&lt;span class="hx:absolute hx:-mt-20" id="delete-a-recurring-template">&lt;/span>
+&lt;a href="#delete-a-recurring-template" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open the recurring template in Organiser Hub.&lt;/li>
+&lt;li>Select &lt;strong>&lt;code>...&lt;/code>&lt;/strong> in the top-right header and choose &lt;strong>Delete template&lt;/strong>.&lt;/li>
+&lt;li>Confirm deletion.&lt;/li>
 &lt;/ol>
-&lt;h2>Recurrence Preview&lt;span class="hx:absolute hx:-mt-20" id="recurrence-preview">&lt;/span>
-&lt;a href="#recurrence-preview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Once configured, you&amp;rsquo;ll see a preview table showing:&lt;/p>
-&lt;ul>
-&lt;li>The sequence number of each occurrence&lt;/li>
-&lt;li>The exact date for each recurring event instance&lt;/li>
+&lt;p>Deleting a template stops future events from being created. Existing events created from that template are not changed or deleted.&lt;/p></description></item><item><title>SPORTSHUB Forms</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/</guid><description>
+&lt;p>SPORTSHUB Forms let you collect player information during checkout, right before payment. You do not need a separate form tool or manual cross-checking.&lt;/p>
+&lt;h2>What You Can Do&lt;span class="hx:absolute hx:-mt-20" id="what-you-can-do">&lt;/span>
+&lt;a href="#what-you-can-do" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>Build reusable forms in &lt;a href="https://www.sportshub.net.au/organiser/v2/forms/gallery" target="_blank" rel="noopener">Organiser Hub → Forms&lt;/a>&lt;/li>
+&lt;li>Attach a form to any event ticket type (or recurring event template)&lt;/li>
+&lt;li>Collect one completed form per ticket during checkout&lt;/li>
+&lt;li>View responses in Organiser Hub and export them to CSV&lt;/li>
 &lt;/ul>
-&lt;p>This preview helps you verify the schedule is correct before saving.&lt;/p>
-&lt;h2>Managing Individual Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="managing-individual-recurring-events">&lt;/span>
-&lt;a href="#managing-individual-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Each recurring event instance can be managed independently. All child recurrences can be viewed in the &amp;ldquo;Past Event&amp;rdquo; tab.&lt;/p>
-&lt;h3>Edit Event Details&lt;span class="hx:absolute hx:-mt-20" id="edit-event-details">&lt;/span>
-&lt;a href="#edit-event-details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>Update event title, description, and information for specific occurrences&lt;/li>
-&lt;li>Modify event dates and times if needed&lt;/li>
-&lt;li>Change venue location for particular instances&lt;/li>
-&lt;li>Adjust participant limits and pricing per event&lt;/li>
-&lt;/ul>
-&lt;h3>Event Settings&lt;span class="hx:absolute hx:-mt-20" id="event-settings">&lt;/span>
-&lt;a href="#event-settings" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>Configure registration settings for each occurrence&lt;/li>
-&lt;li>Set up payment options and promo codes&lt;/li>
-&lt;li>Manage communication preferences&lt;/li>
-&lt;li>Update cancellation policies&lt;/li>
-&lt;/ul>
-&lt;h3>Important Notes&lt;span class="hx:absolute hx:-mt-20" id="important-notes">&lt;/span>
-&lt;a href="#important-notes" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>Changes to one recurring event instance don&amp;rsquo;t automatically apply to others&lt;/li>
-&lt;li>Each occurrence maintains its own participant list and registration data&lt;/li>
-&lt;li>You can modify or cancel individual events without affecting the entire series&lt;/li>
-&lt;/ul>
-&lt;h2>Best Practices for Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="best-practices-for-recurring-events">&lt;/span>
-&lt;a href="#best-practices-for-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
-&lt;li>&lt;strong>Plan Ahead&lt;/strong>: Set appropriate lead times for event creation to give participants time to register&lt;/li>
-&lt;li>&lt;strong>Consistent Scheduling&lt;/strong>: Keep timing consistent across recurring events for participant convenience&lt;/li>
-&lt;li>&lt;strong>Regular Monitoring&lt;/strong>: Check each occurrence individually to ensure details remain accurate&lt;/li>
-&lt;li>&lt;strong>Communication&lt;/strong>: Use the series to establish routine but communicate any changes to specific instances clearly&lt;/li>
-&lt;/ul>
-&lt;h2>Modifying Recurrence Settings&lt;span class="hx:absolute hx:-mt-20" id="modifying-recurrence-settings">&lt;/span>
-&lt;a href="#modifying-recurrence-settings" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>To change recurrence settings for future events:&lt;/p>
-&lt;ol>
-&lt;li>Access the Recurring event template settings from organiser hub, event navigation&lt;/li>
-&lt;li>Modify the recurrence configuration&lt;/li>
-&lt;li>Save changes - this will apply to future occurrences only&lt;/li>
-&lt;li>Existing created events will retain their individual settings&lt;/li>
-&lt;/ol></description></item><item><title>SPORTSHUB Forms</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/</guid><description>
-&lt;p>SPORTSHUB Forms revolutionize how you collect player information and payments for your events. Say goodbye to the hassle of juggling multiple platforms - no more Google Forms for data collection and separate bank transfers for payments. With SPORTSHUB Forms, you can seamlessly collect all the information you need and process payments in one integrated platform.&lt;/p>
-&lt;h2>Why Use SPORTSHUB Forms?&lt;span class="hx:absolute hx:-mt-20" id="why-use-sportshub-forms">&lt;/span>
-&lt;a href="#why-use-sportshub-forms" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>All-in-One Solution&lt;span class="hx:absolute hx:-mt-20" id="all-in-one-solution">&lt;/span>
-&lt;a href="#all-in-one-solution" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Streamlined Process&lt;/strong>: Collect player data and payments simultaneously during event registration&lt;/li>
-&lt;li>&lt;strong>Unified Experience&lt;/strong>: Players complete everything in one smooth checkout flow&lt;/li>
-&lt;li>&lt;strong>No More Manual Work&lt;/strong>: Eliminate the need to cross-reference form responses with payment records&lt;/li>
-&lt;/ul>
-&lt;h3>Benefits for Organisers&lt;span class="hx:absolute hx:-mt-20" id="benefits-for-organisers">&lt;/span>
-&lt;a href="#benefits-for-organisers" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Automatic Data Collection&lt;/strong>: All responses are automatically stored and organized, available for CSV download&lt;/li>
-&lt;li>&lt;strong>Real-time Insights&lt;/strong>: View form responses instantly as players register&lt;/li>
-&lt;li>&lt;strong>Reduced Admin&lt;/strong>: No more chasing payments or manually organizing spreadsheets&lt;/li>
+&lt;h2>Guides&lt;span class="hx:absolute hx:-mt-20" id="guides">&lt;/span>
+&lt;a href="#guides" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>&lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/create-form/" >Create Form&lt;/a>: Build a form and attach it to events.&lt;/li>
+&lt;li>&lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/fill-form/" >Submit Form&lt;/a>: See how players complete forms during checkout.&lt;/li>
+&lt;li>&lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/view-form/" >View Form&lt;/a>: View, add, and export form responses.&lt;/li>
 &lt;/ul></description></item></channel></rss>

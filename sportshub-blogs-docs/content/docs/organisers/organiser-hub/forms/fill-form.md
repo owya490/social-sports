@@ -2,17 +2,21 @@
 title: Filling out a Form
 linkTitle: Submit Form
 weight: 2
+prev: /docs/organisers/organiser-hub/forms/create-form
+next: /docs/organisers/organiser-hub/forms/view-form
 ---
 
-### During Checkout
+## During Checkout
 
 ![form-submit](/images/docs/organisers/organiser-hub/form-submit.png)
-When players register for your event, they'll encounter your custom form as part of their checkout session. The form appears seamlessly integrated into the registration flow, ensuring a smooth user experience.
 
-### One Form Per Ticket
+When a player books a ticket type that has an attached form, SPORTSHUB shows the form step before payment.
 
-Each ticket purchase requires one complete form submission. This ensures you have comprehensive information for every player attending your event, making event management and communication more effective.
+## One Form Per Ticket
 
-### Required Fields and Payment
+Players complete one form for each ticket in their booking. For example, if a player books 2 tickets, they submit 2 forms.
 
-All forms must be filled out (all required fields answered) before the player can progress to the payment step. This ensures data integrity and quality for your sporting events.
+## Required Questions and Session Time
+
+- Players must answer every required question before moving to payment.
+- Players have **15 minutes** to complete forms and payment before the checkout session expires and held tickets are released.

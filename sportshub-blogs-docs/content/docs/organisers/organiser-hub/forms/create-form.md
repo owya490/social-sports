@@ -2,52 +2,46 @@
 title: Creating a Form
 linkTitle: Create Form
 weight: 1
+prev: /docs/organisers/organiser-hub/forms
+next: /docs/organisers/organiser-hub/forms/fill-form
 ---
 
-### Getting Started
+## Create a Form
 
-Creating forms in SPORTSHUB is designed to be intuitive and user-friendly. Access the form builder directly from your Organiser Hub where you can design custom forms tailored to your specific event needs.
 ![form-editor](/images/docs/organisers/organiser-hub/form-editor.png)
 
-### Form Builder Features
+1. Open [Organiser Hub → Forms](https://www.sportshub.net.au/organiser/v2/forms/gallery).
+2. Select **Blank form** to start a new form (or hover over an existing form and select **Edit**).
+3. Enter a **Form title** and optional **Description**.
+4. Add sections using the toolbar:
+   - **Text**: Short written answer.
+   - **Dropdown**: Single-choice list of options.
+   - **Tickbox**: Multi-select checkboxes.
+   - **Image**: Display an image (such as a venue map or sizing chart). Image sections are display-only.
+5. Turn **Required** on or off for each question (questions are optional by default).
+6. Reorder sections by dragging them (or using the up/down arrows on mobile). You can also **Duplicate** or **Delete** any section.
+7. Select **Save**. Use **Preview** to check how players will see the form.
 
-- **Drag-and-Drop Interface**: Easily add and arrange form fields with an intuitive builder
-- **Multiple Section Support**: Organize your form into logical sections for better user experience
-- **Flexible Field Types**: Include text fields, dropdowns, images, and soon more
-- **Custom Validation**: Set required fields and validation rules to ensure data quality
+> [!NOTE]
+> Every **Dropdown** and **Tickbox** question must include at least one non-empty option before you can save.
 
-### Form Sections
-
-Organize your form with different sections such as:
-
-- **Personal Information**: Name, contact details, emergency contacts
-- **Medical Information**: Allergies, medical conditions, fitness levels
-- **Event-Specific Questions**: Skill level, equipment needs, dietary requirements
-- **Legal & Compliance**: Waivers, terms and conditions, photo consent
-- **Additional Services**: Merchandise, catering options, transport
-
-## Attaching Forms to Events
+## Attach a Form to an Event
 
 ![form-attach](/images/docs/organisers/organiser-hub/form-attach.png)
-Once you've created your form, attaching it to an event is straightforward:
 
-1. **Save Your Form**: Complete your form design and save it to your form library
-2. **Navigate to Event Settings**: Go to your event management page (recurring or single event)
-3. **Attach Form**: Select your form from the dropdown menu and attach it to your event
-4. **Configure Settings**: Set whether the form is required or optional for registration
+### Single Events
 
-## Best Practices
+1. Open the event in Organiser Hub.
+2. Select the **Forms** tab.
+3. If your event has multiple ticket types, choose the **Ticket type** from the dropdown.
+4. Choose your saved form from **Select Form** (or select **Change form** if a form is already attached).
 
-### Form Design Tips
+You can attach different forms to different ticket types on the same event.
 
-- **Keep It Relevant**: Only ask for information you actually need
-- **Clear Instructions**: Provide helpful guidance for each section
-- **Logical Flow**: Organize questions in a natural, progressive order
-- **Mobile-Friendly**: Ensure your form works well on all devices
+### Recurring Event Templates
 
-- **Regular Review**: Check form responses regularly to identify any issues
-- **Data Security**: All player data is securely stored and protected
-- **Communication**: Use form data to send targeted, relevant communications
-- **Continuous Improvement**: Update forms based on player feedback and event needs
+1. Open the recurring event template in **Organiser Hub → Recurring events**.
+2. On the **Details** tab, select **Manage tickets**.
+3. Edit or add a ticket type, select a **Registration Form**, and save.
 
-SPORTSHUB Forms transform event registration from a fragmented process into a seamless, professional experience that benefits both organisers and players.
+All future events created from that template inherit the attached form. Existing events do not change.

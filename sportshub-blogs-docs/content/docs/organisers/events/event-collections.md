@@ -1,67 +1,67 @@
 ---
 title: Event Collections
 weight: 4
-prev: /docs/organiser/events/custom-links
-next: /docs/organiser/events/event-settings
+prev: /docs/organisers/events/custom-links
+next: /docs/organisers/events/event-settings
 ---
 
 ## Overview
 
-Event Collections allow you to organize and group related events together into shareable, branded pages. You can bundle individual events and recurring event templates, making it easier to share multiple events with participants and manage themed event series.
+Event Collections group related events and recurring event templates onto one shareable page. Use collections to organise sessions by sport, venue, skill level, or season.
 
-## Creating and Setting Up Your Collection
+## Create a Collection
 
-Navigate to the **Event Collections** section in your [Organiser Hub](https://www.sportshub.net.au/organiser/event/event-collection) under the Events menu and click **"Create Collection"**.
+1. Open [Organiser Hub → Event collections](https://www.sportshub.net.au/organiser/v2/event/event-collection).
+2. Select **Create collection**.
 
 ![event-collection-organiser](/images/docs/organisers/events/event-collection-organiser.png)
 
-### Collection Details
+## Edit Collection Details
 
-- **Name and Description:** Click on the collection name or description to edit them inline. Choose a clear, descriptive name and provide context about what participants can expect.
-- **Image:** Click the collection image area to upload a banner image or choose from previously uploaded images. The image appears on collection cards and at the top of the collection page.
-- **Privacy Settings:** Collections can be set to **Public** or **Private**:
+Open your collection in Organiser Hub and use the **Details** tab:
 
-| Privacy Setting | Description                                                       | Best For                                              |
-| --------------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
-| **Public**      | Visible on your organiser profile page and discoverable by anyone | Showcasing your main event offerings, public programs |
-| **Private**     | Only accessible via direct link—hidden from your profile          | Exclusive events, test collections, limited access    |
+- **Name and description**: Select **Edit details**, update the name or description, and select **Save changes**.
+- **Cover image**: Select **Change photo** to upload a 16:9 image or pick one from your gallery, then select **Save photo**.
+- **Visibility**: Use the **Visibility** switch to choose **Public collection** or **Private collection**:
 
-You can toggle between public and private at any time. All changes are saved automatically when you finish editing.
+| Visibility | Who Can See It |
+| --- | --- |
+| **Public** | Shown on your organiser profile page and accessible by link |
+| **Private** | Hidden from your profile page; accessible by direct link only |
 
-## Adding Events to Your Collection
+You can change visibility between public and private at any time.
 
-### Adding Individual Events
+## Add and Remove Events
 
-Click **"Add Events"** in the Events tab, select the events you want to include (selected events show a checkmark), then click **"Save Selection"**. You can add multiple events at once, and events can belong to multiple collections.
+Open the **Events** tab inside your collection:
 
-### Adding Recurring Event Templates
+### Add Single Events
 
-Switch to the **"Recurring Events"** tab, click **"Add Recurring Events"**, select your recurring event templates, and click **"Save Selection"**.
+1. Select the **Events** sub-tab, then select **Add**.
+2. Tick the events you want to include.
+3. Select **Save selection**.
+
+Events can belong to more than one collection.
+
+### Add Recurring Event Templates
+
+1. Select the **Recurring** sub-tab, then select **Add**.
+2. Tick the recurring templates you want to include.
+3. Select **Save selection**.
 
 > [!IMPORTANT]
-> When you add a recurring event template to a collection, all future events created from that template will automatically be added to the collection. This means you can "set and forget"—your collection stays up-to-date with new recurring events without manual intervention.
+> When you add a recurring event template to a collection, SPORTSHUB automatically adds every future event generated from that template to the collection.
 
-## Managing Your Collection
+### Remove Items
 
-To remove an event or recurring template, hover over the event card and click the trash icon that appears. This only removes it from the collection—the event itself remains active.
+Select **Remove** on an event or recurring template to take it out of the collection. Removing an item from a collection does not delete the event or template.
 
-You can edit collection details at any time by clicking on the name, description, image, or privacy badge. All changes are saved automatically.
+## Share Your Collection
 
-## Sharing Your Collection
+On the **Details** tab, select **Copy** on the collection URL bar or use the **Share** buttons. You can also select **Collection page** in the header to view the public page.
 
-Each collection has a unique, shareable link displayed at the bottom of the collection editor. Click **"Copy"** to copy the link to your clipboard and share it via social media, email, your website, or printed materials.
+The public collection page displays your cover image, description, an interactive calendar, and tabs for **Upcoming Events** and **Past Events**.
 
-> [!TIP]
-> Private collections can only be accessed via the direct link. Public collections are also discoverable on your organiser profile page, making them perfect for showcasing your main event offerings.
+## Delete a Collection
 
-### Collection Page
-
-When someone visits your collection link, they'll see a collection banner, event calendar, and tabs for upcoming and past events with event cards showing details, location, pricing, and availability. This makes it easy for participants to browse and register for multiple related events.
-
-## Best Practices
-
-Organize collections by theme (e.g., "Beginner Classes", "Tournament Series"), location, season, or skill level. Use clear, descriptive names and include key information in descriptions.
-
-You can create as many collections as you need, and events can belong to multiple collections. View all your collections on the main Event Collections page with collection cards showing the image, name, event count, and privacy status.
-
-Event Collections provide a powerful way to organize, share, and manage groups of related events, making it easier for participants to discover and register for your events.
+Open the **Settings** tab inside the collection and select **Delete collection**. Your events and recurring templates remain in your account.

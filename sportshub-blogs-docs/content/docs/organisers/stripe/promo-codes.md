@@ -2,42 +2,36 @@
 title: Promo Codes
 weight: 2
 prev: /docs/organisers/stripe/stripe-setup
-next: /docs/organisers/stripe
+next: /docs/players
 ---
 
 ![promo-codes](/images/docs/organisers/stripe/coupon-codes.jpg)
 
-Promo codes allow you to offer discounts to your event participants. Follow these steps to create and manage promo codes in Stripe.
+Promo codes let players type in a discount code on the Stripe checkout page. Create and manage promo codes in your Stripe dashboard, then turn them on for your SPORTSHUB events.
 
 > [!NOTE]
-> To offer automatic group deals or early bird discounts without a code, use [Promotions](/docs/organisers/events/promotions) in Organiser Hub instead.
+> To offer automatic group deals or early bird discounts without a code, use [Promotions](/docs/organisers/events/promotions/) in Organiser Hub instead.
 
-## Creating Promo Codes in Stripe
+## Create a Promo Code in Stripe
 
-1. **Navigate to Stripe Dashboard**
+1. Open [Stripe Coupons](https://dashboard.stripe.com/coupons/create) (or search for **coupons** in your Stripe dashboard).
+2. Configure your discount:
+   - **Discount type**: Choose a percentage off (for example, 20% off) or a fixed amount off (for example, $10 off).
+   - **Customer-facing promo code**: Create the code players will enter (for example, `EARLY20` or `WELCOME10`).
+   - **Expiry date and usage limits**: Set when the code expires and how many times players can use it.
+3. Save your coupon and promo code in Stripe.
 
-   - Go to [Stripe Coupons](https://dashboard.stripe.com/coupons/create)
-   - Alternatively, search for "coupons" in the Stripe dashboard search bar
-
-2. **Configure Your Promo Code**
-   - **Discount Type**: Choose between:
-     - **Percentage off**: e.g., 20% off
-     - **Fixed amount off**: e.g., $10 off
-   - **Promo Code**: Create a customer-facing code (e.g., "EARLY20", "WELCOME10")
-   - **Expiry Date**: Set when the promo code expires
-   - **Usage Limits**: Control how many times the promo code can be used
-
-## Enabling Promo Codes in SPORTSHUB
+## Turn On Promo Codes in SPORTSHUB
 
 ![promotional-codes-enabled](/images/docs/organisers/stripe/promotional-codes-enabled.png)
 
-To use your Stripe promo codes for SPORTSHUB events:
-
-1. **During Event Creation**: Enable "Promotional Codes" in the event creation form
-2. **Existing Events**: Go to Event Settings and enable promotional codes
+- **When creating a paid event**: Under **Event Options**, select **Accept payments** to open the **Payments** panel, then turn on **Promotional codes**.
+- **On an existing paid event**: Open the event in Organiser Hub, select the **Settings** tab, and turn on **Promotional codes** under **Checkout**.
+- **On a recurring event template**: Open the template's **Settings** tab and turn on **Promotional codes** so future events inherit it.
 
 ## Important Notes
 
-- **Cross-Event Usage**: Promo codes work across all your events, not just specific ones
+- **Applies across your events**: Stripe promo codes work on any of your events where **Promotional codes** is turned on.
 
-> [!WARNING] > **100% Discount Bug**: If you pass application fees to customers, you cannot offer 100% discounts as Stripe doesn't allow this configuration.
+> [!WARNING]
+> **100% discounts with passed-on fees**: If **Pass Stripe fee to customer** is turned on for an event, Stripe does not allow 100% promo code discounts. Turn off **Pass Stripe fee to customer** if you want to offer a 100% Stripe promo code, or use [Promotions](/docs/organisers/events/promotions/) in Organiser Hub.
