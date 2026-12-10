@@ -9,6 +9,9 @@ next: /docs/organisers/stripe
 
 Promo codes allow you to offer discounts to your event participants. Follow these steps to create and manage promo codes in Stripe.
 
+> [!NOTE]
+> To offer automatic group deals or early bird discounts without a code, use [Promotions](/docs/organisers/events/promotions) in Organiser Hub instead.
+
 ## Creating Promo Codes in Stripe
 
 1. **Navigate to Stripe Dashboard**

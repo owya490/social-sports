@@ -2,7 +2,7 @@
 title: Booking Approval
 weight: 6
 prev: /docs/organiser/events/event-settings
-next: /docs/organiser/events
+next: /docs/organisers/events/promotions
 description: Require manual approval for bookings before attendees are confirmed and charged.
 ---
 
