@@ -229,12 +229,12 @@ LOG_QUERIES = {
         'OR textPayload:"Failed to send purchase email")'
     ),
     "reminder_ok": (
-        'resource.labels.service_name="email-reminder" '
+        'resource.labels.service_name=("email-reminder" OR "emailremindercron") '
         'AND (textPayload:"Successfully sent event reminder for eventId=" '
         'OR jsonPayload.message:"Successfully sent event reminder for eventId=")'
     ),
     "reminder_fail": (
-        'resource.labels.service_name="email-reminder" '
+        'resource.labels.service_name=("email-reminder" OR "emailremindercron") '
         'AND (textPayload:"Failed to send event reminder" '
         'OR jsonPayload.message:"Failed to send event reminder")'
     ),

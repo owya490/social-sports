@@ -1,13 +1,16 @@
 package com.functions.emails;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.util.EntityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,7 +104,7 @@ public class EmailClient {
      * @param variables      The email template variables
      * @throws IOException if the email fails to send
      */
-    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email, 
+    static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
                                          Map<String, String> variables) throws IOException {
         if (LOOPS_API_KEY == null) {
             throw new IOException("LOOPS_API_KEY is not set.");
@@ -123,16 +126,16 @@ public class EmailClient {
     private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
         HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
         post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
-        post.setHeader("Content-Type", "application/json");
-        post.setEntity(new StringEntity(jsonBody));
+        post.setEntity(new StringEntity(jsonBody, ContentType.APPLICATION_JSON));
 
         
         try (CloseableHttpResponse response = client.execute(post)) {
-            HttpResponseResult result = new HttpResponseResult(
-                response.getStatusLine().getStatusCode(),
-                response.getStatusLine().getReasonPhrase()
-            );
-            return result;
+            int statusCode = response.getStatusLine().getStatusCode();
+            // A body that fails to read after a success would make callers send the same email again.
+            boolean useReason = (statusCode >= 200 && statusCode < 300) || response.getEntity() == null;
+            return new HttpResponseResult(statusCode, useReason
+                    ? response.getStatusLine().getReasonPhrase()
+                    : EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8));
         } catch (IOException e) {
             logger.error("Failed to send Loops request. Exception: {}", e.getMessage());
             throw e;

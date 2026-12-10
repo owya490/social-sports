@@ -13,6 +13,7 @@ import com.functions.events.models.EventMetadata;
 import com.functions.events.utils.EventsUtils;
 import com.functions.firebase.services.FirebaseService;
 import com.google.api.core.ApiFuture;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
@@ -168,6 +169,20 @@ public class EventsRepository {
             logger.error("Failed to fetch events for organiser: {}", organiserId, e);
             throw new IllegalStateException("Failed to fetch events for organiser: " + organiserId, e);
         }
+    }
+
+    /**
+     * Returns raw documents so that an event with a malformed field does not fail the whole query.
+     */
+    public static List<QueryDocumentSnapshot> getActiveEventsStartingBetween(String visibility, Timestamp from,
+            Timestamp until) throws ExecutionException, InterruptedException {
+        return FirebaseService.getFirestore()
+                .collection(FirebaseService.CollectionPaths.EVENTS)
+                .document(FirebaseService.CollectionPaths.ACTIVE)
+                .collection(visibility)
+                .whereGreaterThanOrEqualTo("startDate", from)
+                .whereLessThan("startDate", until)
+                .get().get().getDocuments();
     }
 
     /**
