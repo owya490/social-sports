@@ -17,7 +17,11 @@ const loadingPhrases = [
   { text: "Crunching the numbers... 📊", emoji: "📊" },
 ];
 
-export function WrappedLoading() {
+interface WrappedLoadingProps {
+  year?: number;
+}
+
+export function WrappedLoading({ year }: WrappedLoadingProps) {
   const [phraseIndex, setPhraseIndex] = useState(0);
 
   useEffect(() => {
@@ -149,7 +153,7 @@ export function WrappedLoading() {
         transition={{ delay: 1 }}
         className="absolute bottom-8 text-center"
       >
-        <p className="text-gray-500 text-xs">SPORTSHUB WRAPPED 2025</p>
+        <p className="text-gray-500 text-xs">{year ? `SPORTSHUB WRAPPED ${year}` : "SPORTSHUB WRAPPED"}</p>
       </motion.div>
     </div>
   );
