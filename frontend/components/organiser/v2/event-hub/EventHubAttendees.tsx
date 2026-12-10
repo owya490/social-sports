@@ -3,8 +3,8 @@
 import Loading from "@/components/loading/Loading";
 import RemoveAttendeeDialog from "@/components/organiser/event/attendee/RemoveAttendeeDialog";
 import { FormResponsesTable } from "@/components/organiser/event/forms/FormResponsesTable";
-import { EventData, EventId, EventMetadata, OrderId, TicketId } from "@/interfaces/EventTypes";
-import { Form, FormId, FormResponse, FormResponseId } from "@/interfaces/FormTypes";
+import { EventData, EventId, OrderId, TicketId } from "@/interfaces/EventTypes";
+import { Form, FormId, FormResponse } from "@/interfaces/FormTypes";
 import { EMPTY_ORDER_DEFAULTS, Order, OrderAndTicketStatus, OrderAndTicketType } from "@/interfaces/OrderTypes";
 import { EMPTY_TICKET, Ticket } from "@/interfaces/TicketTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
@@ -15,7 +15,7 @@ import {
   buildAttendeeEmailList,
 } from "@/services/src/attendee/attendeeCsvUtils";
 import { addAttendee, setAttendeeTickets } from "@/services/src/attendee/attendeeService";
-import { getEventById, getPurchaserEmailHash } from "@/services/src/events/eventsService";
+import { getEventById } from "@/services/src/events/eventsService";
 import {
   getAttachedFormIdsForEvent,
   getSortedEventTicketTypes,
@@ -90,7 +90,6 @@ function countTicketsInOrderMap(
 }
 
 type EventHubAttendeesProps = {
-  eventMetadata: EventMetadata;
   eventId: EventId;
   eventData: EventData;
   setEventVacancy: Dispatch<SetStateAction<number>>;
@@ -131,12 +130,10 @@ function AttendeeFormResponsesPanel({
   order,
   orderTicketsMap,
   eventData,
-  eventMetadata,
 }: {
   order: Order;
   orderTicketsMap: Map<Order, Ticket[]>;
   eventData: EventData;
-  eventMetadata: EventMetadata;
 }) {
   const logger = useMemo(() => new Logger("AttendeeFormResponsesPanel"), []);
   const [loading, setLoading] = useState(true);
@@ -145,30 +142,20 @@ function AttendeeFormResponsesPanel({
     { formId: FormId; form: Form; formResponses: FormResponse[] }[]
   >([]);
 
-  const scopedMap = useMemo(() => {
-    const entry = getEntryFromOrderTicketsMapByOrderId(orderTicketsMap, order.orderId);
-    return entry ? new Map([entry]) : new Map<Order, Ticket[]>();
-  }, [order.orderId, orderTicketsMap]);
+  const scopedEntry = useMemo(
+    () => getEntryFromOrderTicketsMapByOrderId(orderTicketsMap, order.orderId),
+    [order.orderId, orderTicketsMap]
+  );
 
-  const lookups = useMemo(() => {
-    const collected: ReturnType<typeof collectAttendeeFormResponseLookups> = [];
-    const seen = new Set<FormResponseId>();
-    scopedMap.forEach((tickets, scopedOrder) => {
-      const legacyAttendee =
-        eventMetadata.purchaserMap?.[getPurchaserEmailHash(scopedOrder.email)]?.attendees?.[
-          scopedOrder.fullName
-        ];
-      const legacyIds = legacyAttendee?.formResponseIds ?? [];
-      for (const lookup of collectAttendeeFormResponseLookups(eventData, tickets, legacyIds)) {
-        if (seen.has(lookup.formResponseId)) {
-          continue;
-        }
-        seen.add(lookup.formResponseId);
-        collected.push(lookup);
-      }
-    });
-    return collected;
-  }, [eventData, eventMetadata.purchaserMap, scopedMap]);
+  const scopedMap = useMemo(
+    () => (scopedEntry ? new Map([scopedEntry]) : new Map<Order, Ticket[]>()),
+    [scopedEntry]
+  );
+
+  const lookups = useMemo(
+    () => collectAttendeeFormResponseLookups(eventData, scopedEntry?.[1] ?? []),
+    [eventData, scopedEntry]
+  );
 
   useEffect(() => {
     const fetchFormResponses = async () => {
@@ -374,7 +361,6 @@ function AttendeeEditTicketsPanel({
 }
 
 export function EventHubAttendees({
-  eventMetadata,
   eventId,
   eventData,
   setEventVacancy,
@@ -1082,7 +1068,6 @@ export function EventHubAttendees({
             order={panelOrder}
             orderTicketsMap={orderTicketsMap}
             eventData={eventData}
-            eventMetadata={eventMetadata}
           />
         ) : null}
       </EventHubPanel>
