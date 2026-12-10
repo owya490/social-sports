@@ -1,74 +1,60 @@
 ---
 title: Login and Sign-up
 weight: 1
-description: Learn to create your very first SPORTSHUB event!
-prev: /docs/organiser/events
-next: /docs/organiser/events/recurring-events
+description: Create your SPORTSHUB account, log in, and update your profile.
+prev: /docs/organisers
+next: /docs/organisers/events
 ---
 
-Welcome to SPORTSHUB! Creating your account is quick and simple - all you need is an email address to get started.
+You only need one SPORTSHUB account to book events as a player and host events as an organiser.
 
-## One Account, All Features
-
-SPORTSHUB uses a unified account system. Whether you're a player or organiser, you'll have **one account** that lets you:
-
-✅ **Book events** as a player  
-✅ **Create and manage events** as an organiser
-
-## Creating Your Account
-
-### Step 1: Sign Up
+## Create Your Account
 
 ![login-register-buttons](/images/docs/organisers/login-register-buttons.png)
 
-1. Visit [SPORTSHUB](https://www.sportshub.net.au)
-2. Click the **"Register"** button on the homepage
-3. **Or** click **"Login"** and then select **"Register Here"** from the login page
+1. Open [sportshub.net.au/register](https://www.sportshub.net.au/register), or select **Login** and then **Register Here**.
+2. Sign up with **Continue with Google**, or fill in the registration form:
 
-### Step 2: Fill Out the Registration Form
+   ![register-form](/images/docs/organisers/register-form.png)
 
-![register-form](/images/docs/organisers/register-form.png)
-**Required information:**
+   - **Display name**
+   - **Email address**
+   - **Password** and **Repeat password**
 
-- **First name** (this will be your SPORTSHUB username)
-- **Email address** (this will be your login username)
-- **Password** (choose something secure)
+3. If you registered with email and password, open the verification email in your inbox and select the verification link.
 
-### Step 3: Email Verification
+> [!NOTE]
+> Check your spam or junk folder if you do not see the verification email.
 
-1. After submitting the form, you'll receive a **verification email**
-2. **Check your inbox** for the verification link
-3. **⚠️ Important:** Check your **spam and junk folders** if you don't see the email
-4. Click the verification link to activate your account
+Once your account is verified, you can book events and create events.
 
-### Step 4: Account Ready!
+## Log In
 
-Once verified, your SPORTSHUB account is ready to use. You can now:
+1. Open [sportshub.net.au/login](https://www.sportshub.net.au/login).
+2. Enter your **email address** and **password** and select **Sign In**, or select **Continue with Google**.
 
-- Browse and book events as a player
-- Create and manage events as an organiser
+If you forget your password, open [Reset Password](https://www.sportshub.net.au/resetPassword) from the login page.
 
-## Logging In
+## Update Your Profile
 
-### Returning Users
+Open [Profile settings](https://www.sportshub.net.au/profile) to update:
 
-1. Click the **"Login"** button on any SPORTSHUB page
-2. Enter your **email address** and **password**
-3. Click **"Sign In"** to access your account
-
-## Managing Your Profile
-
-Once logged in, you can customize your profile via profile settings.
 ![profile-navigation](/images/docs/organisers/profile-navigation.png)
 
+- **Photo**: Upload or change your profile picture.
+- **Personal details**: Update your name, location, date of birth, and gender.
+- **Public info**: Add your public contact email, phone number, and bio. Players use these details to contact you about events.
+- **Visibility**: Turn **Publicly searchable** on or off to control whether people can find your profile in user search.
+
+Select **Save changes** when you finish.
+
 > [!TIP]
-> If your display photo isn't updating try **close and reopen** your browser completely or **try a different browser**.
+> If a new profile photo does not appear right away, refresh the page or reopen your browser.
 
 ## Need Help?
 
-- **Email not received?** Check spam/junk folders and wait a few minutes
-- **Login issues?** Verify your email and password are correct
-- **Profile problems?** Try the browser troubleshooting steps above
-- **Still stuck?** [Contact our support team](/docs/contact-us)
+- **No verification email?** Check your spam or junk folder and wait a few minutes.
+- **Cannot log in?** Check your email and password, or use [Reset Password](https://www.sportshub.net.au/resetPassword).
+- **Still need help?** [Contact our team](/docs/contact-us/).
 
-Ready to join the SPORTSHUB community? **[Sign up now →](https://www.sportshub.net.au/register)**
+[Sign up on SPORTSHUB](https://www.sportshub.net.au/register)

@@ -1,43 +1,28 @@
 ---
 title: Stripe
-weight: 3
-prev: /docs/organisers/organiser-hub
+weight: 4
+prev: /docs/organisers/organiser-hub/forms/view-form
 next: /docs/organisers/stripe/stripe-setup
 ---
 
 ![stripe](/images/docs/organisers/stripe/stripe.jpg)
 
-## Stripe Payment Processing
+## Stripe Payments
 
-SPORTSHUB uses [Stripe](https://stripe.com) as chosen our payment provider - the world's largest online payments service trusted by millions of businesses globally. This partnership ensures your participants can pay securely and easily while you receive payments reliably.
+SPORTSHUB uses [Stripe](https://stripe.com) to process online card payments and send payouts directly to your bank account.
 
-### Why Stripe Benefits You as an Organiser
+### What Connecting Stripe Gives You
 
-**Trusted Payment Experience**
+- **Online checkout**: Accept major credit and debit cards and digital wallets securely ([PCI DSS Level 1 certified](https://stripe.com/docs/security)).
+- **Direct payouts**: Receive ticket payouts straight to your bank account on your Stripe payout schedule.
+- **Flexible fee handling**: Choose whether players pay card and platform fees at checkout (**Pass Stripe fee to customer**) or you absorb them.
+- **Full payment records**: Manage payouts, transaction history, refunds, and [promo codes](/docs/organisers/stripe/promo-codes/) from your Stripe dashboard.
 
-- Participants feel confident paying with a globally recognized payment system
-- Supports all major credit and debit cards, digital wallets, and local payment methods
-- Instant payment confirmation gives participants immediate booking confidence
+> [!NOTE]
+> Paid tickets on SPORTSHUB must be at least **$0.50 AUD**.
 
-**Secure and Reliable**
+## Next Steps
 
-- Industry-leading security protects both you and your participants
-- [PCI DSS Level 1 certified](https://stripe.com/docs/security) - the highest level of payment security
-- Fraud detection helps prevent chargebacks and disputes
-
-**Simplified Money Management**
-
-- Automatic payouts to your bank account
-- Clear transaction records for easy bookkeeping
-- Transparent fee structure with no hidden costs
-
-### Getting Started with Paid Events
-
-To create paid events on SPORTSHUB, you'll need to complete Stripe onboarding. This quick process verifies your identity and sets up secure payment processing for your events.
-
-**Next Steps:**
-
-- Review our [Stripe Setup Guide](/docs/organisers/stripe/stripe-setup) for detailed onboarding instructions
-- Contact [SPORTSHUB Support](/docs/contact-us) if you have questions about the setup process
-
-Once connected, you can immediately start creating paid events and collecting secure payments from your participants.
+- Follow the [Stripe Setup Guide](/docs/organisers/stripe/stripe-setup/) to connect your account.
+- See [Promo Codes](/docs/organisers/stripe/promo-codes/) to create code-based Stripe discounts, or [Promotions](/docs/organisers/events/promotions/) for automatic discounts in Organiser Hub.
+- [Contact SPORTSHUB](/docs/contact-us/) if you need help with setup.

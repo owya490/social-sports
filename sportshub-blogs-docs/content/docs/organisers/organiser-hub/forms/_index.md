@@ -1,20 +1,22 @@
 ---
 title: SPORTSHUB Forms
 linkTitle: Forms
+weight: 3
+prev: /docs/organisers/organiser-hub/manage-recurring-events
+next: /docs/organisers/organiser-hub/forms/create-form
 ---
 
-SPORTSHUB Forms revolutionize how you collect player information and payments for your events. Say goodbye to the hassle of juggling multiple platforms - no more Google Forms for data collection and separate bank transfers for payments. With SPORTSHUB Forms, you can seamlessly collect all the information you need and process payments in one integrated platform.
+SPORTSHUB Forms let you collect player information during checkout, right before payment. You do not need a separate form tool or manual cross-checking.
 
-## Why Use SPORTSHUB Forms?
+## What You Can Do
 
-### All-in-One Solution
+- Build reusable forms in [Organiser Hub → Forms](https://www.sportshub.net.au/organiser/v2/forms/gallery)
+- Attach a form to any event ticket type (or recurring event template)
+- Collect one completed form per ticket during checkout
+- View responses in Organiser Hub and export them to CSV
 
-- **Streamlined Process**: Collect player data and payments simultaneously during event registration
-- **Unified Experience**: Players complete everything in one smooth checkout flow
-- **No More Manual Work**: Eliminate the need to cross-reference form responses with payment records
+## Guides
 
-### Benefits for Organisers
-
-- **Automatic Data Collection**: All responses are automatically stored and organized, available for CSV download
-- **Real-time Insights**: View form responses instantly as players register
-- **Reduced Admin**: No more chasing payments or manually organizing spreadsheets
+- [Create Form](/docs/organisers/organiser-hub/forms/create-form/): Build a form and attach it to events.
+- [Submit Form](/docs/organisers/organiser-hub/forms/fill-form/): See how players complete forms during checkout.
+- [View Form](/docs/organisers/organiser-hub/forms/view-form/): View, add, and export form responses.

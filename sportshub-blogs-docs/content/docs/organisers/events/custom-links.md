@@ -1,78 +1,58 @@
 ---
 title: Custom Links
 weight: 3
-prev: /docs/organiser/events/recurring-events
-next: /docs/organiser/event-collections
+prev: /docs/organisers/events/recurring-events
+next: /docs/organisers/events/event-collections
 ---
 
 ## Overview
 
-Custom links allow you to create memorable, branded URLs for your events that are much easier to share and remember than the default event ID links. Instead of sharing a long, complex URL, you can create something simple like `https://www.sportshub.net.au/event/<username>/weekly-tennis` that participants can easily type and remember.
+Custom links give your events short, readable URLs that are easier to share than default event IDs. For example:
 
-Custom links are particularly valuable for:
+`https://www.sportshub.net.au/event/<username>/weekly-tennis`
 
-- Regular events that you promote frequently
-- Social media sharing and marketing
-- Recurring events that automatically update to the latest occurrence
+## Create a Custom Link
 
-## Creating Custom Links
+1. Open [Organiser Hub → Custom event links](https://www.sportshub.net.au/organiser/v2/event/custom-links).
+2. Select **Add link**.
+3. Fill in the link details and select **Save**.
 
-Navigate to the **Custom Links** section in your [Organiser Hub](https://www.sportshub.net.au/organiser/event/custom-links) under the Events menu to set up your custom links.
 ![custom-links](/images/docs/organisers/events/custom-links.png)
 
-## Setting Up Your Custom Link
+## Link Fields and Rules
 
-### Custom Link Name
+### Name
 
-Choose a descriptive name for internal reference - this helps you identify the purpose of each custom link in your dashboard.
+Enter a name (3 to 50 characters) to help you identify this link in Organiser Hub.
 
-### Custom Link URL
+### Slug
 
-Create your custom URL following these simple rules:
+The slug is the last part of your URL (`.../event/<username>/<slug>`). It must follow these rules:
 
-- Must be between 3 and 30 characters long
-- Use only lowercase letters, numbers, and hyphens
-- No spaces or special characters allowed
-- Must be unique across the your custom links
+- 3 to 30 characters long
+- Lowercase letters, numbers, and hyphens only
+- No spaces or special characters
+- Cannot start or end with a hyphen (`-`), and cannot contain consecutive hyphens (`--`)
+- Unique across your custom links
 
 **Good examples:** `weekly-tennis`, `friday-soccer`, `badminton-club`
 
-**Avoid:** `Weekly Tennis` (spaces), `TENNIS` (uppercase), `tennis@club` (special characters)
+**Avoid:** `Weekly Tennis` (spaces and uppercase), `tennis@club` (special character), `-tennis` (leading hyphen)
 
-### Link Type Selection
+### What It Opens
 
-Choose between two link types:
+Choose whether the link points to a single event or a recurring series:
 
-| Link Type                     | Description                          | Best For                                              |
-| ----------------------------- | ------------------------------------ | ----------------------------------------------------- |
-| **Event Reference**           | Points to a specific single event    | One-off events, special tournaments, unique occasions |
-| **Recurring Event Reference** | Points to a recurring event template | Regular weekly/monthly activities, ongoing classes    |
+| Type | What It Opens | Best For |
+| --- | --- | --- |
+| **Event** | A single active event (public or private) | One-off sessions or tournaments |
+| **Series** | An active recurring event template | Weekly, fortnightly, or monthly sessions |
 
-### Event Selection
+For a **Series** link, SPORTSHUB automatically redirects players to the latest upcoming event in that series. You can keep sharing the same link without updating it each week.
 
-After choosing your link type, select from:
+## Manage Existing Links
 
-- **Upcoming events** (for event references)
-- **Active recurring templates** (for recurring event references)
+On the **Custom event links** page, you can:
 
-## Benefits of Custom Links
-
-### Automatic Updates
-
-For recurring events, your custom link automatically redirects to the next upcoming event in the series. This means you can share the same link everywhere without constantly updating it.
-
-### Professional Appearance
-
-Your final URL will look like: `https://www.sportshub.net.au/event/username/custom-link`
-
-This creates a clean, professional appearance that builds trust and is easy to share across all your marketing channels.
-
-### Easy Sharing
-
-Custom links are perfect for:
-
-- Social media posts and bios where a consistent link prevents continuous updating
-- A recognisable link that allows your audience to quickly identify which event is which
-- A repeating social sport session where users can bookmark one link and access the new event weekly
-
-Custom links transform complex event URLs into memorable, brandable web addresses that make promoting your events significantly easier.
+- Select the copy icon on any row to copy the full URL
+- Select a link to edit its name, slug, or destination, or select **Delete** to remove it

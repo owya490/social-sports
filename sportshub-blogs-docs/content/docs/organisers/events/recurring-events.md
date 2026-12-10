@@ -1,53 +1,43 @@
 ---
 title: Recurring Events
 weight: 2
-prev: /docs/organiser/events/create-event
-next: /docs/organiser/events/custom-links
+prev: /docs/organisers/events/create-event
+next: /docs/organisers/events/custom-links
 ---
 
 ## Overview
 
-Recurring events are perfect for "set and forget" activities that happen on a regular schedule. Whether you're running weekly training sessions, monthly tournaments, or fortnightly social games, this feature automatically creates events at your chosen intervals, saving you time and ensuring consistency for your participants.
+Recurring events automatically create future event pages on a regular schedule. Use recurring events for weekly social games, fortnightly sessions, or monthly events.
 
-This feature is ideal for:
+## Set Up a Recurring Event
 
-- Regular training sessions or classes
-- Weekly social games
-- Any event that follows a predictable schedule
+1. Open **Create Event** and fill in your event details.
+2. Under **Event Options**, turn on **Recurring** to open the **Recurring event** panel.
+3. Set your schedule options and select **Save recurrence**.
+4. Select **Create Event**.
 
-## Setting Up Recurring Events
-
-Enable recurring events during event creation by accessing the **Additional Settings** section and configuring the recurrence parameters.
-
-## Recurrence Parameters
+## Schedule Options
 
 ![recurring-event-parameters](/images/docs/organisers/events/recurring-event-parameters.png)
 
-| Parameter                 | Description                                                                                                     |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Enable Recurrence**     | Toggle to activate the recurring event feature for this event                                                   |
-| **Recurrence Frequency**  | Choose how often events repeat: Weekly, Fortnightly, or Monthly                                                 |
-| **Number of Recurrences** | Set the total number of events to create (**not including** the initial event)                                  |
-| **Create Days Prior**     | Specify how many days before each event date the event page should be created and become available for bookings |
+| Option | Description |
+| --- | --- |
+| **Frequency** | Choose how often events repeat: **Weekly**, **Fortnightly**, or **Monthly**. |
+| **Number of recurrences** | Choose how many future events to create (1 to 99, not including the first event). |
+| **Create days before** | Choose how many days before each date SPORTSHUB creates the event page for bookings. Maximums: **6 days** (Weekly), **12 days** (Fortnightly), or **21 days** (Monthly). |
 
-## Preview Your Recurring Schedule
+## Preview Your Schedule
 
 ![recurring-event-schedule](/images/docs/organisers/events/recurring-event-schedule.png)
 
-During event creation, you'll see a table showing all future recurrence dates based on your settings. This preview helps you verify the schedule is correct before creating the events.
+The **Upcoming dates** list shows every scheduled date so you can check the schedule before saving.
 
 ## How Recurring Events Work
 
-- **First Event**: Created immediately upon submission and is available for booking right away
-- **Future Events**: Created automatically according to your "Create Days Prior" setting
-- **Consistent Details**: Each recurring event uses the same title, description, images, and settings as your original event
+- **First event**: Created right away when you select **Create Event**.
+- **Future events**: Created automatically according to your **Create days before** setting.
+- **Shared template**: Each new event copies the title, description, images, ticket types, forms, promotions, and settings from the recurring template.
 
-## Managing Recurring Events
+## Manage Your Recurring Series
 
-After creation, you can view and manage your recurring event template through the [Organiser Hub](/docs/organisers/organiser-hub). This allows you to:
-
-- Reference all events in the series
-- Make changes to future events if needed
-- Manage the overall recurring schedule
-
-Recurring events provide a powerful way to maintain regular activities with minimal ongoing effort, ensuring your community always knows when and where to find your events.
+Open **Organiser Hub → Recurring events** to edit the template, reserve spots for regular players, pause future creation, or view past events. See [Manage Recurring Events](/docs/organisers/organiser-hub/manage-recurring-events/) for full steps.

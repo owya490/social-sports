@@ -1,198 +1,130 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SPORTSHUB – How Tos</title><link>https://www.sportshub.net.au/docs/players/how-tos/</link><description>Recent content in How Tos on SPORTSHUB</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><atom:link href="https://www.sportshub.net.au/docs/players/how-tos/index.xml" rel="self" type="application/rss+xml"/><item><title>Event Searching</title><link>https://www.sportshub.net.au/docs/players/how-tos/event-searching/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/players/how-tos/event-searching/</guid><description>
 &lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/search-bar.png" alt="search-bar" loading="lazy" />&lt;/p>
 &lt;h2>How to Search for Events&lt;span class="hx:absolute hx:-mt-20" id="how-to-search-for-events">&lt;/span>
-&lt;a href="#how-to-search-for-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Find the perfect sports events near you with SPORTSHUB&amp;rsquo;s powerful search and filtering tools.&lt;/p>
+&lt;a href="#how-to-search-for-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Use the search bar, sport icons, and filters on the SPORTSHUB home page to find public events.&lt;/p>
 &lt;h3>Quick Search&lt;span class="hx:absolute hx:-mt-20" id="quick-search">&lt;/span>
 &lt;a href="#quick-search" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
-&lt;li>
-&lt;p>&lt;strong>Visit the Dashboard&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Go to &lt;a href="https://www.sportshub.net.au/dashboard" target="_blank" rel="noopener">sportshub.net.au/dashboard&lt;/a>&lt;/li>
-&lt;li>Browse all public available events instantly&lt;/li>
-&lt;/ul>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Use the Search Bar&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Enter event names or keywords&lt;/li>
-&lt;li>Toggle to user search to search for organisers&lt;/li>
-&lt;/ul>
-&lt;ul>
-&lt;li>Hit enter to see matching results&lt;/li>
-&lt;/ul>
-&lt;/li>
+&lt;li>Open &lt;a href="https://www.sportshub.net.au/" target="_blank" rel="noopener">sportshub.net.au&lt;/a>.&lt;/li>
+&lt;li>Browse upcoming public events, or select a sport icon at the top of the page to filter by sport.&lt;/li>
+&lt;li>Use the search bar to search by event name or keyword.&lt;/li>
+&lt;li>Switch the search bar to user search to find an organiser by name or username.&lt;/li>
+&lt;li>Press Enter to view matching results.&lt;/li>
 &lt;/ol>
-&lt;h3>Advanced Filtering&lt;span class="hx:absolute hx:-mt-20" id="advanced-filtering">&lt;/span>
-&lt;a href="#advanced-filtering" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Use our filtering tools to find exactly what you&amp;rsquo;re looking for:&lt;/p>
-&lt;p>&lt;strong>🔥 Sort Events&lt;/strong>&lt;/p>
+&lt;h3>Filters&lt;span class="hx:absolute hx:-mt-20" id="filters">&lt;/span>
+&lt;a href="#filters" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Select &lt;strong>Filters&lt;/strong> to narrow your results, then select &lt;strong>Apply Filters!&lt;/strong>. Select &lt;strong>Clear all&lt;/strong> to reset all filters.&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>HOT&lt;/strong> - Popular and trending events&lt;/li>
-&lt;li>&lt;strong>Price&lt;/strong> - Low to high pricing&lt;/li>
-&lt;li>&lt;strong>Date&lt;/strong> - Upcoming events first&lt;/li>
+&lt;li>&lt;strong>Sort By&lt;/strong>: Sort events by &lt;strong>Hot&lt;/strong>, &lt;strong>Top Rated&lt;/strong>, &lt;strong>Price Ascending&lt;/strong>, &lt;strong>Price Descending&lt;/strong>, &lt;strong>Date Ascending&lt;/strong>, or &lt;strong>Date Descending&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Max Price&lt;/strong>: Move the slider to set a maximum ticket price, or leave it at &lt;strong>$ANY&lt;/strong> to show all prices.&lt;/li>
+&lt;li>&lt;strong>Date Range&lt;/strong>: Select a start and end date to show events within that period.&lt;/li>
 &lt;/ul>
-&lt;p>&lt;strong>💰 Filter by Max Price&lt;/strong>&lt;/p>
+&lt;h3>What Each Event Page Shows&lt;span class="hx:absolute hx:-mt-20" id="what-each-event-page-shows">&lt;/span>
+&lt;a href="#what-each-event-page-shows" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Select an event card to view full details:&lt;/p>
 &lt;ul>
-&lt;li>Set maximum price using the slider&lt;/li>
-&lt;li>Find free events or premium experiences&lt;/li>
+&lt;li>Sport and event description&lt;/li>
+&lt;li>Date and time&lt;/li>
+&lt;li>Location and map (select the map or address to open it in Google Maps)&lt;/li>
+&lt;li>Ticket types, price, and available spots (unless the organiser hides remaining spots)&lt;/li>
+&lt;li>Organiser profile link&lt;/li>
 &lt;/ul>
-&lt;p>&lt;strong>📅 Filter by Start Date Range&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Pick specific date ranges&lt;/li>
-&lt;li>Find weekend events or weekday activities&lt;/li>
-&lt;/ul>
-&lt;p>&lt;strong>📍 Filter by Max Proximity&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Enter your location for proximity search&lt;/li>
-&lt;li>Set maximum distance using the slider&lt;/li>
-&lt;/ul>
-&lt;h3>Search Tips&lt;span class="hx:absolute hx:-mt-20" id="search-tips">&lt;/span>
-&lt;a href="#search-tips" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Be Flexible&lt;/strong>: Try different keywords and locations&lt;/li>
-&lt;li>&lt;strong>Book Early&lt;/strong>: Popular events fill up quickly&lt;/li>
-&lt;li>&lt;strong>Check Regularly&lt;/strong>: New events are added frequently&lt;/li>
-&lt;li>&lt;strong>Use Filters&lt;/strong>: Combine multiple filters for better results&lt;/li>
-&lt;/ul>
-&lt;h3>Event Information&lt;span class="hx:absolute hx:-mt-20" id="event-information">&lt;/span>
-&lt;a href="#event-information" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Each event shows:&lt;/p>
-&lt;ul>
-&lt;li>Sport type and skill level&lt;/li>
-&lt;li>Date, time, and duration&lt;/li>
-&lt;li>Location with map integration&lt;/li>
-&lt;li>Price and available spots&lt;/li>
-&lt;li>Organizer details&lt;/li>
-&lt;/ul>
-&lt;h3>Mobile-Friendly&lt;span class="hx:absolute hx:-mt-20" id="mobile-friendly">&lt;/span>
-&lt;a href="#mobile-friendly" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Search works perfectly on your phone - find and book events on the go!&lt;/p>
 &lt;hr>
-&lt;p>&lt;strong>Start exploring&lt;/strong>: &lt;a href="https://www.sportshub.net.au/dashboard" target="_blank" rel="noopener">Find events near you →&lt;/a>&lt;/p></description></item><item><title>Book an Event</title><link>https://www.sportshub.net.au/docs/players/how-tos/book-an-event/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/players/how-tos/book-an-event/</guid><description>
+&lt;p>&lt;a href="https://www.sportshub.net.au/" target="_blank" rel="noopener">Browse events on SPORTSHUB&lt;/a>&lt;/p></description></item><item><title>Book an Event</title><link>https://www.sportshub.net.au/docs/players/how-tos/book-an-event/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/players/how-tos/book-an-event/</guid><description>
 &lt;h2>How to Book an Event&lt;span class="hx:absolute hx:-mt-20" id="how-to-book-an-event">&lt;/span>
-&lt;a href="#how-to-book-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Booking sports events on SPORTSHUB is quick and secure with our integrated Stripe checkout.&lt;/p>
+&lt;a href="#how-to-book-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>You can book paid and free events directly on SPORTSHUB when the organiser turns on online bookings.&lt;/p>
 &lt;h3>Step-by-Step Booking&lt;span class="hx:absolute hx:-mt-20" id="step-by-step-booking">&lt;/span>
 &lt;a href="#step-by-step-booking" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
 &lt;li>
-&lt;p>&lt;strong>Find Your Event&lt;/strong>&lt;/p>
+&lt;p>&lt;strong>Open an Event&lt;/strong>&lt;/p>
 &lt;ul>
-&lt;li>Browse events on the &lt;a href="https://www.sportshub.net.au/dashboard" target="_blank" rel="noopener">dashboard&lt;/a>&lt;/li>
-&lt;li>Click on any event that interests you&lt;/li>
+&lt;li>Browse events at &lt;a href="https://www.sportshub.net.au/" target="_blank" rel="noopener">sportshub.net.au&lt;/a> or open a direct event link.&lt;/li>
+&lt;li>Review the date, time, location, description, and registration closing time.&lt;/li>
 &lt;/ul>
 &lt;/li>
 &lt;li>
 &lt;p>&lt;strong>Choose Your Tickets&lt;/strong>&lt;/p>
 &lt;ul>
-&lt;li>Select the number of tickets you need&lt;/li>
-&lt;li>Review the event details and price&lt;/li>
+&lt;li>Select a ticket type (if the event has more than one).&lt;/li>
+&lt;li>Select the number of tickets you want.&lt;/li>
+&lt;li>If the organiser has active &lt;a href="https://www.sportshub.net.au/docs/organisers/events/promotions/" >promotions&lt;/a> (such as early bird or group deals), checkout applies them automatically.&lt;/li>
 &lt;/ul>
 &lt;/li>
 &lt;li>
-&lt;p>&lt;strong>Complete Payment Workflow&lt;/strong>
-&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/book-now-button.png" alt="book-now-button" loading="lazy" />&lt;/p>
+&lt;p>&lt;strong>Complete Checkout&lt;/strong>&lt;/p>
+&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/book-now-button.png" alt="book-now-button" loading="lazy" />&lt;/p>
 &lt;ul>
-&lt;li>Click &lt;strong>&amp;ldquo;Book Now&amp;rdquo;&lt;/strong> to proceed to secure checkout&lt;/li>
-&lt;li>Fill out any Forms needed by the organiser&lt;/li>
-&lt;li>Enter your payment details:
-&lt;ul>
-&lt;li>Full name for booking&lt;/li>
-&lt;li>Phone number&lt;/li>
-&lt;li>Payment information&lt;/li>
-&lt;/ul>
-&lt;/li>
-&lt;li>Apply any promotional codes if available&lt;/li>
+&lt;li>Select &lt;strong>Book Now&lt;/strong>.&lt;/li>
+&lt;li>For paid events, review the &lt;strong>Checkout&lt;/strong> summary (including any automatic discounts) and select your payment option.&lt;/li>
+&lt;li>Complete any registration form required by the organiser (one form per ticket).&lt;/li>
+&lt;li>Enter your contact and payment details on the payment page, and enter a promo code if the organiser enabled promo codes.&lt;/li>
 &lt;/ul>
 &lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/stripe-payment-page.png" alt="stripe-payment-page" loading="lazy" />&lt;/p>
 &lt;/li>
 &lt;li>
-&lt;p>&lt;strong>Confirmation&lt;/strong>&lt;/p>
+&lt;p>&lt;strong>Check Your Confirmation Email&lt;/strong>&lt;/p>
 &lt;ul>
-&lt;li>You&amp;rsquo;ll receive an email confirmation immediately from &lt;a href="mailto:info@sportshub.net.au" >info@sportshub.net.au&lt;/a>
-&lt;ul>
-&lt;li>Please check your spam or junk if you do not see the confirmation.&lt;/li>
-&lt;/ul>
-&lt;/li>
-&lt;li>Your booking is secured once payment is processed&lt;/li>
+&lt;li>After payment completes, SPORTSHUB sends a confirmation email from &lt;code>info@sportshub.net.au&lt;/code>.&lt;/li>
+&lt;li>Check your spam or junk folder if you do not see the email.&lt;/li>
 &lt;/ul>
 &lt;/li>
 &lt;/ol>
 &lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/booking-confirmation-email.png" alt="booking-confirmation-email" loading="lazy" />&lt;/p>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>SPORTSHUB holds your tickets as soon as you start checkout. You have &lt;strong>15 minutes&lt;/strong> to complete forms and payment before the session expires and your tickets are released.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div>
 &lt;h3>Events That Require Organiser Approval&lt;span class="hx:absolute hx:-mt-20" id="events-that-require-organiser-approval">&lt;/span>
-&lt;a href="#events-that-require-organiser-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Some events require the organiser to approve your booking before it&amp;rsquo;s confirmed. Here&amp;rsquo;s what to expect:&lt;/p>
+&lt;a href="#events-that-require-organiser-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Some events require the organiser to approve your booking before it is confirmed:&lt;/p>
 &lt;ol>
-&lt;li>&lt;strong>Find your event&lt;/strong> and select your tickets as usual&lt;/li>
-&lt;li>Click &lt;strong>Request to Book&lt;/strong> instead of &lt;strong>Book Now&lt;/strong>&lt;/li>
-&lt;li>You&amp;rsquo;ll see a message that organiser approval is required and that &lt;strong>your card won&amp;rsquo;t be charged until you&amp;rsquo;re approved&lt;/strong>&lt;/li>
-&lt;li>Complete checkout — your card details are collected, but you are not charged yet&lt;/li>
-&lt;li>You&amp;rsquo;ll receive an email confirming your request was submitted&lt;/li>
+&lt;li>Select your ticket type and quantity.&lt;/li>
+&lt;li>Select &lt;strong>Request to Book&lt;/strong>.&lt;/li>
+&lt;li>Review the notice confirming that organiser approval is required and your card will not be charged until the organiser approves your request.&lt;/li>
+&lt;li>Complete any required form and enter your card details. SPORTSHUB places a hold on your card without charging it yet.&lt;/li>
+&lt;li>Check your email for confirmation that your request was submitted.&lt;/li>
 &lt;/ol>
-&lt;p>The organiser has &lt;strong>48 hours&lt;/strong> to review your request. After that:&lt;/p>
+&lt;p>The organiser has &lt;strong>48 hours&lt;/strong> to review your request:&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>If approved&lt;/strong> — your card is charged and you&amp;rsquo;ll receive a booking confirmation&lt;/li>
-&lt;li>&lt;strong>If rejected&lt;/strong> — the hold on your card is released and you won&amp;rsquo;t be charged&lt;/li>
+&lt;li>&lt;strong>Approved&lt;/strong>: Your card is charged and you receive a booking confirmation email.&lt;/li>
+&lt;li>&lt;strong>Declined or not reviewed within 48 hours&lt;/strong>: The hold on your card is released and you are not charged.&lt;/li>
 &lt;/ul>
 &lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
 &lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
 &lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Not all events require approval. If you see &lt;strong>Book Now&lt;/strong>, your booking is confirmed immediately after payment.&lt;/p>&lt;/div>
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>If the booking button says &lt;strong>Book Now&lt;/strong>, your booking is confirmed as soon as payment completes.&lt;/p>&lt;/div>
 &lt;/div>
 &lt;/div>
-&lt;h3>Important Notes&lt;span class="hx:absolute hx:-mt-20" id="important-notes">&lt;/span>
-&lt;a href="#important-notes" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Registration Deadlines&lt;/strong>: Pay attention to registration closing times&lt;/li>
-&lt;li>&lt;strong>Payment Security&lt;/strong>: All payments are processed securely through Stripe&lt;/li>
-&lt;li>&lt;strong>Ticket Limits&lt;/strong>: Events have limited capacity - book early to avoid disappointment
-&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
-&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>We secure you tickets the moment you click book now.&lt;/p>
-&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Your tickets are secured for a &lt;strong>max of 15 minutes&lt;/strong> before your session expires.&lt;/p>&lt;/div>
-&lt;/div>
-&lt;/div>
-&lt;/li>
-&lt;/ul>
-&lt;h3>After Booking&lt;span class="hx:absolute hx:-mt-20" id="after-booking">&lt;/span>
-&lt;a href="#after-booking" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>Check your email for confirmation and event details&lt;/li>
-&lt;li>Add the event to your calendar&lt;/li>
-&lt;li>Contact the organiser if you have questions about the event&lt;/li>
-&lt;/ul>
+&lt;h3>Events Without Online Booking&lt;span class="hx:absolute hx:-mt-20" id="events-without-online-booking">&lt;/span>
+&lt;a href="#events-without-online-booking" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>If an organiser turns off online bookings for an event, the event page shows a &lt;strong>Contact Now&lt;/strong> button instead of &lt;strong>Book Now&lt;/strong>. Select &lt;strong>Contact Now&lt;/strong> to open the organiser&amp;rsquo;s external link or profile page.&lt;/p>
+&lt;h3>Changes and Refunds&lt;span class="hx:absolute hx:-mt-20" id="changes-and-refunds">&lt;/span>
+&lt;a href="#changes-and-refunds" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Event organisers manage bookings, changes, and refunds for their events. If you need to change or cancel a booking, &lt;a href="https://www.sportshub.net.au/docs/players/how-tos/contact-organiser/" >contact the organiser directly&lt;/a>.&lt;/p>
 &lt;hr>
-&lt;p>&lt;strong>Need help?&lt;/strong> &lt;a href="https://www.sportshub.net.au/docs/contact-us/" >Contact support&lt;/a> or reach out to the event organiser directly.&lt;/p></description></item><item><title>Contact Organiser</title><link>https://www.sportshub.net.au/docs/players/how-tos/contact-organiser/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/players/how-tos/contact-organiser/</guid><description>
-&lt;h2>How to Contact an Event Organizer&lt;span class="hx:absolute hx:-mt-20" id="how-to-contact-an-event-organizer">&lt;/span>
-&lt;a href="#how-to-contact-an-event-organizer" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Need to ask questions about an event? Here are two simple ways to get in touch with organizers.&lt;/p>
-&lt;h3>Contact Methods&lt;span class="hx:absolute hx:-mt-20" id="contact-methods">&lt;/span>
-&lt;a href="#contact-methods" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;strong>1. Free Events - Visit Event Link&lt;/strong>&lt;/p>
+&lt;p>&lt;strong>Need help?&lt;/strong> &lt;a href="https://www.sportshub.net.au/docs/contact-us/" >Contact SPORTSHUB&lt;/a> for website issues, or contact the event organiser for event questions.&lt;/p></description></item><item><title>Contact Organiser</title><link>https://www.sportshub.net.au/docs/players/how-tos/contact-organiser/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/players/how-tos/contact-organiser/</guid><description>
+&lt;h2>How to Contact an Event Organiser&lt;span class="hx:absolute hx:-mt-20" id="how-to-contact-an-event-organiser">&lt;/span>
+&lt;a href="#how-to-contact-an-event-organiser" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Use either method below to contact an organiser about an event.&lt;/p>
+&lt;h3>1. Open the Organiser&amp;rsquo;s Profile Page&lt;span class="hx:absolute hx:-mt-20" id="1-open-the-organisers-profile-page">&lt;/span>
+&lt;a href="#1-open-the-organisers-profile-page" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/contact-info.png" alt="contact-info" loading="lazy" />&lt;/p>
+&lt;ol>
+&lt;li>Open the event page and select the organiser&amp;rsquo;s name.&lt;/li>
+&lt;li>View their public email address and phone number on their profile page.&lt;/li>
+&lt;li>Contact them directly.&lt;/li>
+&lt;/ol>
+&lt;h3>2. Use the Contact Now Button (Events Without Online Booking)&lt;span class="hx:absolute hx:-mt-20" id="2-use-the-contact-now-button-events-without-online-booking">&lt;/span>
+&lt;a href="#2-use-the-contact-now-button-events-without-online-booking" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>If an event has online bookings turned off, select &lt;strong>Contact Now&lt;/strong> on the event page. SPORTSHUB opens the organiser&amp;rsquo;s external link (such as WhatsApp or their website) or their SPORTSHUB profile page.&lt;/p>
+&lt;h2>When to Contact the Organiser&lt;span class="hx:absolute hx:-mt-20" id="when-to-contact-the-organiser">&lt;/span>
+&lt;a href="#when-to-contact-the-organiser" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Contact the organiser for questions about a specific event:&lt;/p>
 &lt;ul>
-&lt;li>For free events, click the event link provided&lt;/li>
-&lt;li>This will take you to the organizer&amp;rsquo;s preferred contact method (WhatsApp, website, etc.)&lt;/li>
+&lt;li>Event details, skill level, equipment, or schedule changes&lt;/li>
+&lt;li>Bookings, cancellations, or refunds&lt;/li>
+&lt;li>Directions or parking&lt;/li>
+&lt;li>Special requests&lt;/li>
 &lt;/ul>
-&lt;p>&lt;strong>2. Organizer Profile&lt;/strong>
-&lt;img src="https://www.sportshub.net.au/images/docs/players/how-tos/contact-info.png" alt="contact-info" loading="lazy" />&lt;/p>
+&lt;h2>When to Contact SPORTSHUB&lt;span class="hx:absolute hx:-mt-20" id="when-to-contact-sportshub">&lt;/span>
+&lt;a href="#when-to-contact-sportshub" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Contact SPORTSHUB for platform issues:&lt;/p>
 &lt;ul>
-&lt;li>Go to the organizer&amp;rsquo;s profile page&lt;/li>
-&lt;li>Find their email address and phone number&lt;/li>
-&lt;li>Contact them directly using your preferred method&lt;/li>
-&lt;/ul>
-&lt;h3>When to Contact the Organizer&lt;span class="hx:absolute hx:-mt-20" id="when-to-contact-the-organizer">&lt;/span>
-&lt;a href="#when-to-contact-the-organizer" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;strong>Contact the organizer for anything event-specific:&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Event details, requirements, or changes&lt;/li>
-&lt;li>Skill levels or equipment needed&lt;/li>
-&lt;li>Payments, refunds, or booking issues&lt;/li>
-&lt;li>Directions or parking information&lt;/li>
-&lt;li>Special accommodations&lt;/li>
-&lt;li>Any questions about the event itself&lt;/li>
-&lt;/ul>
-&lt;h3>When to Contact SPORTSHUB&lt;span class="hx:absolute hx:-mt-20" id="when-to-contact-sportshub">&lt;/span>
-&lt;a href="#when-to-contact-sportshub" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;strong>Contact SPORTSHUB for platform-related issues:&lt;/strong>&lt;/p>
-&lt;ul>
-&lt;li>Technical problems with the website&lt;/li>
-&lt;li>Account or login issues&lt;/li>
-&lt;li>General platform questions&lt;/li>
+&lt;li>Website or technical problems&lt;/li>
+&lt;li>Account or login problems&lt;/li>
+&lt;li>General questions about SPORTSHUB&lt;/li>
 &lt;li>Reporting inappropriate content&lt;/li>
 &lt;/ul>
-&lt;h3>Best Practices&lt;span class="hx:absolute hx:-mt-20" id="best-practices">&lt;/span>
-&lt;a href="#best-practices" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Be Specific&lt;/strong>: Clearly state your question or request&lt;/li>
-&lt;li>&lt;strong>Be Polite&lt;/strong>: Remember organizers are often volunteers&lt;/li>
-&lt;li>&lt;strong>Check Event Details First&lt;/strong>: Many questions are answered in the event description&lt;/li>
-&lt;li>&lt;strong>Contact Early&lt;/strong>: Don&amp;rsquo;t wait until the last minute for important questions&lt;/li>
-&lt;/ul>
 &lt;hr>
-&lt;p>&lt;strong>Platform issues?&lt;/strong> &lt;a href="https://www.sportshub.net.au/docs/contact-us/" >Contact SPORTSHUB support&lt;/a> | &lt;strong>Event questions?&lt;/strong> Contact the organizer directly&lt;/p></description></item></channel></rss>
+&lt;p>&lt;strong>Website or account issues?&lt;/strong> &lt;a href="https://www.sportshub.net.au/docs/contact-us/" >Contact SPORTSHUB&lt;/a> | &lt;strong>Event or refund questions?&lt;/strong> Contact the organiser directly.&lt;/p></description></item></channel></rss>

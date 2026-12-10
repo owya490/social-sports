@@ -2,51 +2,30 @@
 title: Events in SPORTSHUB
 linkTitle: Events
 weight: 2
-prev: /docs/organiser
-next: /docs/organiser/create-event
+prev: /docs/organisers/signing-up
+next: /docs/organisers/events/create-event
 sidebar:
   open: true
 ---
 
 ![events-in-sportshub](/images/docs/organisers/events/events-in-sportshub.png)
 
-Events are the core of SPORTSHUB - they're your sports activities, competitions, or social gatherings that participants can discover and join.
+An event in SPORTSHUB is a listing for a sports session, class, league, or tournament that players can find and book.
 
-## What are Events?
-
-> Events in SPORTSHUB are digital representations of your real-world sports activities that participants can discover, book, and attend. They serve as the foundation for building your sports community and managing your activities efficiently.
+## Event Types
 
 SPORTSHUB events can be:
 
-- **Sports activities** (football matches, tennis tournaments, yoga classes)
-- **One-time or recurring** sessions
-- **Free or paid** experiences
-- **Public or private** gatherings
+- **One-time or recurring**: Run a single session or generate future sessions on a schedule.
+- **Free or paid**: Collect online bookings and Stripe payments, or list an event with online bookings turned off.
+- **Public or private**: List public events on the SPORTSHUB home page, or share private events by direct link only.
 
-## Benefits for Organisers
+## Event Guides
 
-### 🎯 **Easy Management**
-
-- Create events in minutes with our intuitive form
-- Manage participant lists and payments automatically
-- Track attendance and collect feedback
-
-### 💰 **Revenue Generation**
-
-- Set ticket prices and collect payments via Stripe
-- Offer promotional codes and discounts
-- Handle refunds and cancellations seamlessly
-
-### 📈 **Growth & Reach**
-
-- Reach local sports enthusiasts through our platform
-- Build a community around your events
-- Access analytics to understand your audience
-
-### ⚡ **Streamlined Operations**
-
-- Automated email notifications to participants
-- Real-time updates and communication tools
-- Mobile-friendly interface for on-the-go management
-
-Get started by creating your first event and watch your sports community grow!
+- [Create Event](/docs/organisers/events/create-event/): Publish a new event.
+- [Recurring Events](/docs/organisers/events/recurring-events/): Set up weekly, fortnightly, or monthly schedules.
+- [Custom Links](/docs/organisers/events/custom-links/): Create short URLs for single events or recurring series.
+- [Event Collections](/docs/organisers/events/event-collections/): Group related events on one shareable page.
+- [Event Settings](/docs/organisers/events/event-settings/): Control registration, checkout, visibility, and ticket limits.
+- [Booking Approval](/docs/organisers/events/booking-approval/): Review booking requests before players are charged.
+- [Promotions](/docs/organisers/events/promotions/): Add automatic group deals and early bird discounts.

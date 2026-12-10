@@ -2,7 +2,7 @@
 title: Promotions
 weight: 7
 prev: /docs/organisers/events/booking-approval
-next: /docs/organisers/events
+next: /docs/organisers/organiser-hub
 description: Create reusable group deals and early bird discounts and apply them automatically to ticket types at checkout.
 ---
 
@@ -46,7 +46,7 @@ New promotions are active immediately.
 ### Single events
 
 1. Open the event in Organiser Hub.
-2. On the **Listing** tab, select **Manage tickets**.
+2. On the **Details** tab, select **Manage tickets**.
 3. Under **Promos**, select **Add**.
 4. Select the **Ticket type** and **Promo**, then select **Add**.
 
