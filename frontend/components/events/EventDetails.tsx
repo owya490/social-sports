@@ -3,14 +3,26 @@
 import EventDescription from "@/components/events/EventDescription";
 import { EventAttendees } from "@/components/events/EventAttendees";
 import { EventData } from "@/interfaces/EventTypes";
+import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes";
 import { Tag } from "@/interfaces/TagTypes";
-import { useEffect } from "react";
+import { Logger } from "@/observability/logger";
+import { getPromosForEvent } from "@/services/src/promos/promosService";
+import { useEffect, useState } from "react";
 import { TagGroup } from "../TagGroup";
 import MobileEventPayment from "../mobile/MobileEventPayment";
 import EventPayment from "./EventPayment";
 import { useEventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
 
 export { DEFAULT_MAX_TICKETS_PER_ORDER } from "@/interfaces/EventTypes";
+
+const eventDetailsLogger = new Logger("EventDetails");
+
+function hasAttachedEventPromos(eventPromos?: EventPromosMap): boolean {
+  if (!eventPromos) {
+    return false;
+  }
+  return Object.values(eventPromos).some((entries) => Array.isArray(entries) && entries.length > 0);
+}
 
 interface EventDetailsProps {
   eventData: EventData;
@@ -21,6 +33,10 @@ interface EventDetailsProps {
 
 export function EventDetails(props: EventDetailsProps) {
   const { eventData, eventTags, setLoading, onEffectiveVacancyChange } = props;
+  const [fetchedPromos, setFetchedPromos] = useState<{
+    eventId: EventData["eventId"];
+    promos: EventResolvedPromosMap;
+  } | null>(null);
 
   const ticketCheckout = useEventTicketTypeCheckout({
     eventId: eventData.eventId,
@@ -33,6 +49,38 @@ export function EventDetails(props: EventDetailsProps) {
   useEffect(() => {
     onEffectiveVacancyChange?.(ticketCheckout.effectiveVacancy);
   }, [ticketCheckout.effectiveVacancy, onEffectiveVacancyChange]);
+
+  const shouldFetchPromos =
+    eventData.isActive &&
+    eventData.paymentsActive &&
+    hasAttachedEventPromos(eventData.eventPromos);
+
+  useEffect(() => {
+    if (!shouldFetchPromos) {
+      return;
+    }
+
+    let isActive = true;
+    getPromosForEvent(eventData.eventId)
+      .then((resolved) => {
+        if (isActive) {
+          setFetchedPromos({ eventId: eventData.eventId, promos: resolved });
+        }
+      })
+      .catch((error) => {
+        eventDetailsLogger.warn(`Failed to load promos for event ${eventData.eventId}: ${error}`);
+        if (isActive) {
+          setFetchedPromos({ eventId: eventData.eventId, promos: {} });
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [eventData.eventId, shouldFetchPromos]);
+
+  const promosByTicketType =
+    shouldFetchPromos && fetchedPromos?.eventId === eventData.eventId ? fetchedPromos.promos : {};
 
   return (
     <div className="flex justify-center w-full px-2 md:px-0">
@@ -59,6 +107,7 @@ export function EventDetails(props: EventDetailsProps) {
               organiser={eventData.organiser}
               supportedPaymentProviders={eventData.supportedPaymentProviders}
               eventPromos={eventData.eventPromos}
+              promosByTicketType={promosByTicketType}
             />
           </div>
 
@@ -96,6 +145,7 @@ export function EventDetails(props: EventDetailsProps) {
               organiser={eventData.organiser}
               supportedPaymentProviders={eventData.supportedPaymentProviders}
               eventPromos={eventData.eventPromos}
+              promosByTicketType={promosByTicketType}
             />
           </div>
         </div>

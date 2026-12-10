@@ -22,7 +22,8 @@ import { useState } from "react";
 import BookingButton from "../events/BookingButton";
 import ContactEventButton from "../events/ContactEventButton";
 import TicketCountSelect from "../events/TicketCountSelect";
-import { EventPromosMap } from "@/interfaces/PromoTypes";
+import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes";
+import { formatGroupDealHint, getEarlyBirdPricePreview } from "@/services/src/promos/promoFormatters";
 import TicketTypeSelect from "../events/TicketTypeSelect";
 import { EventTicketTypeCheckout } from "../events/useEventTicketTypeCheckout";
 
@@ -46,6 +47,7 @@ interface MobileEventPaymentProps {
   organiser: PublicUserData;
   supportedPaymentProviders: PaymentProvider[];
   eventPromos?: EventPromosMap;
+  promosByTicketType?: EventResolvedPromosMap;
 }
 
 export default function MobileEventPayment(props: MobileEventPaymentProps) {
@@ -85,6 +87,14 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
   const eventRegistrationClosed = Timestamp.now() > registrationEndDate || paused;
   const bookingMaintenanceActive = isBookingMaintenanceActive();
   const eventFullySoldOut = props.vacancy === 0 && typeSoldOut;
+  const showPromos =
+    !bookingMaintenanceActive && !eventRegistrationClosed && !eventInPast && props.isPaymentsActive && !isFree;
+  const selectedTypePromos =
+    showPromos && effectiveEventTicketTypeId
+      ? (props.promosByTicketType?.[effectiveEventTicketTypeId] ?? [])
+      : [];
+  const earlyBirdPreview = showPromos ? getEarlyBirdPricePreview(effectivePrice, selectedTypePromos) : null;
+  const groupDealHint = showPromos ? formatGroupDealHint(selectedTypePromos, attendeeCount) : null;
 
   return (
     <div className="py-4 px-2">
@@ -109,9 +119,25 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
           <MapPinIcon className="w-5 h-5 shrink-0 text-gray-500 group-active:text-gray-700" />
           <span className="underline leading-5">{props.location}</span>
         </a>
-        <div className="flex items-center gap-2.5 text-gray-700">
-          <CurrencyDollarIcon className="w-5 h-5 text-gray-500" />
-          <p className="text-sm font-medium leading-5">{getEventPriceDisplay(effectivePrice, true)}</p>
+        <div>
+          <div className="flex items-baseline gap-2.5 text-gray-700">
+            <CurrencyDollarIcon className="w-5 h-5 text-gray-500 self-center shrink-0" />
+            {earlyBirdPreview ? (
+              <>
+                <p className="text-sm font-semibold text-core-text leading-5">
+                  {getEventPriceDisplay(earlyBirdPreview.discountedUnitPriceCents, true)}
+                </p>
+                <p className="text-xs text-gray-400 line-through leading-5">
+                  {getEventPriceDisplay(effectivePrice)}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm font-medium leading-5">{getEventPriceDisplay(effectivePrice, true)}</p>
+            )}
+          </div>
+          {earlyBirdPreview?.endsAtLabel ? (
+            <p className="mt-1 pl-[30px] text-xs text-gray-500">Early bird until {earlyBirdPreview.endsAtLabel}</p>
+          ) : null}
         </div>
       </div>
 
@@ -183,6 +209,7 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
                     selectedTypeId={selectedTypeId}
                     onChange={handleTicketTypeChange}
                     className="mb-3 !text-black"
+                    promosByTicketType={showPromos ? props.promosByTicketType : undefined}
                   />
                 )}
                 {typeSoldOut ? (
@@ -218,11 +245,9 @@ export default function MobileEventPayment(props: MobileEventPaymentProps) {
                         className="flex-1 py-2 px-6 bg-black text-white font-semibold rounded-xl active:bg-white active:text-black border-[1px] border-black transition-colors duration-200 text-sm"
                       />
                     </div>
-                    {props.bookingApprovalEnabled && (
-                      <p className="text-xs text-gray-600 mt-2 text-center">
-                        Organiser approval required. Your card won&apos;t be charged until you&apos;re approved.
-                      </p>
-                    )}
+                    {groupDealHint ? (
+                      <p className="mt-2 text-xs text-gray-500">{groupDealHint}</p>
+                    ) : null}
                   </>
                 )}
               </>
