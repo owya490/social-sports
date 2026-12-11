@@ -11,6 +11,7 @@ import { FormId } from "@/interfaces/FormTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
+import { AnalyticsEvent, trackEvent } from "@/services/src/analytics/analyticsService";
 import { updateEventById } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
@@ -75,6 +76,7 @@ export function EventHubTicketTypesEditor({
           ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
           ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
         });
+        trackEvent(AnalyticsEvent.ORGANISER_EVENT_EDIT, { event_id: eventId, field: "ticket_types" });
         bustOrganiserEventsCache();
       }
       setEventTicketTypes(nextTypes);
