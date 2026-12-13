@@ -185,13 +185,13 @@ export function WrappedSlideshow({
       onClick={handleStageClick}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`relative flex min-h-[100dvh] w-full flex-col justify-between overflow-hidden transition-colors duration-500 ${palette.stageBg} ${palette.textPrimary} ${className}`}
+      className={`relative flex min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] w-full flex-col justify-between overflow-hidden transition-colors duration-500 ${palette.stageBg} ${palette.textPrimary} ${className}`}
     >
       <CourtBackdrop slideId={currentSlide.id} theme={currentSlide.theme} />
-      {(currentSlide.id === "summary" || currentSlide.id === "persona") && !reduceMotion && <Confetti />}
+      {currentSlide.id === "summary" && !reduceMotion && <Confetti />}
 
       {/* Top story progress bars + header controls */}
-      <header className="relative z-20 mx-auto w-full max-w-4xl px-4 pt-4 sm:px-6 sm:pt-6">
+      <header className="relative z-20 mx-auto w-full max-w-4xl px-4 pt-5 sm:px-6 sm:pt-7">
         <div
           className="flex items-center gap-1.5"
           role="tablist"
@@ -236,7 +236,7 @@ export function WrappedSlideshow({
           })}
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-3">
+        <div className="mt-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             {mode === "private" ? (
               <Link

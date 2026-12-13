@@ -16,14 +16,46 @@ describe("buildWrappedSlides", () => {
       "sports",
       "biggest-hit",
       "mvps",
-      "persona",
       "box-office",
-      "savings",
+      "fees-saved",
+      "time-saved",
       "summary",
+    ]);
+
+    expect(slides.map((slide) => slide.kicker)).toEqual([
+      "Wrapped",
+      "Sessions",
+      "Attendance",
+      "Busiest Times",
+      "Top Sport",
+      "Event of the Year",
+      "Top Regulars",
+      "Revenue",
+      "Fees Saved",
+      "Bookkeeping",
+      "Summary",
     ]);
   });
 
-  it("omits empty metric slides and keeps intro and summary", () => {
+  it("includes fees-saved and time-saved independently", () => {
+    const feesOnlySlides = buildWrappedSlides({
+      ...mockWrappedData,
+      feesSavedVsEventbrite: 25000,
+      minutesSavedBookkeeping: 0,
+    });
+    expect(feesOnlySlides.map((slide) => slide.id)).toContain("fees-saved");
+    expect(feesOnlySlides.map((slide) => slide.id)).not.toContain("time-saved");
+
+    const timeOnlySlides = buildWrappedSlides({
+      ...mockWrappedData,
+      feesSavedVsEventbrite: 0,
+      minutesSavedBookkeeping: 120,
+    });
+    expect(timeOnlySlides.map((slide) => slide.id)).not.toContain("fees-saved");
+    expect(timeOnlySlides.map((slide) => slide.id)).toContain("time-saved");
+  });
+
+  it("omits empty metric slides and ignores longestStreakWeeks for rhythm", () => {
     const minimalData: SportshubWrapped = {
       ...mockWrappedData,
       eventsCreated: 0,
@@ -48,7 +80,7 @@ describe("buildWrappedSlides", () => {
       busiestMonthEvents: null,
       favoriteDayOfWeek: null,
       favoriteTimeSlot: null,
-      longestStreakWeeks: null,
+      longestStreakWeeks: 14,
       sportsBreakdown: null,
     };
 
@@ -59,19 +91,19 @@ describe("buildWrappedSlides", () => {
 });
 
 describe("WrappedSlideshow", () => {
-  it("renders the 2026 intro slide and story progress bar", () => {
+  it("renders the 2026 intro slide and story progress bar without flavor copy", () => {
     const markup = renderToStaticMarkup(<WrappedSlideshow data={mockWrappedData} year={2026} mode="private" />);
 
-    expect(markup).toContain("SPORTSHUB · SEASON 2026");
+    expect(markup).toContain("SPORTSHUB WRAPPED 2026");
     expect(markup).toContain("Sydney Social Sports");
-    expect(markup).toContain("WRAPPED 2026");
-    expect(markup).toContain("Let&#x27;s play");
+    expect(markup).toContain("View Wrapped");
+    expect(markup).not.toContain("Your biggest rallies");
   });
 
-  it("renders the dedicated persona reveal slide", () => {
-    const markup = renderToStaticMarkup(
+  it("renders straightforward copy across metric, admin, and summary slides", () => {
+    const eventsMarkup = renderToStaticMarkup(
       <WrappedSlideView
-        slideId="persona"
+        slideId="events"
         data={mockWrappedData}
         year={2026}
         mode="private"
@@ -79,16 +111,149 @@ describe("WrappedSlideshow", () => {
         onReplay={() => {}}
       />
     );
+    expect(eventsMarkup).toContain("You organised");
+    expect(eventsMarkup).toContain("sessions in 2026");
+    expect(eventsMarkup).toContain("Hours Hosted");
+    expect(eventsMarkup).toContain("312 hours");
+    expect(eventsMarkup).toContain("Sold-Out Sessions");
+    expect(eventsMarkup).not.toContain("Court Time");
+    expect(eventsMarkup).not.toContain("soccer matches");
+    expect(eventsMarkup).not.toContain("Hot Streak");
 
-    expect(markup).toContain("Sellout Captain");
-    expect(markup).toContain("FULL HOUSE");
+    const crowdMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="crowd"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(crowdMarkup).toContain("Tickets booked in 2026");
+    expect(crowdMarkup).toContain("Unique Players");
+    expect(crowdMarkup).toContain("Average Turnout");
+    expect(crowdMarkup).not.toContain("Stand Up");
+    expect(crowdMarkup).not.toContain("full teams");
+    expect(crowdMarkup).not.toContain("Came Back For More");
+
+    const rhythmMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="rhythm"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(rhythmMarkup).toContain("Your Busiest Day");
+    expect(rhythmMarkup).toContain("Peak Month");
+    expect(rhythmMarkup).not.toContain("group chat");
+    expect(rhythmMarkup).not.toContain("UNBROKEN STREAK");
+
+    const sportsMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="sports"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(sportsMarkup).toContain("#1 Sport");
+    expect(sportsMarkup).toContain("Volleyball");
+    expect(sportsMarkup).not.toContain("locked in");
+    expect(sportsMarkup).not.toContain("Your top pick");
+
+    const biggestHitMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="biggest-hit"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(biggestHitMarkup).toContain("Event of the Year");
+    expect(biggestHitMarkup).toContain("Summer Beach Volleyball Championship");
+    expect(biggestHitMarkup).not.toContain("Match of the Year");
+    expect(biggestHitMarkup).not.toContain("#1 Hit");
+
+    const boxOfficeMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="box-office"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(boxOfficeMarkup).toContain("collected with instant payouts");
+    expect(boxOfficeMarkup).toContain("Event Page Views");
+    expect(boxOfficeMarkup).toContain("Average Ticket Price");
+    expect(boxOfficeMarkup).not.toContain("Box Office");
+
+    const feesSavedMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="fees-saved"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(feesSavedMarkup).toContain("Fees Saved");
+    expect(feesSavedMarkup).toContain("$4,843");
+    expect(feesSavedMarkup).toContain("saved in platform fees");
+
+    const timeSavedMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="time-saved"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(timeSavedMarkup).toContain("Bookkeeping Skipped");
+    expect(timeSavedMarkup).toContain("72 hours");
+    expect(timeSavedMarkup).toContain("of manual bookkeeping skipped");
+
+    const summaryMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="summary"
+        data={{ ...mockWrappedData, sportsBreakdown: null }}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(summaryMarkup).toContain("Hours Hosted");
+    expect(summaryMarkup).not.toContain("Court Hours");
+    expect(summaryMarkup).not.toContain("Sellout Captain");
+    expect(summaryMarkup).not.toContain("Best-effort stats");
   });
 
-  it("hides attendee emails on the public podium slide and shows them on the private slide", () => {
+  it("renders top 10 regulars and hides attendee emails on public slides while showing them on private slides", () => {
+    const dataWithExtraAttendee: SportshubWrapped = {
+      ...mockWrappedData,
+      topRegularAttendees: [
+        ...mockWrappedData.topRegularAttendees,
+        { name: "Extra Eleventh", email: "eleventh@example.com", attendanceCount: 10 },
+      ],
+    };
+
     const publicMarkup = renderToStaticMarkup(
       <WrappedSlideView
         slideId="mvps"
-        data={mockWrappedData}
+        data={dataWithExtraAttendee}
         year={2026}
         mode="public"
         username="sydneysocial"
@@ -99,7 +264,7 @@ describe("WrappedSlideshow", () => {
     const privateMarkup = renderToStaticMarkup(
       <WrappedSlideView
         slideId="mvps"
-        data={mockWrappedData}
+        data={dataWithExtraAttendee}
         year={2026}
         mode="private"
         onNext={() => {}}
@@ -107,8 +272,20 @@ describe("WrappedSlideshow", () => {
       />
     );
 
-    expect(publicMarkup).toContain("Michael Chen");
-    expect(publicMarkup).not.toContain("michael.chen@example.com");
-    expect(privateMarkup).toContain("michael.chen@example.com");
+    expect(publicMarkup).toContain("Top Regulars");
+    expect(publicMarkup).not.toContain("Clubhouse Podium");
+
+    for (let rank = 1; rank <= 10; rank += 1) {
+      expect(publicMarkup).toContain(`#${rank}`);
+    }
+    for (const attendee of mockWrappedData.topRegularAttendees) {
+      expect(publicMarkup).toContain(attendee.name);
+      expect(publicMarkup).not.toContain(attendee.email);
+      expect(privateMarkup).toContain(attendee.name);
+      expect(privateMarkup).toContain(attendee.email);
+    }
+
+    expect(publicMarkup).not.toContain("Extra Eleventh");
+    expect(privateMarkup).not.toContain("eleventh@example.com");
   });
 });

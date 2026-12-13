@@ -1,10 +1,8 @@
-import { mockWrappedData } from "@/interfaces/WrappedTypes";
 import {
   formatDate,
   formatSportLabel,
   getCurrentSydneyYear,
   getDefaultWrappedDateRange,
-  getOrganiserArchetype,
   MIN_WRAPPED_YEAR,
   parseWrappedYear,
   usesWrappedSlideshow,
@@ -55,25 +53,5 @@ describe("wrappedUtils year helpers", () => {
     expect(formatSportLabel("volleyball")).toBe("Volleyball");
     expect(formatSportLabel("touch-rugby")).toBe("Touch Rugby");
     expect(formatSportLabel("   ")).toBe("Social Sport");
-  });
-
-  it("assigns organiser archetypes from clubhouse stats", () => {
-    expect(getOrganiserArchetype(mockWrappedData).title).toBe("Sellout Captain");
-    expect(
-      getOrganiserArchetype({
-        ...mockWrappedData,
-        soldOutEvents: 0,
-        longestStreakWeeks: 12,
-      }).title
-    ).toBe("Iron Streak");
-    expect(
-      getOrganiserArchetype({
-        ...mockWrappedData,
-        soldOutEvents: 0,
-        longestStreakWeeks: 2,
-        repeatAttendeeRate: 20,
-        favoriteTimeSlot: "Morning",
-      }).title
-    ).toBe("Dawn Patrol");
   });
 });

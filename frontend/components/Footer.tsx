@@ -3,18 +3,29 @@
 import { LightBulbIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ReactNode } from "react";
 
 // Routes where the footer should be hidden (as regex patterns)
-const HIDDEN_FOOTER_ROUTES = [
+export const HIDDEN_FOOTER_ROUTES = [
   /^\/login$/,
   /^\/register$/,
   /^\/organiser\/wrapped/, // Organiser wrapped page
   /^\/user\/[^/]+\/wrapped/, // Public wrapped page (/user/*/wrapped)
 ];
 
-const shouldHideFooter = (pathname: string): boolean => {
+export function shouldHideFooter(pathname: string | null): boolean {
+  if (!pathname) {
+    return false;
+  }
   return HIDDEN_FOOTER_ROUTES.some((pattern) => pattern.test(pathname));
-};
+}
+
+/** Omit footer padding on hidden-footer routes so (footer)/layout.tsx can remain a server component. */
+export function FooterContentWrapper({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+
+  return <div className={shouldHideFooter(pathname) ? undefined : "pb-[var(--footer-height)]"}>{children}</div>;
+}
 
 export default function Footer() {
   const pathname = usePathname();

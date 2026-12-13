@@ -36,7 +36,7 @@ export function WrappedLoading({ year }: WrappedLoadingProps) {
 
   return (
     <div
-      className={`h-screen flex flex-col items-center justify-center px-6 -mt-[var(--navbar-height)] ${
+      className={`relative min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex flex-col items-center justify-center px-6 ${
         isClubhouseEdition ? "bg-[#0A0A0A]" : "bg-gradient-to-br from-gray-900 via-black to-gray-900"
       }`}
     >

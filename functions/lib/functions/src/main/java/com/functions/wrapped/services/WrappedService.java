@@ -370,13 +370,13 @@ public class WrappedService {
     }
 
     /**
-     * Calculates the top 5 regular attendees for the organiser's events.
-     * Groups by email and uses the most frequently appearing fullName for each email.
+     * Calculates the top 10 regular attendees for the organiser's events.
+     * Groups orders by email and selects the most frequent fullName for each email.
      *
      * @param eventOrderTicketMap Map of EventId -> Map<Order, List<Ticket>>
-     * @return List of top 5 attendees sorted by ticket count descending
+     * @return List of up to 10 top attendees sorted by ticket count descending
      */
-    private static List<TopAttendee> calculateTopRegularAttendees(
+    static List<TopAttendee> calculateTopRegularAttendees(
             Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap) {
         
         if (eventOrderTicketMap == null || eventOrderTicketMap.isEmpty()) {
@@ -427,7 +427,7 @@ public class WrappedService {
                     return new TopAttendee(mostFrequentName, email, data.totalTickets);
                 })
                 .sorted((a, b) -> Integer.compare(b.getAttendanceCount(), a.getAttendanceCount()))
-                .limit(5)
+                .limit(10)
                 .toList();
     }
 

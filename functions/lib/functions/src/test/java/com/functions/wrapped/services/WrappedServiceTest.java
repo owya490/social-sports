@@ -7,8 +7,10 @@ import static org.junit.Assert.assertTrue;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.Test;
 
@@ -18,6 +20,7 @@ import com.functions.tickets.models.Order;
 import com.functions.tickets.models.Ticket;
 import com.functions.wrapped.models.SportshubWrappedData.DateRange;
 import com.functions.wrapped.models.SportshubWrappedData.SportBreakdown;
+import com.functions.wrapped.models.SportshubWrappedData.TopAttendee;
 import com.google.cloud.Timestamp;
 
 public class WrappedServiceTest {
@@ -26,6 +29,17 @@ public class WrappedServiceTest {
     private static Timestamp sydneyTimestamp(int year, int month, int day, int hour, int minute) {
         ZonedDateTime zdt = ZonedDateTime.of(year, month, day, hour, minute, 0, 0, SYDNEY);
         return Timestamp.ofTimeSecondsAndNanos(zdt.toEpochSecond(), 0);
+    }
+
+    private static Order orderWithTickets(String orderId, String email, String fullName, int ticketCount) {
+        Order order = new Order();
+        order.setOrderId(orderId);
+        order.setEmail(email);
+        order.setFullName(fullName);
+        order.setTickets(IntStream.range(0, ticketCount)
+                .mapToObj(i -> orderId + "-ticket-" + i)
+                .toList());
+        return order;
     }
 
     private static EventData eventAt(
@@ -98,6 +112,63 @@ public class WrappedServiceTest {
 
         assertEquals(3, result.uniqueAttendees());
         assertEquals(33, result.repeatAttendeeRate());
+    }
+
+    @Test
+    public void calculateTopRegularAttendees_returnsTopTenSortedDescendingWhenMoreThanTenExist() {
+        Map<Order, List<Ticket>> event1Orders = new HashMap<>();
+        Map<Order, List<Ticket>> event2Orders = new HashMap<>();
+
+        int[] counts = {4, 11, 2, 9, 12, 6, 1, 8, 10, 3, 7, 5};
+        for (int i = 0; i < counts.length; i++) {
+            int count = counts[i];
+            String email = "player" + count + "@example.com";
+            String name = "Player " + count;
+            Order order = orderWithTickets("ord-" + i, email, name, count);
+            if (i % 2 == 0) {
+                event1Orders.put(order, List.of());
+            } else {
+                event2Orders.put(order, List.of());
+            }
+        }
+
+        List<TopAttendee> topAttendees = WrappedService.calculateTopRegularAttendees(
+                Map.of("evt-1", event1Orders, "evt-2", event2Orders));
+
+        assertEquals(10, topAttendees.size());
+        for (int rank = 0; rank < 10; rank++) {
+            int expectedCount = 12 - rank;
+            TopAttendee attendee = topAttendees.get(rank);
+            assertEquals("Player " + expectedCount, attendee.getName());
+            assertEquals("player" + expectedCount + "@example.com", attendee.getEmail());
+            assertEquals(expectedCount, attendee.getAttendanceCount());
+        }
+    }
+
+    @Test
+    public void calculateTopRegularAttendees_returnsAllSortedWhenFewerThanTenExist() {
+        Map<Order, List<Ticket>> event1Orders = Map.of(
+                orderWithTickets("ord-1", "cara@example.com", "Cara", 2),
+                List.of(),
+                orderWithTickets("ord-2", "alice@example.com", "Alice", 5),
+                List.of());
+        Map<Order, List<Ticket>> event2Orders = Map.of(
+                orderWithTickets("ord-3", "bob@example.com", "Bob", 4),
+                List.of(),
+                orderWithTickets("ord-4", "alice@example.com", "Alice", 3),
+                List.of());
+
+        List<TopAttendee> topAttendees = WrappedService.calculateTopRegularAttendees(
+                Map.of("evt-1", event1Orders, "evt-2", event2Orders));
+
+        assertEquals(3, topAttendees.size());
+        assertEquals("alice@example.com", topAttendees.get(0).getEmail());
+        assertEquals(8, topAttendees.get(0).getAttendanceCount());
+        assertEquals("bob@example.com", topAttendees.get(1).getEmail());
+        assertEquals(4, topAttendees.get(1).getAttendanceCount());
+        assertEquals("cara@example.com", topAttendees.get(2).getEmail());
+        assertEquals(2, topAttendees.get(2).getAttendanceCount());
+        assertTrue(WrappedService.calculateTopRegularAttendees(Map.of()).isEmpty());
     }
 
     @Test

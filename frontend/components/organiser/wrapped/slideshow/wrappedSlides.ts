@@ -8,9 +8,9 @@ export type WrappedSlideId =
   | "sports"
   | "biggest-hit"
   | "mvps"
-  | "persona"
   | "box-office"
-  | "savings"
+  | "fees-saved"
+  | "time-saved"
   | "summary";
 
 export type WrappedSlideTheme = "stadium" | "chalk" | "yellow" | "hardcourt" | "white" | "coral" | "podium" | "sky" | "turf";
@@ -28,54 +28,51 @@ export function hasPositiveValue(value: number | null | undefined): value is num
 }
 
 export function buildWrappedSlides(data: SportshubWrapped): WrappedSlideDefinition[] {
-  const slides: WrappedSlideDefinition[] = [{ id: "intro", kicker: "Season Pass", theme: "stadium" }];
+  const slides: WrappedSlideDefinition[] = [{ id: "intro", kicker: "Wrapped", theme: "stadium" }];
 
   if (hasPositiveValue(data.eventsCreated)) {
-    slides.push({ id: "events", kicker: "On Court", theme: "chalk" });
+    slides.push({ id: "events", kicker: "Sessions", theme: "chalk" });
   }
 
   if (hasPositiveValue(data.ticketsSold)) {
-    slides.push({ id: "crowd", kicker: "The Crowd", theme: "yellow" });
+    slides.push({ id: "crowd", kicker: "Attendance", theme: "yellow" });
   }
 
   const hasRhythm =
-    Boolean(data.busiestMonth) ||
-    Boolean(data.favoriteDayOfWeek) ||
-    Boolean(data.favoriteTimeSlot) ||
-    (hasPositiveValue(data.longestStreakWeeks) && data.longestStreakWeeks >= 2);
+    Boolean(data.busiestMonth) || Boolean(data.favoriteDayOfWeek) || Boolean(data.favoriteTimeSlot);
   if (hasRhythm) {
-    slides.push({ id: "rhythm", kicker: "Prime Time", theme: "hardcourt" });
+    slides.push({ id: "rhythm", kicker: "Busiest Times", theme: "hardcourt" });
   }
 
   if (data.sportsBreakdown && data.sportsBreakdown.length > 0) {
-    slides.push({ id: "sports", kicker: "Sports Mix", theme: "white" });
+    slides.push({ id: "sports", kicker: "Top Sport", theme: "white" });
   }
 
   if (data.mostPopularEvent && data.mostPopularEvent.eventId) {
-    slides.push({ id: "biggest-hit", kicker: "Match of the Year", theme: "coral" });
+    slides.push({ id: "biggest-hit", kicker: "Event of the Year", theme: "coral" });
   }
 
   if (data.topRegularAttendees && data.topRegularAttendees.length > 0) {
-    slides.push({ id: "mvps", kicker: "The Podium", theme: "podium" });
-  }
-
-  if (hasPositiveValue(data.eventsCreated) || hasPositiveValue(data.ticketsSold)) {
-    slides.push({ id: "persona", kicker: "Your Persona", theme: "yellow" });
+    slides.push({ id: "mvps", kicker: "Top Regulars", theme: "podium" });
   }
 
   if (hasPositiveValue(data.totalSales) || hasPositiveValue(data.totalEventViews)) {
     slides.push({
       id: "box-office",
-      kicker: hasPositiveValue(data.totalSales) ? "Box Office" : "Total Reach",
+      kicker: hasPositiveValue(data.totalSales) ? "Revenue" : "Page Views",
       theme: "sky",
     });
   }
 
-  if (hasPositiveValue(data.minutesSavedBookkeeping) || hasPositiveValue(data.feesSavedVsEventbrite)) {
-    slides.push({ id: "savings", kicker: "Smart Savings", theme: "turf" });
+  if (hasPositiveValue(data.feesSavedVsEventbrite)) {
+    slides.push({ id: "fees-saved", kicker: "Fees Saved", theme: "turf" });
   }
 
-  slides.push({ id: "summary", kicker: "Season Ticket", theme: "stadium" });
+  if (hasPositiveValue(data.minutesSavedBookkeeping)) {
+    slides.push({ id: "time-saved", kicker: "Bookkeeping", theme: "yellow" });
+  }
+
+  slides.push({ id: "summary", kicker: "Summary", theme: "stadium" });
 
   return slides;
 }
@@ -105,7 +102,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-white/20",
     progressTrack: "bg-white/20",
     progressFill: "bg-[#F2B705]",
-    lineStroke: "rgba(255, 255, 255, 0.14)",
+    lineStroke: "rgba(255, 255, 255, 0.18)",
     accentGlow: "rgba(0, 87, 255, 0.28)",
   },
   chalk: {
@@ -118,7 +115,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-[#0A0A0A]/15",
     progressTrack: "bg-[#0A0A0A]/15",
     progressFill: "bg-[#FF4D2A]",
-    lineStroke: "rgba(255, 77, 42, 0.16)",
+    lineStroke: "rgba(255, 77, 42, 0.18)",
     accentGlow: "rgba(242, 183, 5, 0.25)",
   },
   yellow: {
@@ -131,7 +128,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-[#0A0A0A]/20",
     progressTrack: "bg-[#0A0A0A]/20",
     progressFill: "bg-[#0A0A0A]",
-    lineStroke: "rgba(10, 10, 10, 0.16)",
+    lineStroke: "rgba(10, 10, 10, 0.18)",
     accentGlow: "rgba(255, 255, 255, 0.35)",
   },
   hardcourt: {
@@ -157,7 +154,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-[#E0E0E0]",
     progressTrack: "bg-[#0A0A0A]/15",
     progressFill: "bg-[#0052E0]",
-    lineStroke: "rgba(0, 82, 224, 0.12)",
+    lineStroke: "rgba(0, 82, 224, 0.18)",
     accentGlow: "rgba(242, 183, 5, 0.18)",
   },
   coral: {
@@ -183,7 +180,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-white/20",
     progressTrack: "bg-white/20",
     progressFill: "bg-[#F2B705]",
-    lineStroke: "rgba(242, 183, 5, 0.18)",
+    lineStroke: "rgba(242, 183, 5, 0.2)",
     accentGlow: "rgba(242, 183, 5, 0.22)",
   },
   sky: {
@@ -196,7 +193,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-white/25",
     progressTrack: "bg-white/25",
     progressFill: "bg-[#F2B705]",
-    lineStroke: "rgba(255, 255, 255, 0.2)",
+    lineStroke: "rgba(255, 255, 255, 0.22)",
     accentGlow: "rgba(242, 183, 5, 0.24)",
   },
   turf: {
@@ -209,7 +206,7 @@ export const SLIDE_THEME_PALETTES: Record<WrappedSlideTheme, SlideThemePalette> 
     chromeBorder: "border-white/25",
     progressTrack: "bg-white/30",
     progressFill: "bg-[#F2B705]",
-    lineStroke: "rgba(255, 255, 255, 0.2)",
+    lineStroke: "rgba(255, 255, 255, 0.22)",
     accentGlow: "rgba(242, 183, 5, 0.22)",
   },
 };

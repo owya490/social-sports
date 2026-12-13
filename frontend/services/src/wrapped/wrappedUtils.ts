@@ -1,5 +1,3 @@
-import { SportshubWrapped } from "@/interfaces/WrappedTypes";
-
 /**
  * Format cents to AUD currency string
  */
@@ -130,74 +128,4 @@ export function formatSportLabel(sport: string): string {
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
-
-export type OrganiserArchetype = {
-  code: string;
-  title: string;
-  subtitle: string;
-};
-
-export function getOrganiserArchetype(data: SportshubWrapped): OrganiserArchetype {
-  const soldOut = data.soldOutEvents ?? 0;
-  const streak = data.longestStreakWeeks ?? 0;
-  const repeatRate = data.repeatAttendeeRate ?? 0;
-  const uniquePlayers = data.uniqueAttendees ?? 0;
-  const slot = data.favoriteTimeSlot ?? "";
-  const day = data.favoriteDayOfWeek ?? "";
-
-  if (soldOut >= 5) {
-    return {
-      code: "FULL HOUSE",
-      title: "Sellout Captain",
-      subtitle: "Full courts, high demand, zero spare spots.",
-    };
-  }
-  if (streak >= 10) {
-    return {
-      code: "ALL SEASON",
-      title: "Iron Streak",
-      subtitle: "Week after week, you kept the clubhouse open.",
-    };
-  }
-  if (repeatRate >= 50 && uniquePlayers >= 10) {
-    return {
-      code: "REGULARS",
-      title: "Clubhouse Magnet",
-      subtitle: "Players came once and made your sessions a habit.",
-    };
-  }
-  if (slot === "Morning") {
-    return {
-      code: "EARLY WHISTLE",
-      title: "Dawn Patrol",
-      subtitle: "First on court while the rest of the city slept.",
-    };
-  }
-  if (slot === "Night") {
-    return {
-      code: "FLOODLIGHTS",
-      title: "Night Owl Host",
-      subtitle: "Your best rallies happened under the lights.",
-    };
-  }
-  if (day === "Saturday" || day === "Sunday") {
-    return {
-      code: "MATCH DAY",
-      title: "Weekend Anchor",
-      subtitle: "You turned weekends into reliable game days.",
-    };
-  }
-  if (data.eventsCreated >= 20) {
-    return {
-      code: "FIXTURE PRO",
-      title: "Season Architect",
-      subtitle: "A full calendar built from the ground up.",
-    };
-  }
-  return {
-    code: "CLUBHOUSE",
-    title: "Community Starter",
-    subtitle: "Every strong local club starts with the first whistle.",
-  };
 }

@@ -34,11 +34,11 @@ function PublicWrappedPageContent() {
   const wrappedId = searchParams.get("wrappedId");
 
   if (year === null) {
-    return <WrappedError message="Invalid wrapped year." className="-mt-[var(--navbar-height)]" />;
+    return <WrappedError message="Invalid wrapped year." />;
   }
 
   if (!wrappedId) {
-    return <WrappedError message="Invalid share link - missing wrappedId" className="-mt-[var(--navbar-height)]" />;
+    return <WrappedError message="Invalid share link - missing wrappedId" />;
   }
 
   return (
@@ -112,13 +112,12 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
   }
 
   if (error || !data) {
-    return <WrappedError message={error || "Something went wrong"} className="-mt-[var(--navbar-height)]" />;
+    return <WrappedError message={error || "Something went wrong"} />;
   }
 
   if (isSlideshow) {
     return (
       <WrappedSlideshow
-        className="-mt-[var(--navbar-height)]"
         data={data}
         year={year}
         mode="public"
@@ -129,7 +128,6 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
 
   return (
     <WrappedContent
-      className="-mt-[var(--navbar-height)]"
       data={data}
       year={year}
       footerSection={

@@ -92,6 +92,11 @@ export const mockWrappedData: SportshubWrapped = {
     { name: "James Park", email: "james.park@example.com", attendanceCount: 35 },
     { name: "Emily Rodriguez", email: "emily.rodriguez@example.com", attendanceCount: 31 },
     { name: "David Kim", email: "david.kim@example.com", attendanceCount: 28 },
+    { name: "Priya Patel", email: "priya.patel@example.com", attendanceCount: 25 },
+    { name: "Liam Taylor", email: "liam.taylor@example.com", attendanceCount: 23 },
+    { name: "Chloe Nguyen", email: "chloe.nguyen@example.com", attendanceCount: 20 },
+    { name: "Noah Thompson", email: "noah.thompson@example.com", attendanceCount: 18 },
+    { name: "Hannah Lee", email: "hannah.lee@example.com", attendanceCount: 16 },
   ],
 
   mostPopularEvent: {

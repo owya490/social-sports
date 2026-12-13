@@ -30,7 +30,6 @@ export default function WrappedPage() {
         message="Invalid wrapped year."
         linkHref="/organiser/v2/dashboard"
         linkText="Return to Dashboard"
-        className="-mt-[var(--navbar-height)]"
       />
     );
   }
@@ -103,7 +102,6 @@ function WrappedPageContent({ year }: { year: number }) {
         message={error || "Failed to load your wrapped data. Please try again later."}
         linkHref="/organiser/v2/dashboard"
         linkText="Return to Dashboard"
-        className="-mt-[var(--navbar-height)]"
       />
     );
   }
@@ -115,7 +113,6 @@ function WrappedPageContent({ year }: { year: number }) {
         year={year}
         mode="private"
         username={user.username}
-        className="-mt-[var(--navbar-height)]"
       />
     );
   }
@@ -124,7 +121,6 @@ function WrappedPageContent({ year }: { year: number }) {
     <WrappedContent
       data={data}
       year={year}
-      className="-mt-[var(--navbar-height)]"
       headerElements={
         <>
           <BackButton />
