@@ -17,7 +17,7 @@ AGENTS.md loaded
 
 - When working below a directory that contains an `AGENTS.md`, read it first.
 - Defer to existing patterns. Stop and ask before introducing a new architecture or diverging from nearby code.
-- Never push directly to `master`: application changes on `master` deploy both development and production functions. The deployment workflow excludes changes confined to the weekly operations skill, reports and guide.
+- Never push directly to `master`: application changes on `master` deploy both development and production functions. The deployment workflow excludes changes confined to the weekly operations skill, reports and guide, and to project docs under `docs/projects/`.
 - Never deploy Firebase or Google Cloud functions without explicit operator approval.
 - Never edit generated Hugo output under `frontend/public/blogs`, `frontend/public/docs`, `frontend/public/css`, `frontend/public/js`, or `frontend/public/tags`. Edit `sportshub-blogs-docs/` and run its integration script only when requested.
 - Do not expose or commit `.env*`, Firebase service-account files, API keys, or other credentials.
@@ -89,6 +89,12 @@ For Pyng organiser fee collection, read
 It records agreed product rules, dated evidence, open questions and delivery
 status. Keep it current when related decisions or implementation change; retain
 the distinction between proposals, provider confirmations and shipped behavior.
+
+For the recurring events rework, read
+[docs/projects/recurring-events-rework.md](docs/projects/recurring-events-rework.md)
+before you change recurrence templates, the recurring events cron or the
+organiser calendar. It is a proposal until the team approves it. Keep it current
+when related decisions or implementation change.
 
 ## Code Comments
 
