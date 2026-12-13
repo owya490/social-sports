@@ -1,10 +1,11 @@
 # Pyng organiser platform fees
 
-Last updated: 2026-11-23 (Australia/Sydney).
+Last updated: 2026-12-13 (Australia/Sydney).
 Product decision owner: Brian.
-Status: fees are calculated from Pyng tickets with a monthly query (2026-11-23,
-superseding per-sale fee records). Step zero (session hardening) is in review.
-The collection method is not chosen.
+Status: **parked** (2026-12-13). SPORTSHUB is not collecting a platform fee from
+Pyng clubs for now. Step zero (session hardening) shipped separately in
+[owya490/social-sports#758](https://github.com/owya490/social-sports/pull/758).
+The design below is kept for if the project resumes.
 
 ## Start here
 
@@ -14,11 +15,15 @@ agreement from each club; Brian does not want that sign-up flow for clubs. The
 collection method is open (see [Collection method](#collection-method)). The fee
 amount comes from Pyng tickets either way.
 
+Why parked: every collection route needed either manual work from clubs (Pyng's
+per-club direct-debit agreement) or a fee agreement and billing records to build
+and maintain (a Stripe-hosted invoice or saved payment method), which is too
+much effort for the expected fees. Resuming starts with choosing the collection
+method.
+
 This is the canonical project context for this initiative, not a provider
 contract. It does not authorise sending email, activating collections or
 deploying.
-Current task: merge step zero (checkout session hardening), close browser
-creates on `Tickets` and `Orders`, then choose the collection method.
 
 ## Agreed product rules
 
@@ -223,8 +228,8 @@ and a stored fee rate (1% is fixed in code; add a rate field if it changes).
 ### Step zero: checkout session hardening (ships first, separately)
 
 A security and correctness fix to the existing Pyng checkout, independent of
-fees. [owya490/social-sports#758](https://github.com/owya490/social-sports/pull/758)
-is in review.
+fees. Merged on 2026-11-30 in
+[owya490/social-sports#758](https://github.com/owya490/social-sports/pull/758).
 
 1. Firestore rules: close `FulfilmentSessions` to browser reads and writes.
    Verify with the emulator before merging, since merging deploys rules.
@@ -413,8 +418,9 @@ monthly data format were not covered.
 | 2026-11-16 | [owya490/social-sports#743](https://github.com/owya490/social-sports/pull/743) merged. Brian took the email to send himself. | Next gate: Pyng's reply on responsibilities, weekly support and costs. |
 | 2026-11-19/21 | Clarified failed-payment, dishonour, minimum-commitment and minimum-debit terms; checked Pinch's public BECS pricing. | Reference only; Pyng's charges remain unconfirmed. |
 | 2026-11-22 | Brian agreed the fee data model after two independent reviews: immutable per-sale fee records created at Pyng settlement, claim-based statements, derived status; no backfill, write-offs or adjustments; round up once per statement; close `FulfilmentSessions` to the browser. | Superseded on 2026-11-23 by ticket-based fees. |
+| 2026-11-22 | Final adversarial review: always re-verify status with Pyng, record the fee before the purchaser check, never bill `amountPaid` above the requested amount, keep unreadable Pyng sessions during cleanup, and gate statements on the billing key and client-writable organiser and site fields. Corrected: merging deploys Firestore rules. | Step one spec updated. |
 | 2026-11-23 | Pyng replied offering manual monthly direct debit with a signed agreement per club. | Recorded in summary. |
 | 2026-11-23 | Brian chose to calculate fees from Pyng tickets with a monthly query, superseding per-sale fee records, and declined a club direct-debit sign-up flow. Stripe account debits ruled out for Standard accounts. | Collection method open; next: close browser ticket and order creates. |
-| 2026-11-22 | Final adversarial review: always re-verify status with Pyng, record the fee before the purchaser check, never bill `amountPaid` above the requested amount, keep unreadable Pyng sessions during cleanup, and gate statements on the billing key and client-writable organiser and site fields. Corrected: merging deploys Firestore rules. | Step one spec updated. |
+| 2026-12-13 | After team discussion, Brian parked Pyng fee collection: Pyng's direct debit needs too much manual work from clubs, and Stripe-based collection needs fee agreements and billing records that are not worth building for the expected fees. | Parked; no fee collection is built. |
 
 Generated with AI assistance.
