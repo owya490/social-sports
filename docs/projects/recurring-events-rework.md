@@ -24,7 +24,7 @@ Organisers cannot see the future sessions of a recurring series, and they cannot
 ## Why it is like this
 
 - The first version (2024) stored a rule. Later fixes patched single paths: the missing first session ([#638](https://github.com/owya490/social-sports/pull/638)) and daylight saving drift ([#683](https://github.com/owya490/social-sports/pull/683)). Both are still open. The 12 October review of #683 found duplicates when old schedules were recalculated.
-- The draft [#631](https://github.com/owya490/social-sports/pull/631) stores an explicit list of dates and adds a catch-up cron. We keep that idea. We do not take #631 as it is: it builds event IDs from IDs that the browser sends, and it runs the old and new engines side by side.
+- The draft [#631](https://github.com/owya490/social-sports/pull/631) stores an explicit list of dates and adds a catch-up cron. We keep that idea. We do not take #631 as it is: it builds event IDs from IDs that the browser sends, and it runs the old and new engines side by side. We reuse its validation rules and calendar editor in small PRs from `master`.
 - [Firestore rules](https://github.com/owya490/social-sports/blob/4508d01e14d3d95db5020a3006d3b8b243823761/firestore.rules#L100-L103) let anyone read and write every series. [#716](https://github.com/owya490/social-sports/pull/716) (draft) fixes this.
 
 ## Proposal
@@ -34,6 +34,7 @@ In this proposal a **date** is one entry in a series. A session exists only afte
 - **Part 1: Store the dates, not the rule.** A series stores a map keyed by local date, for example `"2027-02-22": {status, eventId}`. The status is `scheduled`, `created` or `cancelled`. The series also stores one start time, one IANA time zone, "create N days before", and its reserved slots.
   - The time zone is the organiser's browser zone when they create the series. Existing series use `Australia/Sydney`. There is no zone picker. We turn a date and time into an instant only when we create the session, so daylight saving can no longer move a session.
   - "Weekly on Mondays" becomes a helper in the editor that fills in dates. Organisers can also pick dates on a calendar. The backend never reads the pattern.
+  - The helper generates dates in the series time zone. The [current helper](https://github.com/owya490/social-sports/blob/4508d01e14d3d95db5020a3006d3b8b243823761/frontend/services/src/recurringEvents/recurringEventsService.ts#L174-L196) uses the browser zone and `setMonth`, so 31 January plus one month gives 3 March.
   - The server validates every save: the owner comes from the auth token, at most 99 scheduled dates, no new dates in the past, and no client changes to created dates.
 - **Part 2: Create sessions safely.** A date is **due** when it is `scheduled`, its create date is today or earlier, and its registration deadline is still in the future. The cron creates every due date. A scheduled date whose deadline has passed shows as "not created". We store no extra state for it.
   - The cron still runs at 00:00 Sydney time and uses the Sydney date as "today". Perth sessions open a few hours early. We accept that.
@@ -82,7 +83,7 @@ In this proposal a **date** is one entry in a series. A session exists only afte
 
 ## Not in scope
 
-Series with no end, automatic refunds, bulk edits of created sessions, a different time for one date, alerts when Cloud Scheduler stops, and one storage path for all series.
+Series with no end, automatic refunds, reminder emails for sessions created after the [12:00 reminder run](https://github.com/owya490/social-sports/blob/4508d01e14d3d95db5020a3006d3b8b243823761/functions/lib/emails/email_reminder.py#L230-L233) for the next day, bulk edits of created sessions, a different time for one date, alerts when Cloud Scheduler stops, and one storage path for all series.
 
 ## Open questions
 
