@@ -4,7 +4,6 @@ import AdditionalFeaturesSection from "../../../components/landing/AdditionalFea
 import CoreFeaturesSection from "../../../components/landing/CoreFeaturesSection";
 import EventCreateSection from "../../../components/landing/EventCreateSection";
 import FeatureOverviewSection from "../../../components/landing/FeatureOverviewSection";
-import FeatureTilesSection from "../../../components/landing/FeatureTilesSection";
 import FinalCTASection from "../../../components/landing/FinalCTASection";
 import HeroSection from "../../../components/landing/HeroSection";
 import ImageHero from "../../../components/landing/ImageHero";
@@ -12,6 +11,7 @@ import ImageHeroPhone from "../../../components/landing/ImageHeroPhone";
 import PaymentsSection from "../../../components/landing/PaymentsSection";
 import PricingComparisonSection from "../../../components/landing/PricingComparisonSection";
 import SportsClubsSection from "../../../components/landing/SportsClubsSection";
+import SportsCommunities from "../../../components/landing/SportsCommunities";
 import TechPlatformSection from "../../../components/landing/TechPlatformSection";
 
 export default function Home() {
@@ -27,8 +27,7 @@ export default function Home() {
 
       <SportsClubsSection />
 
-      {/* Modern Feature Tiles (light) under Sports Clubs */}
-      <FeatureTilesSection />
+      <SportsCommunities />
 
       <PaymentsSection />
 
