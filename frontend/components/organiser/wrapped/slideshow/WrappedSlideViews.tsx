@@ -161,8 +161,14 @@ export function WrappedSlideView({
     case "intro":
       return (
         <div className="flex flex-col items-center text-center max-w-2xl mx-auto">
-          <motion.div {...rise(0)} className="mb-5 inline-flex items-center gap-2.5">
-            <Image src="/icons/Icon_white.svg" alt="SPORTSHUB" width={20} height={20} className="h-5 w-5" />
+          <motion.div {...rise(0)} className="mb-5 flex flex-col items-center gap-2">
+            <Image
+              src="/icons/Icon_white.svg"
+              alt="SPORTSHUB"
+              width={96}
+              height={96}
+              className="h-20 w-20 sm:h-24 sm:w-24 object-contain"
+            />
             <span className="font-mono text-xs sm:text-sm font-bold uppercase tracking-[0.22em] text-[#F2B705]">
               SPORTSHUB WRAPPED {year}
             </span>
@@ -245,7 +251,7 @@ export function WrappedSlideView({
               {hasHoursHosted && (
                 <div className="rounded-2xl bg-[#0052E0] p-5 text-white shadow-lg">
                   <p className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-white/75">
-                    Hours Hosted
+                    Total Event Hours
                   </p>
                   <p className="mt-1.5 font-display text-2xl sm:text-3xl font-black tabular-nums">
                     {formatNumber(data.totalHoursHosted ?? 0)} {data.totalHoursHosted === 1 ? "hour" : "hours"}
@@ -327,39 +333,32 @@ export function WrappedSlideView({
     }
 
     case "rhythm": {
-      const hasDay = Boolean(data.favoriteDayOfWeek);
-      const hasSlot = Boolean(data.favoriteTimeSlot);
+      const hasViews = hasPositiveValue(data.totalEventViews);
 
       return (
         <div className="flex flex-col items-center text-center max-w-2xl mx-auto w-full">
-          {(hasDay || hasSlot) && (
+          {hasViews && (
             <>
               <motion.p
                 {...rise(0)}
                 className="font-mono text-xs sm:text-sm font-bold uppercase tracking-[0.2em] text-white/75"
               >
-                {hasDay ? "Your Busiest Day" : "Busiest Time"}
+                Total Event Views
               </motion.p>
 
-              <motion.div {...pop(0.08, 0)} className="mt-3">
-                {hasDay && hasSlot ? (
-                  <h2 className="font-display text-[clamp(2.75rem,9vw,5.25rem)] font-black tracking-[-0.04em] leading-[0.95]">
-                    <span className="block text-[#F2B705]">{data.favoriteDayOfWeek}</span>{" "}
-                    <span className="block text-white">{data.favoriteTimeSlot}s</span>
-                  </h2>
-                ) : (
-                  <h2 className="font-display text-[clamp(2.75rem,9vw,5.25rem)] font-black tracking-[-0.04em] leading-none text-[#F2B705]">
-                    {hasDay ? data.favoriteDayOfWeek : `${data.favoriteTimeSlot}s`}
-                  </h2>
-                )}
+              <motion.div
+                {...pop(0.08, 0)}
+                className="mt-2 font-display text-[clamp(4rem,16vw,8.5rem)] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
+              >
+                <SlideNumber value={data.totalEventViews} />
               </motion.div>
             </>
           )}
 
           {data.busiestMonth && (
             <motion.div
-              {...rise(hasDay || hasSlot ? 0.18 : 0.08)}
-              className={`${hasDay || hasSlot ? "mt-8" : ""} w-full max-w-xl rounded-2xl border border-white/20 bg-white/10 p-5`}
+              {...rise(hasViews ? 0.18 : 0.08)}
+              className={`${hasViews ? "mt-8" : ""} w-full max-w-xl rounded-2xl border border-white/20 bg-white/10 p-5`}
             >
               <div className="flex items-center justify-between gap-3 text-left">
                 <div>
@@ -543,6 +542,78 @@ export function WrappedSlideView({
       );
     }
 
+    case "top-events": {
+      const topEvents = (data.topEvents || []).slice(0, 5);
+      return (
+        <div className="flex flex-col items-center text-center max-w-2xl mx-auto w-full">
+          <motion.h2
+            {...rise(0)}
+            className="font-display text-3xl sm:text-4xl font-black tracking-[-0.03em] text-[#0A0A0A]"
+          >
+            {topEvents.length === 5 ? "Top 5 Events" : `Top ${topEvents.length} Events`}
+          </motion.h2>
+
+          <motion.div {...rise(0.1)} className="mt-6 w-full space-y-2.5 text-left">
+            {topEvents.map((event, idx) => {
+              const isFirst = idx === 0;
+              return (
+                <Link
+                  key={event.eventId}
+                  href={`/event/${event.eventId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className={`flex items-center gap-3.5 rounded-2xl border px-4 py-3 transition-colors ${
+                    isFirst
+                      ? "border-[#0A0A0A] bg-[#0A0A0A] text-white shadow-xl hover:bg-black/90"
+                      : "border-[#0A0A0A]/12 bg-white text-[#0A0A0A] shadow-sm hover:border-[#0A0A0A]/25"
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-black ${
+                      isFirst ? "bg-[#F2B705] text-[#0A0A0A]" : "bg-[#0A0A0A]/8 text-[#0A0A0A]"
+                    }`}
+                  >
+                    #{idx + 1}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate font-display text-sm sm:text-base font-black leading-tight">
+                        {event.name}
+                      </p>
+                      {isFirst && (
+                        <span className="hidden sm:inline-block shrink-0 rounded-full bg-[#F2B705]/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#F2B705]">
+                          Event of the Year
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`mt-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                        isFirst ? "text-white/70" : "text-[#787163]"
+                      }`}
+                    >
+                      {formatNumber(event.attendance)} {event.attendance === 1 ? "view" : "views"}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-right">
+                    <p
+                      className={`font-display text-base sm:text-lg font-black tabular-nums ${
+                        isFirst ? "text-[#F2B705]" : "text-[#0A0A0A]"
+                      }`}
+                    >
+                      {formatCurrency(event.revenue)}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </motion.div>
+        </div>
+      );
+    }
+
     case "mvps": {
       const attendees = (data.topRegularAttendees || []).slice(0, 10);
       const podiumEntries = [
@@ -636,11 +707,12 @@ export function WrappedSlideView({
     }
 
     case "box-office": {
-      const hasSales = hasPositiveValue(data.totalSales);
       const salesDollars = Math.round((data.totalSales || 0) / 100);
-      const hasEventViewsCard = hasSales && hasPositiveValue(data.totalEventViews);
+      const hasTicketsSoldCard = hasPositiveValue(data.ticketsSold);
       const avgTicketCents =
-        hasSales && hasPositiveValue(data.ticketsSold) ? Math.round(data.totalSales / data.ticketsSold) : 0;
+        hasPositiveValue(data.totalSales) && hasPositiveValue(data.ticketsSold)
+          ? Math.round(data.totalSales / data.ticketsSold)
+          : 0;
 
       return (
         <div className="flex flex-col items-center text-center max-w-2xl mx-auto w-full">
@@ -648,30 +720,30 @@ export function WrappedSlideView({
             {...pop(0.06, 0)}
             className="font-display text-[clamp(4rem,16vw,9rem)] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
           >
-            {hasSales ? <SlideNumber value={salesDollars} prefix="$" /> : <SlideNumber value={data.totalEventViews} />}
+            <SlideNumber value={salesDollars} prefix="$" />
           </motion.div>
 
           <motion.p
             {...rise(0.14)}
             className="mt-4 font-display text-xl sm:text-3xl font-black tracking-tight text-white"
           >
-            {hasSales ? "collected with instant payouts" : "event page views"}
+            collected with instant payouts
           </motion.p>
 
-          {(hasEventViewsCard || avgTicketCents > 0) && (
+          {(hasTicketsSoldCard || avgTicketCents > 0) && (
             <motion.div
               {...rise(0.24)}
               className={`mt-8 grid w-full gap-3.5 text-left ${
-                hasEventViewsCard && avgTicketCents > 0 ? "max-w-lg grid-cols-1 sm:grid-cols-2" : "max-w-xs grid-cols-1"
+                hasTicketsSoldCard && avgTicketCents > 0 ? "max-w-lg grid-cols-1 sm:grid-cols-2" : "max-w-xs grid-cols-1"
               }`}
             >
-              {hasEventViewsCard && (
+              {hasTicketsSoldCard && (
                 <div className="rounded-2xl bg-white p-5 text-[#0A0A0A] shadow-xl">
                   <p className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#525252]">
-                    Event Page Views
+                    Total Tickets Sold
                   </p>
                   <p className="mt-1.5 font-display text-3xl font-black tabular-nums">
-                    {formatNumber(data.totalEventViews)}
+                    {formatNumber(data.ticketsSold)}
                   </p>
                 </div>
               )}
@@ -783,7 +855,7 @@ export function WrappedSlideView({
         });
       } else if (hasPositiveValue(data.totalHoursHosted)) {
         summaryCells.push({
-          label: "Hours Hosted",
+          label: "Total Event Hours",
           value: `${formatNumber(data.totalHoursHosted)} ${data.totalHoursHosted === 1 ? "hour" : "hours"}`,
           tone: "bg-[#009952] text-white",
         });
@@ -843,7 +915,7 @@ export function WrappedSlideView({
 
             <div className="flex items-center justify-between border-t border-[#EBEBEB] bg-[#F7F7F7] px-5 py-3 text-[11px] font-mono font-semibold text-[#525252]">
               <span>
-                {formatDate(dateRange.from)} — {formatDate(dateRange.to)}
+                {formatDate(dateRange.from)} → {formatDate(dateRange.to)}
               </span>
               <span>sportshub.net.au</span>
             </div>

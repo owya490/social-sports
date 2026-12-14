@@ -1,81 +1,70 @@
 "use client";
 
-import { PublicFooterSection } from "@/components/organiser/wrapped/sections/PublicFooterSection";
 import { WrappedSlideshow } from "@/components/organiser/wrapped/slideshow/WrappedSlideshow";
-import { WrappedContent } from "@/components/organiser/wrapped/WrappedContent";
 import { WrappedError } from "@/components/organiser/wrapped/WrappedError";
 import { WrappedLoading } from "@/components/organiser/wrapped/WrappedLoading";
 import { SportshubWrapped } from "@/interfaces/WrappedTypes";
 import { Logger } from "@/observability/logger";
 import { getUsernameMapping } from "@/services/src/users/usersService";
 import { getWrappedData } from "@/services/src/wrapped/wrappedServices";
-import { parseWrappedYear, usesWrappedSlideshow } from "@/services/src/wrapped/wrappedUtils";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-const LEGACY_MIN_LOADING_TIME_MS = 10000;
-const SLIDESHOW_MIN_LOADING_TIME_MS = 3500;
+const WRAPPED_YEAR = 2026;
+const MIN_LOADING_TIME_MS = 3500;
 
 const publicWrappedPageLogger = new Logger("publicWrappedPageLogger");
 
-export default function PublicWrappedPage() {
+export default function PublicWrapped2026Page() {
   return (
-    <Suspense fallback={<WrappedLoading />}>
-      <PublicWrappedPageContent />
+    <Suspense fallback={<WrappedLoading year={WRAPPED_YEAR} />}>
+      <PublicWrapped2026PageContent />
     </Suspense>
   );
 }
 
-function PublicWrappedPageContent() {
-  const params = useParams<{ id: string; year: string }>();
+function PublicWrapped2026PageContent() {
+  const params = useParams<{ id: string }>();
   const username = params.id;
-  const year = parseWrappedYear(params?.year);
   const searchParams = useSearchParams();
   const wrappedId = searchParams.get("wrappedId");
-
-  if (year === null) {
-    return <WrappedError message="Invalid wrapped year." />;
-  }
 
   if (!wrappedId) {
     return <WrappedError message="Invalid share link - missing wrappedId" />;
   }
 
   return (
-    <PublicWrappedView
-      key={`${username}:${year}:${wrappedId}`}
+    <PublicWrapped2026View
+      key={`${username}:${wrappedId}`}
       username={username}
-      year={year}
       wrappedId={wrappedId}
     />
   );
 }
 
-function PublicWrappedView({ username, year, wrappedId }: { username: string; year: number; wrappedId: string }) {
+function PublicWrapped2026View({ username, wrappedId }: { username: string; wrappedId: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState<SportshubWrapped | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isSlideshow = usesWrappedSlideshow(year);
 
   useEffect(() => {
     let cancelled = false;
     let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
-    const minLoadingTimeMs = isSlideshow ? SLIDESHOW_MIN_LOADING_TIME_MS : LEGACY_MIN_LOADING_TIME_MS;
 
     const fetchWrappedData = async () => {
       const startTime = Date.now();
 
       try {
-        publicWrappedPageLogger.info(`Fetching public wrapped data for username: ${username}, year: ${year}`);
+        publicWrappedPageLogger.info(`Fetching public wrapped data for username: ${username}, year: ${WRAPPED_YEAR}`);
 
         const usernameMapping = await getUsernameMapping(username);
         const organiserId = usernameMapping.userId;
 
-        const wrappedData = await getWrappedData(organiserId, year, wrappedId);
+        const wrappedData = await getWrappedData(organiserId, WRAPPED_YEAR, wrappedId);
         if (!cancelled) {
           setData(wrappedData);
           publicWrappedPageLogger.info(
-            `Successfully fetched public wrapped data for username: ${username}, year: ${year}`
+            `Successfully fetched public wrapped data for username: ${username}, year: ${WRAPPED_YEAR}`
           );
         }
       } catch (err) {
@@ -86,7 +75,7 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
       } finally {
         if (!cancelled) {
           const elapsed = Date.now() - startTime;
-          const remainingTime = Math.max(0, minLoadingTimeMs - elapsed);
+          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
 
           loadingTimeout = setTimeout(() => {
             if (!cancelled) {
@@ -105,38 +94,22 @@ function PublicWrappedView({ username, year, wrappedId }: { username: string; ye
         clearTimeout(loadingTimeout);
       }
     };
-  }, [username, year, wrappedId, isSlideshow]);
+  }, [username, wrappedId]);
 
   if (isLoading) {
-    return <WrappedLoading year={year} />;
+    return <WrappedLoading year={WRAPPED_YEAR} />;
   }
 
   if (error || !data) {
     return <WrappedError message={error || "Something went wrong"} />;
   }
 
-  if (isSlideshow) {
-    return (
-      <WrappedSlideshow
-        data={data}
-        year={year}
-        mode="public"
-        username={username}
-      />
-    );
-  }
-
   return (
-    <WrappedContent
+    <WrappedSlideshow
       data={data}
-      year={year}
-      footerSection={
-        <PublicFooterSection
-          organiserName={data.organiserName || "Organiser"}
-          year={data.year || year}
-          username={username}
-        />
-      }
+      year={WRAPPED_YEAR}
+      mode="public"
+      username={username}
     />
   );
 }

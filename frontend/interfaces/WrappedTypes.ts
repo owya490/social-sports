@@ -26,6 +26,14 @@ export type SportBreakdown = {
   eventCount: number;
 };
 
+export type WrappedEventSummary = {
+  eventId: EventId;
+  eventImage: string;
+  name: string;
+  attendance: number;
+  revenue: number; // in cents
+};
+
 export type SportshubWrapped = {
   organiserName: string;
   organiserId: UserId;
@@ -46,13 +54,7 @@ export type SportshubWrapped = {
     attendanceCount: number;
   }[];
 
-  mostPopularEvent: {
-    eventId: EventId;
-    eventImage: string;
-    name: string;
-    attendance: number;
-    revenue: number; // in cents
-  };
+  mostPopularEvent: WrappedEventSummary;
 
   minutesSavedBookkeeping: number;
   feesSavedVsEventbrite: number; // in cents
@@ -70,6 +72,7 @@ export type SportshubWrapped = {
   favoriteTimeSlot?: string | null;
   longestStreakWeeks?: number | null;
   sportsBreakdown?: SportBreakdown[] | null;
+  topEvents?: WrappedEventSummary[] | null;
 };
 
 export const mockWrappedData: SportshubWrapped = {
@@ -126,5 +129,43 @@ export const mockWrappedData: SportshubWrapped = {
     { sport: "volleyball", eventCount: 84 },
     { sport: "badminton", eventCount: 41 },
     { sport: "pickle-ball", eventCount: 22 },
+  ],
+  topEvents: [
+    {
+      eventImage:
+        "https://firebasestorage.googleapis.com/v0/b/socialsports-44162.appspot.com/o/users%2Fc5vFAZ3NlSXVuHGrwlkCjJr3RXX2%2FeventThumbnails%2F0e4265ae-9387-4455-a757-c14cddd41454_1757329424559?alt=media&token=41987621-2527-4cc0-bd4b-65647530788b",
+      eventId: "cr52yV7whtZnyAzVjTCF" as EventId,
+      name: "Summer Beach Volleyball Championship",
+      attendance: 256,
+      revenue: 1280000,
+    },
+    {
+      eventImage: "",
+      eventId: "evt-top-2" as EventId,
+      name: "Thursday Night Indoor Volleyball",
+      attendance: 214,
+      revenue: 960000,
+    },
+    {
+      eventImage: "",
+      eventId: "evt-top-3" as EventId,
+      name: "Sunday Social Badminton Open",
+      attendance: 189,
+      revenue: 745000,
+    },
+    {
+      eventImage: "",
+      eventId: "evt-top-4" as EventId,
+      name: "Spring Pickleball Mixers",
+      attendance: 162,
+      revenue: 580000,
+    },
+    {
+      eventImage: "",
+      eventId: "evt-top-5" as EventId,
+      name: "Harbourside Mixed 6s Classic",
+      attendance: 141,
+      revenue: 490000,
+    },
   ],
 };

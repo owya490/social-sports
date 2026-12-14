@@ -5,7 +5,7 @@ import { WrappedSlideshow } from "./WrappedSlideshow";
 import { WrappedSlideView } from "./WrappedSlideViews";
 
 describe("buildWrappedSlides", () => {
-  it("builds the full 11-slide 2026 deck when all metrics are present", () => {
+  it("builds the full 12-slide 2026 deck when all metrics are present", () => {
     const slides = buildWrappedSlides(mockWrappedData);
 
     expect(slides.map((slide) => slide.id)).toEqual([
@@ -15,6 +15,7 @@ describe("buildWrappedSlides", () => {
       "rhythm",
       "sports",
       "biggest-hit",
+      "top-events",
       "mvps",
       "box-office",
       "fees-saved",
@@ -26,9 +27,10 @@ describe("buildWrappedSlides", () => {
       "Wrapped",
       "Sessions",
       "Attendance",
-      "Busiest Times",
+      "Event Views",
       "Top Sport",
       "Event of the Year",
+      "Top 5 Events",
       "Top Regulars",
       "Revenue",
       "Fees Saved",
@@ -82,6 +84,7 @@ describe("buildWrappedSlides", () => {
       favoriteTimeSlot: null,
       longestStreakWeeks: 14,
       sportsBreakdown: null,
+      topEvents: null,
     };
 
     const slides = buildWrappedSlides(minimalData);
@@ -113,7 +116,7 @@ describe("WrappedSlideshow", () => {
     );
     expect(eventsMarkup).toContain("You organised");
     expect(eventsMarkup).toContain("sessions in 2026");
-    expect(eventsMarkup).toContain("Hours Hosted");
+    expect(eventsMarkup).toContain("Total Event Hours");
     expect(eventsMarkup).toContain("312 hours");
     expect(eventsMarkup).toContain("Sold-Out Sessions");
     expect(eventsMarkup).not.toContain("Court Time");
@@ -147,8 +150,10 @@ describe("WrappedSlideshow", () => {
         onReplay={() => {}}
       />
     );
-    expect(rhythmMarkup).toContain("Your Busiest Day");
+    expect(rhythmMarkup).toContain("Total Event Views");
+    expect(rhythmMarkup).toContain("28,450");
     expect(rhythmMarkup).toContain("Peak Month");
+    expect(rhythmMarkup).not.toContain("Your Busiest Time");
     expect(rhythmMarkup).not.toContain("group chat");
     expect(rhythmMarkup).not.toContain("UNBROKEN STREAK");
 
@@ -182,6 +187,21 @@ describe("WrappedSlideshow", () => {
     expect(biggestHitMarkup).not.toContain("Match of the Year");
     expect(biggestHitMarkup).not.toContain("#1 Hit");
 
+    const topEventsMarkup = renderToStaticMarkup(
+      <WrappedSlideView
+        slideId="top-events"
+        data={mockWrappedData}
+        year={2026}
+        mode="private"
+        onNext={() => {}}
+        onReplay={() => {}}
+      />
+    );
+    expect(topEventsMarkup).toContain("Top 5 Events");
+    expect(topEventsMarkup).toContain("Summer Beach Volleyball Championship");
+    expect(topEventsMarkup).toContain("Event of the Year");
+    expect(topEventsMarkup).toContain("Harbourside Mixed 6s Classic");
+
     const boxOfficeMarkup = renderToStaticMarkup(
       <WrappedSlideView
         slideId="box-office"
@@ -193,8 +213,10 @@ describe("WrappedSlideshow", () => {
       />
     );
     expect(boxOfficeMarkup).toContain("collected with instant payouts");
-    expect(boxOfficeMarkup).toContain("Event Page Views");
+    expect(boxOfficeMarkup).toContain("Total Tickets Sold");
+    expect(boxOfficeMarkup).toContain("3,842");
     expect(boxOfficeMarkup).toContain("Average Ticket Price");
+    expect(boxOfficeMarkup).not.toContain("Event Page Views");
     expect(boxOfficeMarkup).not.toContain("Box Office");
 
     const feesSavedMarkup = renderToStaticMarkup(
@@ -235,7 +257,7 @@ describe("WrappedSlideshow", () => {
         onReplay={() => {}}
       />
     );
-    expect(summaryMarkup).toContain("Hours Hosted");
+    expect(summaryMarkup).toContain("Total Event Hours");
     expect(summaryMarkup).not.toContain("Court Hours");
     expect(summaryMarkup).not.toContain("Sellout Captain");
     expect(summaryMarkup).not.toContain("Best-effort stats");

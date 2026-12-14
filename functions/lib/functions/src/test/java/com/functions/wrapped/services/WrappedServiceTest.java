@@ -19,6 +19,7 @@ import com.functions.events.models.EventTicketType;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.Ticket;
 import com.functions.wrapped.models.SportshubWrappedData.DateRange;
+import com.functions.wrapped.models.SportshubWrappedData.MostPopularEvent;
 import com.functions.wrapped.models.SportshubWrappedData.SportBreakdown;
 import com.functions.wrapped.models.SportshubWrappedData.TopAttendee;
 import com.google.cloud.Timestamp;
@@ -216,5 +217,44 @@ public class WrappedServiceTest {
         assertEquals(1, breakdown.get(1).getEventCount());
         assertEquals("tennis", breakdown.get(2).getSport());
         assertEquals(1, breakdown.get(2).getEventCount());
+    }
+
+    @Test
+    public void calculateTopEventsByRevenue_returnsTopFiveSortedByRevenueThenViews() {
+        List<EventData> events = new java.util.ArrayList<>();
+        Map<String, Map<Order, List<Ticket>>> orderMap = new HashMap<>();
+
+        long[] revenues = { 5000L, 12000L, 12000L, 8000L, 3000L, 1000L, 0L };
+        int[] views = { 40, 100, 250, 80, 30, 15, 0 };
+
+        for (int i = 0; i < revenues.length; i++) {
+            EventData event = new EventData();
+            String eventId = "evt-" + i;
+            event.setEventId(eventId);
+            event.setName("Event " + i);
+            event.setAccessCount(views[i]);
+            events.add(event);
+
+            if (revenues[i] > 0) {
+                Order order = new Order();
+                order.setOrderId("ord-" + i);
+                order.setDiscounts(0L);
+                Ticket ticket = new Ticket();
+                ticket.setPrice(revenues[i]);
+                orderMap.put(eventId, Map.of(order, List.of(ticket)));
+            }
+        }
+
+        List<MostPopularEvent> topEvents = WrappedService.calculateTopEventsByRevenue(events, orderMap);
+
+        assertEquals(5, topEvents.size());
+        // Ties on revenue ($120) break by page views descending
+        assertEquals("evt-2", topEvents.get(0).getEventId());
+        assertEquals(12000L, topEvents.get(0).getRevenue());
+        assertEquals(250, topEvents.get(0).getAttendance());
+        assertEquals("evt-1", topEvents.get(1).getEventId());
+        assertEquals("evt-3", topEvents.get(2).getEventId());
+        assertEquals("evt-0", topEvents.get(3).getEventId());
+        assertEquals("evt-4", topEvents.get(4).getEventId());
     }
 }

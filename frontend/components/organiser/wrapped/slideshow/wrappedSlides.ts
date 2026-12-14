@@ -7,6 +7,7 @@ export type WrappedSlideId =
   | "rhythm"
   | "sports"
   | "biggest-hit"
+  | "top-events"
   | "mvps"
   | "box-office"
   | "fees-saved"
@@ -38,10 +39,13 @@ export function buildWrappedSlides(data: SportshubWrapped): WrappedSlideDefiniti
     slides.push({ id: "crowd", kicker: "Attendance", theme: "yellow" });
   }
 
-  const hasRhythm =
-    Boolean(data.busiestMonth) || Boolean(data.favoriteDayOfWeek) || Boolean(data.favoriteTimeSlot);
+  const hasRhythm = hasPositiveValue(data.totalEventViews) || Boolean(data.busiestMonth);
   if (hasRhythm) {
-    slides.push({ id: "rhythm", kicker: "Busiest Times", theme: "hardcourt" });
+    slides.push({
+      id: "rhythm",
+      kicker: hasPositiveValue(data.totalEventViews) ? "Event Views" : "Peak Month",
+      theme: "hardcourt",
+    });
   }
 
   if (data.sportsBreakdown && data.sportsBreakdown.length > 0) {
@@ -52,14 +56,18 @@ export function buildWrappedSlides(data: SportshubWrapped): WrappedSlideDefiniti
     slides.push({ id: "biggest-hit", kicker: "Event of the Year", theme: "coral" });
   }
 
+  if (data.topEvents && data.topEvents.length > 1) {
+    slides.push({ id: "top-events", kicker: "Top 5 Events", theme: "chalk" });
+  }
+
   if (data.topRegularAttendees && data.topRegularAttendees.length > 0) {
     slides.push({ id: "mvps", kicker: "Top Regulars", theme: "podium" });
   }
 
-  if (hasPositiveValue(data.totalSales) || hasPositiveValue(data.totalEventViews)) {
+  if (hasPositiveValue(data.totalSales)) {
     slides.push({
       id: "box-office",
-      kicker: hasPositiveValue(data.totalSales) ? "Revenue" : "Page Views",
+      kicker: "Revenue",
       theme: "sky",
     });
   }

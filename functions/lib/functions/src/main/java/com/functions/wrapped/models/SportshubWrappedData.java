@@ -42,6 +42,7 @@ public class SportshubWrappedData {
     private String favoriteTimeSlot; // Morning, Afternoon, Evening, Night
     private Integer longestStreakWeeks;
     private List<SportBreakdown> sportsBreakdown;
+    private List<MostPopularEvent> topEvents;
 
     public SportshubWrappedData(
             String organiserName,
@@ -71,6 +72,7 @@ public class SportshubWrappedData {
                 minutesSavedBookkeeping,
                 feesSavedVsEventbrite,
                 wrappedId,
+                null,
                 null,
                 null,
                 null,

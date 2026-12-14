@@ -17,6 +17,7 @@ const SLIDE_COURT_TYPE: Record<WrappedSlideId, CourtType> = {
   rhythm: "tennis",
   sports: "volleyball",
   "biggest-hit": "basketball",
+  "top-events": "tennis",
   mvps: "volleyball",
   "box-office": "tennis",
   "fees-saved": "basketball",

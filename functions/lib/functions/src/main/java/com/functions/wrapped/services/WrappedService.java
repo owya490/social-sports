@@ -176,7 +176,10 @@ public class WrappedService {
         long totalSales = calculateTotalSales(eventOrderTicketMap);
         int totalEventViews = calculateTotalEventViews(eventData);
         List<TopAttendee> topRegularAttendees = calculateTopRegularAttendees(eventOrderTicketMap);
-        MostPopularEvent mostPopularEvent = calculateMostPopularEventByRevenue(eventData, eventOrderTicketMap);
+        List<MostPopularEvent> topEvents = calculateTopEventsByRevenue(eventData, eventOrderTicketMap);
+        MostPopularEvent mostPopularEvent = topEvents.isEmpty()
+                ? new MostPopularEvent("", "", "", 0, 0L)
+                : topEvents.get(0);
         int minutesSavedBookkeeping = calculateMinutesSavedBookkeeping(ticketsSold);
         long feesSavedVsEventbrite = calculateFeesSavedVsEventbrite(totalSales, ticketsSold);
 
@@ -212,7 +215,8 @@ public class WrappedService {
                 favoriteDayOfWeek,
                 favoriteTimeSlot,
                 longestStreakWeeks,
-                sportsBreakdown);
+                sportsBreakdown,
+                topEvents);
 
         // Cache the generated data
         WrappedRepository.saveWrappedData(organiserId, year, wrappedData);
@@ -440,42 +444,39 @@ public class WrappedService {
     }
 
     /**
-     * Finds the most popular event based on revenue.
+     * Finds the top 5 events ranked by net sales revenue descending, with page views descending as tie-breaker.
+     * The first element is also used as Event of the Year so both slides always agree.
      *
      * @param eventData List of event data
      * @param eventOrderTicketMap Map of event orders and tickets
-     * @return The most popular event details
+     * @return Up to 5 top events
      */
-    private static MostPopularEvent calculateMostPopularEventByRevenue(List<EventData> eventData, Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap) {
-        MostPopularEvent mostPopularEvent = new MostPopularEvent("", "", "", 0, 0L);
-
+    static List<MostPopularEvent> calculateTopEventsByRevenue(
+            List<EventData> eventData,
+            Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap) {
         if (eventData == null || eventData.isEmpty()) {
-            return mostPopularEvent;
+            return Collections.emptyList();
         }
 
-        for (EventData event : eventData) {
-            if (event == null) {
-                continue;
-            }
-            
-            String eventId = event.getEventId();
-            if (eventId == null) {
-                continue;
-            }
-            
-            Map<Order, List<Ticket>> orderTicketsMap = (eventOrderTicketMap != null) 
-                    ? eventOrderTicketMap.getOrDefault(eventId, Map.of()) 
-                    : Map.of();
-            long revenue = TicketsService.calculateNetSales(orderTicketsMap);
-            
-            if (revenue > mostPopularEvent.getRevenue()) {
-                String image = (event.getImage() != null) ? event.getImage() : "";
-                String name = (event.getName() != null) ? event.getName() : "Unnamed Event";
-                int accessCount = event.getAccessCount();
-                mostPopularEvent = new MostPopularEvent(eventId, image, name, accessCount, revenue);
-            }
-        }
-        return mostPopularEvent;
+        return eventData.stream()
+                .filter(event -> event != null && event.getEventId() != null && !event.getEventId().isEmpty())
+                .map(event -> {
+                    String eventId = event.getEventId();
+                    Map<Order, List<Ticket>> orderTicketsMap = (eventOrderTicketMap != null)
+                            ? eventOrderTicketMap.getOrDefault(eventId, Map.of())
+                            : Map.of();
+                    long revenue = TicketsService.calculateNetSales(orderTicketsMap);
+                    String image = (event.getImage() != null) ? event.getImage() : "";
+                    String name = (event.getName() != null) ? event.getName() : "Unnamed Event";
+                    int accessCount = event.getAccessCount();
+                    return new MostPopularEvent(eventId, image, name, accessCount, revenue);
+                })
+                .filter(event -> event.getRevenue() > 0 || event.getAttendance() > 0)
+                .sorted(Comparator.comparingLong(MostPopularEvent::getRevenue).reversed()
+                        .thenComparing(Comparator.comparingInt(MostPopularEvent::getAttendance).reversed())
+                        .thenComparing(MostPopularEvent::getEventId))
+                .limit(5)
+                .toList();
     }
 
     /**

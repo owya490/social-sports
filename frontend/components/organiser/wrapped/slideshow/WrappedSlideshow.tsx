@@ -336,10 +336,6 @@ export function WrappedSlideshow({
           Back
         </button>
 
-        <p className={`hidden sm:block font-mono text-[11px] uppercase tracking-[0.14em] ${palette.textMuted}`}>
-          Tap stage or use arrow keys
-        </p>
-
         <button
           type="button"
           disabled={isLast}
