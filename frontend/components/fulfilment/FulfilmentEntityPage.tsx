@@ -121,7 +121,7 @@ const FulfilmentEntityPage = ({
     <div
       className={
         fitScreen
-          ? "relative flex h-[calc(100dvh-var(--navbar-height)-var(--footer-height))] flex-col overflow-hidden bg-surface"
+          ? "relative flex h-[calc(100dvh-var(--navbar-height))] flex-col overflow-hidden bg-surface"
           : "relative min-h-screen bg-surface"
       }
     >
