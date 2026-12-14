@@ -39,5 +39,9 @@ public interface Promo {
         }
     }
 
+    default boolean isAvailableAt(Instant now) {
+        return true;
+    }
+
     long calculateDiscount(long runningTotal, int quantity, Instant now);
 }

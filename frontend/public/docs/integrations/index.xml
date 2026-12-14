@@ -1,0 +1,438 @@
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SPORTSHUB – Integrations</title><link>https://www.sportshub.net.au/docs/integrations/</link><description>Recent content in Integrations on SPORTSHUB</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><lastBuildDate>Wed, 14 Oct 2026 00:00:00 +0000</lastBuildDate><atom:link href="https://www.sportshub.net.au/docs/integrations/index.xml" rel="self" type="application/rss+xml"/><item><title>Partner event API</title><link>https://www.sportshub.net.au/docs/integrations/partner-events/</link><pubDate>Wed, 14 Oct 2026 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/integrations/partner-events/</guid><description>
+&lt;p>&lt;strong>Contract:&lt;/strong> v1. &lt;strong>Updated:&lt;/strong> 18 October 2026.&lt;/p>
+&lt;p>Your website displays events and lets customers select a ticket type and quantity. SPORTSHUB handles the booking after you open its hosted flow.&lt;/p>
+&lt;link rel="stylesheet" href="https://www.sportshub.net.au/css/partner-skill.min.1e199f8bd0fcd062f5923121621d164e0f15aeb14c0518fd79d4701a4e970db7.css" integrity="sha256-Hhmfi9D80GL1kjEhYh0WTg8VrrFMBRj9edRwGk6XDbc=">
+&lt;section class="partner-skill" aria-labelledby="partner-skill-title">
+&lt;h2 id="partner-skill-title">Integrate with your AI agent&lt;/h2>
+&lt;p>Give your coding assistant the setup instructions and complete API reference.&lt;/p>
+&lt;div class="partner-skill__actions">
+&lt;a class="partner-skill__button partner-skill__button--primary" href="https://www.sportshub.net.au/downloads/sportshub-events-integration.zip" download="sportshub-events-integration.zip">
+&lt;svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>&lt;/svg>
+Download skill &lt;span class="partner-skill__format">ZIP&lt;/span>
+&lt;/a>
+&lt;button class="partner-skill__button" type="button" data-partner-prompt-open hidden>Get AI setup prompt&lt;/button>
+&lt;/div>
+&lt;p class="partner-skill__note">Keep the extracted files together when sharing them with your assistant.&lt;/p>
+&lt;details id="partner-skill-prompt" class="partner-skill__fallback">
+&lt;summary>Get AI setup prompt&lt;/summary>
+&lt;div class="partner-skill__prompt-content">
+&lt;div class="partner-skill__prompt-header">
+&lt;h2 id="partner-skill-prompt-title">Set up your AI agent&lt;/h2>
+&lt;button class="partner-skill__close" type="button" data-partner-prompt-close aria-label="Close setup prompt" hidden>
+&lt;svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">&lt;path stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/>&lt;/svg>
+&lt;/button>
+&lt;/div>
+&lt;p id="partner-skill-prompt-description">Copy this prompt into the coding assistant you use for your website.&lt;/p>
+&lt;label class="partner-skill__label" for="partner-skill-prompt-text">Setup prompt&lt;/label>
+&lt;textarea id="partner-skill-prompt-text" class="partner-skill__prompt-text" readonly spellcheck="false">Help me integrate my website with SPORTSHUB.
+Download the integration skill from https://www.sportshub.net.au/downloads/sportshub-events-integration.zip and extract it. Read SKILL.md and references/api.md before making changes. If you cannot download or extract the package, ask me to upload the extracted files.
+If your tool supports skills, install this skill for this project using its supported method. Otherwise, use the files as integration guidance.
+Preserve my website's existing design and conventions. Ask me for my SPORTSHUB partner key and registered website origins if they have not been supplied. Use GET_PARTNER_EVENTS to load events and INIT_PARTNER_FULFILMENT_SESSION to obtain the booking URL. Do not run live booking tests without my approval.&lt;/textarea>
+&lt;div class="partner-skill__prompt-footer">
+&lt;button class="partner-skill__button partner-skill__button--primary" type="button" data-partner-prompt-copy hidden>Copy prompt&lt;/button>
+&lt;p class="partner-skill__status" role="status" aria-live="polite" data-partner-prompt-status>&lt;/p>
+&lt;/div>
+&lt;/div>
+&lt;/details>
+&lt;/section>
+&lt;script src="https://www.sportshub.net.au/js/partner-skill.min.27985f2058f9272675f26220dcdf0be9acf3dcafa870943f53f208e95308d3d1.js" integrity="sha256-J5hfIFj5JyZ18mIg3N8L6azz3K&amp;#43;ocJQ/U/II6VMI09E=" defer>&lt;/script>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>Step&lt;/th>
+&lt;th>Operation&lt;/th>
+&lt;th>Result&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>1. Load events&lt;/td>
+&lt;td>&lt;code>GET_PARTNER_EVENTS&lt;/code>&lt;/td>
+&lt;td>Public event and ticket information for your calendar.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>2. Start a booking&lt;/td>
+&lt;td>&lt;code>INIT_PARTNER_FULFILMENT_SESSION&lt;/code>&lt;/td>
+&lt;td>A SPORTSHUB booking URL to open.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;h2>Before you start&lt;span class="hx:absolute hx:-mt-20" id="before-you-start">&lt;/span>
+&lt;a href="#before-you-start" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;a href="https://www.sportshub.net.au/docs/contact-us/" target="_blank" rel="noopener">Contact SPORTSHUB&lt;/a> to enable your integration and receive a partner key. Confirm the website origins you will use, such as &lt;code>https://partner.example&lt;/code>. Include &lt;code>www&lt;/code> separately if your website uses both hostnames. An origin contains the scheme, hostname and port, with no page path or trailing slash.&lt;/p>
+&lt;p>Use the key supplied for the environment you are calling. It is intended for browser JavaScript and is visible to visitors. It identifies your registered integration.&lt;/p>
+&lt;h2>Send requests&lt;span class="hx:absolute hx:-mt-20" id="send-requests">&lt;/span>
+&lt;a href="#send-requests" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Send both operations to the same URL with &lt;code>POST&lt;/code>:&lt;/p>
+&lt;p>&lt;strong>API URL&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-text" data-lang="text">&lt;span style="display:flex;">&lt;span>https://australia-southeast1-socialsportsprod.cloudfunctions.net/globalAppController&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;p>&lt;strong>Request headers&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-http" data-lang="http">&lt;span style="display:flex;">&lt;span>&lt;span style="color:#960050;background-color:#1e0010">Content-Type: application/json
+&lt;/span>&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>&lt;span style="color:#960050;background-color:#1e0010">X-Sportshub-Partner-Key: &amp;lt;partner-key&amp;gt;&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;p>Replace &lt;code>&amp;lt;partner-key&amp;gt;&lt;/code> with your supplied key. For browser requests, set &lt;code>credentials: &amp;quot;omit&amp;quot;&lt;/code>. The browser supplies the &lt;code>Origin&lt;/code> header; do not set it yourself. Serve the integration from a registered HTTPS origin. File previews and unregistered hostnames cannot call this production API.&lt;/p>
+&lt;p>Each request contains &lt;code>endpointType&lt;/code> and &lt;code>data&lt;/code>. Check the HTTP status before reading the successful response&amp;rsquo;s &lt;code>data&lt;/code>.&lt;/p>
+&lt;p>&lt;strong>Error response&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-json" data-lang="json">&lt;span style="display:flex;">&lt;span>{
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;errorMessage&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;Example error message&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>}&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;p>Invalid request envelopes return HTTP 400. A missing, invalid or disabled key returns HTTP 401; a denied origin returns HTTP 403. Methods other than &lt;code>POST&lt;/code> return HTTP 405; browsers may use &lt;code>OPTIONS&lt;/code> for preflight.&lt;/p>
+&lt;p>Key or origin failures may appear as a fetch or CORS error in browser JavaScript. Check your key and registered origin with SPORTSHUB before making further requests.&lt;/p>
+&lt;p>This reference covers the production API. &lt;a href="https://www.sportshub.net.au/docs/contact-us/" target="_blank" rel="noopener">Contact us&lt;/a> to arrange a test environment before testing bookings.&lt;/p>
+&lt;p>All IDs and event details in the examples below are synthetic.&lt;/p>
+&lt;h3>Response compatibility&lt;span class="hx:absolute hx:-mt-20" id="response-compatibility">&lt;/span>
+&lt;a href="#response-compatibility" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Responses may contain additional fields, including within event and ticket objects. Validate the required fields for each operation and the types of fields your integration uses. Ignore unrecognized fields; do not reject a response solely because it contains them. Use the documented fields to build your own display model instead of storing, logging, or forwarding the full response.&lt;/p>
+&lt;p>If a field has an unrecognized named value, treat that value as unsupported and keep displaying unaffected event details. Do not infer booking availability or payment support from it. Missing required fields or incorrectly typed fields are unexpected responses; follow the operation&amp;rsquo;s error and retry guidance.&lt;/p>
+&lt;p>We may add response fields without changing the major contract version. Within a major version, existing documented fields retain their types and meanings. Removing or renaming fields, changing their types or meanings, or adding mandatory requirements requires a new major contract version and migration instructions.&lt;/p>
+&lt;h2>1. Load your public events&lt;span class="hx:absolute hx:-mt-20" id="1-load-your-public-events">&lt;/span>
+&lt;a href="#1-load-your-public-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;strong>Request body&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-json" data-lang="json">&lt;span style="display:flex;">&lt;span>{
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;endpointType&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;GET_PARTNER_EVENTS&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;data&amp;#34;&lt;/span>: {}
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>}&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;p>Your partner key selects your public event feed.&lt;/p>
+&lt;p>The feed contains active, public events whose start time is at or after the request time. Events without a start time are omitted. Events that have already started are omitted, even if registration remains open. Future paused, sold-out, and registration-closed events can still appear.&lt;/p>
+&lt;p>Events are sorted by start time, then event ID. The response includes the full upcoming feed, without pagination. A successful empty result is &lt;code>{&amp;quot;data&amp;quot;:{&amp;quot;events&amp;quot;:[]}}&lt;/code>.&lt;/p>
+&lt;p>&lt;strong>Successful response&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-json" data-lang="json">&lt;span style="display:flex;">&lt;span>{
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;data&amp;#34;&lt;/span>: {
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;events&amp;#34;&lt;/span>: [
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> {
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;eventId&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;example-event&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;name&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;Example sports session&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;description&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;A sports session for this API example.&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;location&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;Example Sports Centre&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;startDate&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;2027-01-10T22:00:00Z&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;endDate&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;2027-01-11T00:00:00Z&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;registrationDeadline&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;2027-01-10T21:00:00Z&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;image&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">null&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;thumbnail&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">null&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;eventTags&amp;#34;&lt;/span>: [&lt;span style="color:#e6db74">&amp;#34;volleyball&amp;#34;&lt;/span>],
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;paused&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">false&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;paymentsActive&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">true&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;waitlistEnabled&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">true&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;bookingApprovalEnabled&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">false&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;maxTicketsPerTransaction&amp;#34;&lt;/span>: &lt;span style="color:#ae81ff">4&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;supportedPaymentProviders&amp;#34;&lt;/span>: [&lt;span style="color:#e6db74">&amp;#34;STRIPE&amp;#34;&lt;/span>],
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;ticketTypes&amp;#34;&lt;/span>: [
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> {
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;id&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;example-ticket-type&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;name&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;General Admission&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;priceCents&amp;#34;&lt;/span>: &lt;span style="color:#ae81ff">1800&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;soldOut&amp;#34;&lt;/span>: &lt;span style="color:#66d9ef">false&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;vacancy&amp;#34;&lt;/span>: &lt;span style="color:#ae81ff">12&lt;/span>
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> ]
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> ]
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>}&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;h3>Event fields&lt;span class="hx:absolute hx:-mt-20" id="event-fields">&lt;/span>
+&lt;a href="#event-fields" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Every listed field is present. Fields marked nullable can contain JSON &lt;code>null&lt;/code>.&lt;/p>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>Field&lt;/th>
+&lt;th>Type&lt;/th>
+&lt;th>Meaning&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>&lt;code>eventId&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Event ID. Pass this unchanged when you start a booking.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>name&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Event name.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>description&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Display content; &lt;code>&amp;quot;&amp;quot;&lt;/code> when absent. Render as text, or sanitize it before rendering HTML.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>location&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Display location; &lt;code>&amp;quot;&amp;quot;&lt;/code> when absent.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>startDate&lt;/code>, &lt;code>endDate&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>RFC 3339 timestamps in UTC. Convert them to your calendar&amp;rsquo;s display timezone, such as &lt;code>Australia/Sydney&lt;/code>.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>registrationDeadline&lt;/code>&lt;/td>
+&lt;td>String, nullable&lt;/td>
+&lt;td>Registration deadline in the same timestamp format. Null does not mean registration is open.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>image&lt;/code>, &lt;code>thumbnail&lt;/code>&lt;/td>
+&lt;td>String, nullable&lt;/td>
+&lt;td>Event image locations.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>eventTags&lt;/code>&lt;/td>
+&lt;td>String array&lt;/td>
+&lt;td>Event tags; &lt;code>[]&lt;/code> when absent.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>paused&lt;/code>&lt;/td>
+&lt;td>Boolean&lt;/td>
+&lt;td>Whether the organiser has paused booking.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>paymentsActive&lt;/code>&lt;/td>
+&lt;td>Boolean&lt;/td>
+&lt;td>Whether payments are enabled for the event.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>waitlistEnabled&lt;/code>&lt;/td>
+&lt;td>Boolean&lt;/td>
+&lt;td>Whether the event allows a waitlist.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>bookingApprovalEnabled&lt;/code>&lt;/td>
+&lt;td>Boolean&lt;/td>
+&lt;td>Whether the event requires organiser approval.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>maxTicketsPerTransaction&lt;/code>&lt;/td>
+&lt;td>Positive integer, nullable&lt;/td>
+&lt;td>Configured quantity limit. Null does not specify a default limit.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>supportedPaymentProviders&lt;/code>&lt;/td>
+&lt;td>String array&lt;/td>
+&lt;td>Hosted payment providers supported for the event. Currently, the recognized value is &lt;code>STRIPE&lt;/code>.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>ticketTypes&lt;/code>&lt;/td>
+&lt;td>Array&lt;/td>
+&lt;td>Available ticket-type definitions, described below.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>These flags help your website explain the event. They do not guarantee that a booking will succeed. SPORTSHUB checks the current event and ticket state when the customer books.&lt;/p>
+&lt;p>Use &lt;code>supportedPaymentProviders&lt;/code> for payment labels. Show Stripe only when the list contains &lt;code>STRIPE&lt;/code>; ignore unrecognized provider values. The list does not guarantee payment readiness or ticket availability. An empty list does not by itself rule out a free booking or waitlist. The booking operation below uses Stripe and does not accept a payment-provider selection.&lt;/p>
+&lt;h3>Ticket fields&lt;span class="hx:absolute hx:-mt-20" id="ticket-fields">&lt;/span>
+&lt;a href="#ticket-fields" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Ticket types are sorted with General Admission first, followed by name and ID.&lt;/p>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>Field&lt;/th>
+&lt;th>Type&lt;/th>
+&lt;th>Meaning&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>&lt;code>id&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Ticket-type ID. Pass it unchanged as &lt;code>eventTicketTypeId&lt;/code>.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>name&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>Ticket-type name.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>priceCents&lt;/code>&lt;/td>
+&lt;td>Nonnegative integer&lt;/td>
+&lt;td>Base ticket price in AUD cents. For example, &lt;code>1800&lt;/code> means A$18.00; &lt;code>0&lt;/code> means free. Fees or promotions can change the final total.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>soldOut&lt;/code>&lt;/td>
+&lt;td>Boolean&lt;/td>
+&lt;td>True when the current ticket inventory is zero or less.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>vacancy&lt;/code>&lt;/td>
+&lt;td>Integer, nullable&lt;/td>
+&lt;td>Current ticket inventory. Null means the organiser hides the count; use &lt;code>soldOut&lt;/code> for binary availability.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>Some events can return &lt;code>ticketTypes: []&lt;/code>. You may display these events, but cannot start a booking through this contract until the organiser configures a ticket type. Do not invent an ID from the event name or price.&lt;/p>
+&lt;p>A sold-out ticket can lead to a waitlist when &lt;code>waitlistEnabled&lt;/code> is true. Keep that option available; SPORTSHUB checks whether the request can proceed.&lt;/p>
+&lt;h3>Feed errors and refresh&lt;span class="hx:absolute hx:-mt-20" id="feed-errors-and-refresh">&lt;/span>
+&lt;a href="#feed-errors-and-refresh" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>HTTP status&lt;/th>
+&lt;th>Meaning&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>400&lt;/td>
+&lt;td>The request data is invalid.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>401&lt;/td>
+&lt;td>The partner key is missing, invalid or disabled.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>403&lt;/td>
+&lt;td>The website origin is not allowed.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>500&lt;/td>
+&lt;td>The feed could not be returned. Show an error state; do not treat it as an empty calendar.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>Fetch on page load. If you refresh while the page remains visible, we recommend no more than once per minute. Keep only the data needed for the current page; responses use &lt;code>Cache-Control: no-store&lt;/code> and must not go into shared HTTP caches. Availability can change between the feed request and checkout.&lt;/p>
+&lt;h2>2. Start a booking&lt;span class="hx:absolute hx:-mt-20" id="2-start-a-booking">&lt;/span>
+&lt;a href="#2-start-a-booking" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Before enabling bookings on your site, test the handoff with your event and ticket types.&lt;/p>
+&lt;p>Call &lt;code>INIT_PARTNER_FULFILMENT_SESSION&lt;/code> after a customer chooses a ticket type and quantity and presses Book. Send one request at a time. Do not prefetch booking sessions.&lt;/p>
+&lt;p>&lt;strong>Request body&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-json" data-lang="json">&lt;span style="display:flex;">&lt;span>{
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;endpointType&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;INIT_PARTNER_FULFILMENT_SESSION&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;data&amp;#34;&lt;/span>: {
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;eventId&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;example-event&amp;#34;&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;numTickets&amp;#34;&lt;/span>: &lt;span style="color:#ae81ff">1&lt;/span>,
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;eventTicketTypeId&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;example-ticket-type&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>}&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>Input&lt;/th>
+&lt;th>Type&lt;/th>
+&lt;th>Meaning&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>&lt;code>eventId&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>&lt;code>eventId&lt;/code> from the feed.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>numTickets&lt;/code>&lt;/td>
+&lt;td>Positive integer&lt;/td>
+&lt;td>Requested quantity. Respect the event&amp;rsquo;s configured quantity limit. Sold-out tickets may offer a waitlist.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;code>eventTicketTypeId&lt;/code>&lt;/td>
+&lt;td>String&lt;/td>
+&lt;td>&lt;code>id&lt;/code> of the selected entry in &lt;code>ticketTypes&lt;/code>.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>Send exactly these three inputs. Additional inputs are rejected. Use an event and ticket type from your feed; private events and other organisers&amp;rsquo; events are unavailable through this operation.&lt;/p>
+&lt;p>&lt;strong>Successful response&lt;/strong>&lt;/p>
+&lt;div class="hextra-code-block hx:relative hx:mt-6 hx:first:mt-0 hx:group/code">
+&lt;div>&lt;div class="highlight">&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;">&lt;code class="language-json" data-lang="json">&lt;span style="display:flex;">&lt;span>{
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;data&amp;#34;&lt;/span>: {
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> &lt;span style="color:#f92672">&amp;#34;entryUrl&amp;#34;&lt;/span>: &lt;span style="color:#e6db74">&amp;#34;https://www.sportshub.net.au/fulfilment/example-session/example-step?hideSportshubNavbar=true&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span> }
+&lt;/span>&lt;/span>&lt;span style="display:flex;">&lt;span>}&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;/div>&lt;div class="hextra-code-copy-btn-container hx:opacity-0 hx:transition hx:group-hover/code:opacity-100 hx:flex hx:gap-1 hx:absolute hx:m-[11px] hx:right-0 hx:top-0">
+&lt;button
+class="hextra-code-copy-btn hx:group/copybtn hx:cursor-pointer hx:transition-all hx:active:opacity-50 hx:bg-primary-700/5 hx:border hx:border-black/5 hx:text-gray-600 hx:hover:text-gray-900 hx:rounded-md hx:p-1.5 hx:dark:bg-primary-300/10 hx:dark:border-white/10 hx:dark:text-gray-400 hx:dark:hover:text-gray-50"
+title="Copy code"
+>
+&lt;div class="copy-icon hx:group-[.copied]/copybtn:hidden hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;div class="success-icon hx:hidden hx:group-[.copied]/copybtn:block hx:pointer-events-none hx:h-4 hx:w-4">&lt;/div>
+&lt;/button>
+&lt;/div>
+&lt;/div>
+&lt;p>A successful response starts a session and returns its booking URL. It does not confirm a booking or payment. SPORTSHUB hosts the remaining forms, checkout, waitlist, approval, and confirmation steps as applicable.&lt;/p>
+&lt;h3>Open the booking URL&lt;span class="hx:absolute hx:-mt-20" id="open-the-booking-url">&lt;/span>
+&lt;a href="#open-the-booking-url" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Check that &lt;code>entryUrl&lt;/code> is a nonempty, absolute URL with origin &lt;code>https://www.sportshub.net.au&lt;/code>, a path starting with &lt;code>/fulfilment/&lt;/code>, and no username or password. Then open the URL unchanged. Use the approved SPORTSHUB website origin when testing in another environment.&lt;/p>
+&lt;p>Treat &lt;code>entryUrl&lt;/code> as a private guest access credential: anyone with the URL may access that session. Keep it in transient page state and out of analytics, shared caches, error messages and logs.&lt;/p>
+&lt;h3>Retry guidance&lt;span class="hx:absolute hx:-mt-20" id="retry-guidance">&lt;/span>
+&lt;a href="#retry-guidance" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Do not retry INIT after a timeout, connection failure, server error (HTTP 5xx), or unreadable or unexpected success response. Do not show a &amp;ldquo;Try again&amp;rdquo; button for INIT while its outcome is unknown. It may already have created a session or reserved tickets. Tell the customer that the booking attempt could not be confirmed.&lt;/p>
+&lt;p>If you received a valid &lt;code>entryUrl&lt;/code> but navigation failed, reopen that same URL. Do not start another session to recover from a navigation failure.&lt;/p>
+&lt;h3>Booking errors&lt;span class="hx:absolute hx:-mt-20" id="booking-errors">&lt;/span>
+&lt;a href="#booking-errors" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Readable JSON errors use &lt;code>errorMessage&lt;/code>. Handle every non-success status; do not rely on the message text as a stable error code. A network or CORS failure may have no readable response.&lt;/p>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>HTTP status&lt;/th>
+&lt;th>Meaning&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>400&lt;/td>
+&lt;td>The request is invalid, or current booking rules prevent it. Examples include malformed inputs, excessive quantity or insufficient inventory.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>401&lt;/td>
+&lt;td>The partner key is missing, invalid or disabled.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>403&lt;/td>
+&lt;td>The website origin is not allowed.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>404&lt;/td>
+&lt;td>The event or selected ticket type is unavailable through your integration.&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>500&lt;/td>
+&lt;td>The request could not be completed. Its outcome may be unknown; follow the retry guidance above.&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table></description></item></channel></rss>

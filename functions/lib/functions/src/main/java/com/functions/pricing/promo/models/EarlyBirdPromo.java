@@ -40,11 +40,13 @@ public class EarlyBirdPromo implements Promo {
     }
 
     @Override
+    public boolean isAvailableAt(Instant now) {
+        return endsAt != null && now.isBefore(Instant.ofEpochSecond(endsAt.getSeconds(), endsAt.getNanos()));
+    }
+
+    @Override
     public long calculateDiscount(long runningTotal, int quantity, Instant now) {
-        if (amountType == null || amount == null || amount <= 0 || endsAt == null) {
-            return 0L;
-        }
-        if (!now.isBefore(Instant.ofEpochSecond(endsAt.getSeconds(), endsAt.getNanos()))) {
+        if (amountType == null || amount == null || amount <= 0 || !isAvailableAt(now)) {
             return 0L;
         }
         if (amountType == PromoAmountType.FLAT) {

@@ -47,6 +47,7 @@ public class EndpointTypeAuthLevelTest {
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_EVENT_BY_ID, AuthLevel.PUBLIC);
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_EVENT_ATTENDEE_NAMES, AuthLevel.PUBLIC);
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_SPORTSHUB_WRAPPED_BY_SHARE_ID, AuthLevel.PUBLIC);
+        EXPECTED_AUTH_LEVELS.put(EndpointType.GET_PROMOS_FOR_EVENT, AuthLevel.PUBLIC);
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_PRICE_QUOTE, AuthLevel.PUBLIC);
 
         // Require a verified Firebase ID token. Handlers additionally check ownership.

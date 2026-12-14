@@ -23,6 +23,14 @@ export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
     href: "/organiser/wrapped/2026",
   },
   {
+    id: "promotions",
+    tag: "Feature",
+    label: "Promotions",
+    description: "Add group deals and early bird discounts to ticket types",
+    href: "https://www.sportshub.net.au/blogs/features/promotions",
+    external: true,
+  },
+  {
     id: "booking-approval",
     tag: "Feature",
     label: "Booking approval",

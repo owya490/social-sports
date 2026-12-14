@@ -63,9 +63,11 @@ import com.functions.pricing.promo.models.PromoRecord;
 import com.functions.pricing.promo.models.requests.CreatePromoRequest;
 import com.functions.pricing.promo.models.requests.DeletePromoRequest;
 import com.functions.pricing.models.requests.GetPriceQuoteRequest;
+import com.functions.pricing.promo.models.requests.GetPromosForEventRequest;
 import com.functions.pricing.promo.models.requests.GetPromosRequest;
 import com.functions.pricing.promo.models.requests.UpdatePromoRequest;
 import com.functions.pricing.promo.models.responses.DeletePromoResponse;
+import com.functions.pricing.promo.models.responses.GetPromosForEventResponse;
 import com.functions.pricing.promo.models.responses.GetPromosResponse;
 import com.functions.wrapped.models.requests.GetWrappedRequest;
 import com.functions.wrapped.models.responses.GetWrappedResponse;
@@ -138,6 +140,7 @@ public enum EndpointType {
     UPDATE_PROMO(UpdatePromoRequest.class, PromoRecord.class, AuthLevel.AUTHENTICATED),
     DELETE_PROMO(DeletePromoRequest.class, DeletePromoResponse.class, AuthLevel.AUTHENTICATED),
     GET_PROMOS(GetPromosRequest.class, GetPromosResponse.class, AuthLevel.AUTHENTICATED),
+    GET_PROMOS_FOR_EVENT(GetPromosForEventRequest.class, GetPromosForEventResponse.class, AuthLevel.PUBLIC),
     GET_PRICE_QUOTE(GetPriceQuoteRequest.class, PriceQuote.class, AuthLevel.PUBLIC);
 
     private final Class<?> requestClass;

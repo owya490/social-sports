@@ -37,6 +37,7 @@ import com.functions.users.handlers.ProvisionUserHandler;
 import com.functions.pricing.promo.handlers.CreatePromoHandler;
 import com.functions.pricing.promo.handlers.DeletePromoHandler;
 import com.functions.pricing.handlers.GetPriceQuoteHandler;
+import com.functions.pricing.promo.handlers.GetPromosForEventHandler;
 import com.functions.pricing.promo.handlers.GetPromosHandler;
 import com.functions.pricing.promo.handlers.UpdatePromoHandler;
 import com.functions.waitlist.handlers.UpdateFulfilmentEntityWithWaitlistDataHandler;
@@ -91,6 +92,7 @@ public class HandlerRegistry {
         handlers.put(EndpointType.UPDATE_PROMO, new UpdatePromoHandler());
         handlers.put(EndpointType.DELETE_PROMO, new DeletePromoHandler());
         handlers.put(EndpointType.GET_PROMOS, new GetPromosHandler());
+        handlers.put(EndpointType.GET_PROMOS_FOR_EVENT, new GetPromosForEventHandler());
         handlers.put(EndpointType.GET_PRICE_QUOTE, new GetPriceQuoteHandler());
     }
 

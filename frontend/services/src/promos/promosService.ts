@@ -1,9 +1,13 @@
+import { EventId } from "@/interfaces/EventTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
   CreatePromoRequest,
   DeletePromoRequest,
   DeletePromoResponse,
+  EventResolvedPromosMap,
   GetPriceQuoteRequest,
+  GetPromosForEventRequest,
+  GetPromosForEventResponse,
   GetPromosResponse,
   PriceQuote,
   PromoId,
@@ -19,6 +23,14 @@ export async function getPromos(): Promise<PromoRecord[]> {
     { attachAuth: true }
   );
   return response.promos ?? [];
+}
+
+export async function getPromosForEvent(eventId: EventId): Promise<EventResolvedPromosMap> {
+  const response = await executeGlobalAppControllerFunction<GetPromosForEventRequest, GetPromosForEventResponse>(
+    EndpointType.GET_PROMOS_FOR_EVENT,
+    { eventId }
+  );
+  return response.promosByTicketType ?? {};
 }
 
 export function createPromo(request: CreatePromoRequest): Promise<PromoRecord> {

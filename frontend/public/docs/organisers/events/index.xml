@@ -365,4 +365,70 @@ Complete the essential event details including:&lt;/p>
 &lt;li>You want to review form responses before confirming a spot&lt;/li>
 &lt;li>You&amp;rsquo;d rather approve players upfront than issue refunds later&lt;/li>
 &lt;/ul>
-&lt;p>For open, casual events where anyone can join, leave Booking Approval off for the fastest booking experience.&lt;/p></description></item></channel></rss>
+&lt;p>For open, casual events where anyone can join, leave Booking Approval off for the fastest booking experience.&lt;/p></description></item><item><title>Promotions</title><link>https://www.sportshub.net.au/docs/organisers/events/promotions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/promotions/</guid><description>
+&lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Promotions let you apply automatic discounts to paid event ticket types. You create a promotion once in Organiser Hub and attach it to any ticket type on your events. Players do not enter a code at checkout.&lt;/p>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Looking for code-based coupons that players type in during Stripe checkout? See &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/promo-codes/" >Promo Codes&lt;/a>.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div>
+&lt;h2>Promotion Types&lt;span class="hx:absolute hx:-mt-20" id="promotion-types">&lt;/span>
+&lt;a href="#promotion-types" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Group deal&lt;span class="hx:absolute hx:-mt-20" id="group-deal">&lt;/span>
+&lt;a href="#group-deal" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>A group deal applies to every complete group of tickets in one booking. The minimum group size is 2 tickets.&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Flat ($)&lt;/strong>: Deducts a fixed AUD amount for each complete group. For example, $5 off every 2 tickets takes $5 off a booking of 2 or 3 tickets, and $10 off a booking of 4 tickets.&lt;/li>
+&lt;li>&lt;strong>Percent (%)&lt;/strong>: Deducts a whole percentage (1% to 100%) from the grouped tickets only. Extra tickets outside a complete group stay at regular price.&lt;/li>
+&lt;/ul>
+&lt;h3>Early bird&lt;span class="hx:absolute hx:-mt-20" id="early-bird">&lt;/span>
+&lt;a href="#early-bird" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>An early bird promotion applies to bookings made before a set date and time (&lt;strong>Ends at&lt;/strong>). The discount stops automatically once that time passes.&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Flat ($)&lt;/strong>: Deducts a fixed AUD amount from each ticket in the booking.&lt;/li>
+&lt;li>&lt;strong>Percent (%)&lt;/strong>: Deducts a whole percentage (1% to 100%) from the booking total.&lt;/li>
+&lt;/ul>
+&lt;h2>Create a Promotion&lt;span class="hx:absolute hx:-mt-20" id="create-a-promotion">&lt;/span>
+&lt;a href="#create-a-promotion" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open &lt;a href="https://www.sportshub.net.au/organiser/v2/promotions" target="_blank" rel="noopener">Organiser Hub&lt;/a> and select &lt;strong>Promotions&lt;/strong>.&lt;/li>
+&lt;li>Select &lt;strong>New promo&lt;/strong>.&lt;/li>
+&lt;li>Enter a &lt;strong>Name&lt;/strong>. Players see this name in checkout when the discount applies.&lt;/li>
+&lt;li>Select &lt;strong>Group deal&lt;/strong> or &lt;strong>Early bird&lt;/strong>.&lt;/li>
+&lt;li>Select &lt;strong>Flat ($)&lt;/strong> or &lt;strong>Percent (%)&lt;/strong> as the &lt;strong>Discount type&lt;/strong> and enter the amount.&lt;/li>
+&lt;li>Set &lt;strong>Tickets per group&lt;/strong> (for Group deal) or &lt;strong>Ends at&lt;/strong> (for Early bird).&lt;/li>
+&lt;li>Select &lt;strong>Save&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;p>New promotions are active immediately.&lt;/p>
+&lt;h2>Attach a Promotion to an Event&lt;span class="hx:absolute hx:-mt-20" id="attach-a-promotion-to-an-event">&lt;/span>
+&lt;a href="#attach-a-promotion-to-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Single events&lt;span class="hx:absolute hx:-mt-20" id="single-events">&lt;/span>
+&lt;a href="#single-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the event in Organiser Hub.&lt;/li>
+&lt;li>On the &lt;strong>Listing&lt;/strong> tab, select &lt;strong>Manage tickets&lt;/strong>.&lt;/li>
+&lt;li>Under &lt;strong>Promos&lt;/strong>, select &lt;strong>Add&lt;/strong>.&lt;/li>
+&lt;li>Select the &lt;strong>Ticket type&lt;/strong> and &lt;strong>Promo&lt;/strong>, then select &lt;strong>Add&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;p>To remove a promotion from a ticket type, select &lt;strong>Remove&lt;/strong> next to it under &lt;strong>Promos&lt;/strong>.&lt;/p>
+&lt;h3>Recurring events&lt;span class="hx:absolute hx:-mt-20" id="recurring-events">&lt;/span>
+&lt;a href="#recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the recurring event template in Organiser Hub.&lt;/li>
+&lt;li>On the &lt;strong>Details&lt;/strong> tab, select &lt;strong>Manage tickets&lt;/strong>.&lt;/li>
+&lt;li>Under &lt;strong>Promos&lt;/strong>, attach promotions to the template&amp;rsquo;s ticket types.&lt;/li>
+&lt;/ol>
+&lt;p>Future events created from that template inherit those promotions. Existing events do not change.&lt;/p>
+&lt;h3>Duplicating events&lt;span class="hx:absolute hx:-mt-20" id="duplicating-events">&lt;/span>
+&lt;a href="#duplicating-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>When you duplicate an event, SPORTSHUB copies its attached promotions to the matching ticket types on the new event.&lt;/p>
+&lt;h2>Edit, Pause, or Delete a Promotion&lt;span class="hx:absolute hx:-mt-20" id="edit-pause-or-delete-a-promotion">&lt;/span>
+&lt;a href="#edit-pause-or-delete-a-promotion" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Open &lt;strong>Organiser Hub → Promotions&lt;/strong> and select any promotion to manage it:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Edit&lt;/strong>: Update the name, type, discount amount, group size, or end date, then select &lt;strong>Save&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Pause&lt;/strong>: Turn &lt;strong>Active&lt;/strong> off and select &lt;strong>Save&lt;/strong>. Inactive promotions do not apply at checkout and do not appear in the picker when adding promotions to ticket types.&lt;/li>
+&lt;li>&lt;strong>Delete&lt;/strong>: Select &lt;strong>Delete&lt;/strong> to remove the promotion permanently. Events that still reference a deleted promotion skip it at checkout.&lt;/li>
+&lt;/ul>
+&lt;h2>How Checkout Calculates Discounts&lt;span class="hx:absolute hx:-mt-20" id="how-checkout-calculates-discounts">&lt;/span>
+&lt;a href="#how-checkout-calculates-discounts" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>When a player selects tickets and opens &lt;strong>Checkout&lt;/strong>, SPORTSHUB calculates all active promotions attached to that ticket type. The checkout summary shows the subtotal, each applied promotion name, the discount amount, and the final total.&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Stacking&lt;/strong>: You can attach more than one promotion to a ticket type. Promotions apply in the order you attach them, and each discount applies to the remaining total.&lt;/li>
+&lt;li>&lt;strong>Payment methods&lt;/strong>: Discounts apply across card payments (Stripe), Pyng, and Booking Approval.&lt;/li>
+&lt;li>&lt;strong>Full discounts&lt;/strong>: If discounts reduce the total to $0.00, the booking completes as a free order with no card charge.&lt;/li>
+&lt;li>&lt;strong>Minimum paid total&lt;/strong>: If a discounted total is above $0.00, the final total stays at or above Stripe&amp;rsquo;s $0.50 minimum charge, and per-ticket prices align to whole cents.&lt;/li>
+&lt;li>&lt;strong>Free ticket types&lt;/strong>: Promotions do not apply to ticket types priced at $0.00.&lt;/li>
+&lt;/ul></description></item></channel></rss>
