@@ -5,8 +5,8 @@ import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } fro
 const tools = [
   {
     icon: "calendar",
-    title: "Schedule games",
-    tab: "Games",
+    title: "Schedule events",
+    tab: "Events",
     description: "Set the time, venue and player limit once for a weekly game.",
   },
   {
@@ -275,7 +275,7 @@ export default function SportsCommunities() {
       aria-labelledby={id + "-heading"}
     >
       <div className="screen-width-dashboard px-6">
-        <header className="block md:flex md:items-end md:justify-between md:gap-8">
+        <header>
           <h2
             id={id + "-heading"}
             className="m-0 text-[clamp(31px,8.5vw,44px)] font-[680] leading-[1.06] tracking-[-0.043em] md:text-[42px] md:leading-[1.04] md:tracking-[-0.045em] lg:text-[54px] 2xl:text-[64px]"
@@ -284,17 +284,6 @@ export default function SportsCommunities() {
             <br />
             sports communities<span className="text-accent">.</span>
           </h2>
-          <div className="mt-[19px] w-full max-w-[395px] p-0 md:mt-0 md:w-[38%] md:max-w-[360px] lg:w-[36%] lg:pb-[4px] lg:pr-[2px] 2xl:w-[34.2%] 2xl:max-w-[386px]">
-            <p className="m-0 text-[16px] font-[465] leading-[1.45] tracking-[-0.012em] text-[#595959] [text-wrap:pretty] md:text-[15px] md:leading-[1.48] lg:text-[17px] 2xl:text-[19px]">
-              Give players one place to find your games, book a spot and pay.
-            </p>
-            <a
-              className={`group relative mt-[13px] inline-flex cursor-pointer items-center gap-2 text-[16px] font-[690] leading-normal tracking-[-0.018em] text-inherit no-underline touch-manipulation after:absolute after:inset-x-0 after:-inset-y-[10px] after:content-[''] md:mt-[10px] md:text-[15px] lg:mt-[16px] lg:text-[17px] ${focusRingClass}`}
-              href="/organiser/v2/dashboard"
-            >
-              Start organising <Icon name="arrow" className={arrowIconClass} />
-            </a>
-          </div>
         </header>
         <div className="mt-[35px] block md:mt-[40px] md:grid md:grid-cols-[36%_minmax(0,1fr)] md:items-center md:gap-6 lg:mt-[52px] lg:grid-cols-[34%_minmax(0,1fr)] lg:gap-10 2xl:mt-[64px] 2xl:grid-cols-[32.5%_minmax(0,1fr)] 2xl:gap-16">
           <div
