@@ -57,6 +57,13 @@ public class WrappedService {
     // Sydney timezone for all date calculations
     private static final ZoneId SYDNEY_TIMEZONE = ZoneId.of("Australia/Sydney");
 
+    // Years before 2026 are frozen: cached documents stay readable, but new generation is blocked.
+    static final int MIN_GENERATABLE_WRAPPED_YEAR = 2026;
+
+    static boolean isYearGeneratable(int year) {
+        return year >= MIN_GENERATABLE_WRAPPED_YEAR;
+    }
+
     // Average time in minutes to verify a bank transfer booking
     private static final int AVG_MINUTES_PER_BANK_TRANSFER_VERIFICATION = 5;
 
@@ -89,6 +96,10 @@ public class WrappedService {
         // Validate input
         if (organiserId == null || organiserId.isEmpty()) {
             throw new IllegalArgumentException("organiserId cannot be null or empty");
+        }
+        if (!isYearGeneratable(year)) {
+            logger.warn("Blocked generating wrapped data for frozen year: {}, organiserId: {}", year, organiserId);
+            throw new IllegalStateException("Generating wrapped data for year " + year + " is disabled");
         }
         if (year < 2020 || year > LocalDate.now(SYDNEY_TIMEZONE).getYear()) {
             throw new IllegalArgumentException("Invalid year: " + year);
@@ -123,6 +134,12 @@ public class WrappedService {
             throw new RuntimeException("Wrapped data not found for this organiser");
         }
 
+        // Block generating new wrapped documents for frozen years (2025 and earlier)
+        if (!isYearGeneratable(year)) {
+            logger.warn("Blocked generating new wrapped data for frozen year: {}, organiserId: {}", year, organiserId);
+            throw new IllegalStateException("Generating wrapped data for year " + year + " is disabled");
+        }
+
         // Generate fresh wrapped data (only when no verification is required)
         logger.info("Generating fresh wrapped data for organiserId: {}, year: {}", organiserId, year);
         return generateWrappedData(organiserId, year);
@@ -141,6 +158,10 @@ public class WrappedService {
         // Validate input
         if (organiserId == null || organiserId.isEmpty()) {
             throw new IllegalArgumentException("organiserId cannot be null or empty");
+        }
+        if (!isYearGeneratable(year)) {
+            logger.warn("Blocked generating wrapped data for frozen year: {}, organiserId: {}", year, organiserId);
+            throw new IllegalStateException("Generating wrapped data for year " + year + " is disabled");
         }
 
         String wrappedId = UUID.randomUUID().toString();

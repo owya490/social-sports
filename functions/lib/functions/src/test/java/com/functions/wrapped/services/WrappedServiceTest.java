@@ -257,4 +257,16 @@ public class WrappedServiceTest {
         assertEquals("evt-0", topEvents.get(3).getEventId());
         assertEquals("evt-4", topEvents.get(4).getEventId());
     }
+
+    @Test
+    public void isYearGeneratable_blocks2025AndEarlierAndAllows2026() {
+        assertFalse(WrappedService.isYearGeneratable(2025));
+        assertFalse(WrappedService.isYearGeneratable(2024));
+        assertTrue(WrappedService.isYearGeneratable(2026));
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void generateWrappedData_rejectsFrozenYear2025() throws Exception {
+        WrappedService.generateWrappedData("org-1", 2025);
+    }
 }
