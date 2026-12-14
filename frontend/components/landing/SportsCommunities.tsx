@@ -271,32 +271,32 @@ export default function SportsCommunities() {
 
   return (
     <section
-      className="relative w-full bg-white py-[52px] font-sans leading-normal text-[#0a0a0a] antialiased md:py-[clamp(68px,6vw,106px)]"
+      className="relative flex w-screen justify-center bg-white py-12 font-sans leading-normal text-core-text antialiased md:pt-8 md:pb-24"
       aria-labelledby={id + "-heading"}
     >
-      <div className="mx-auto w-[min(calc(100%-40px),540px)] md:w-[90%] lg:w-[88%] xl:w-[min(88%,1152px)]">
-        <header className="block md:flex md:items-end md:justify-between md:gap-[3%]">
+      <div className="screen-width-dashboard px-6">
+        <header className="block md:flex md:items-end md:justify-between md:gap-8">
           <h2
             id={id + "-heading"}
-            className="m-0 text-[clamp(31px,9.4vw,49px)] font-[680] leading-[1.06] tracking-[-0.043em] md:text-[5.4vw] md:leading-[1.035] md:tracking-[-0.046em] lg:text-[clamp(50px,4.75vw,68px)]"
+            className="m-0 text-[clamp(31px,8.5vw,44px)] font-[680] leading-[1.06] tracking-[-0.043em] md:text-[42px] md:leading-[1.04] md:tracking-[-0.045em] lg:text-[54px] 2xl:text-[64px]"
           >
             Made for modern
             <br />
             sports communities<span className="text-accent">.</span>
           </h2>
-          <div className="mt-[19px] w-full max-w-[395px] p-0 md:mt-0 md:w-[38%] md:max-w-[386px] lg:w-[36%] lg:pb-[4px] lg:pr-[2px] xl:w-[34.2%]">
-            <p className="m-0 text-[17px] font-[465] leading-[1.45] tracking-[-0.012em] text-[#595959] [text-wrap:pretty] md:text-[16px] md:leading-[1.48] lg:text-[clamp(17px,1.32vw,20px)]">
+          <div className="mt-[19px] w-full max-w-[395px] p-0 md:mt-0 md:w-[38%] md:max-w-[360px] lg:w-[36%] lg:pb-[4px] lg:pr-[2px] 2xl:w-[34.2%] 2xl:max-w-[386px]">
+            <p className="m-0 text-[16px] font-[465] leading-[1.45] tracking-[-0.012em] text-[#595959] [text-wrap:pretty] md:text-[15px] md:leading-[1.48] lg:text-[17px] 2xl:text-[19px]">
               Give players one place to find your games, book a spot and pay.
             </p>
             <a
-              className={`group relative mt-[13px] inline-flex cursor-pointer items-center gap-2 text-[16px] font-[690] leading-normal tracking-[-0.018em] text-inherit no-underline touch-manipulation after:absolute after:inset-x-0 after:-inset-y-[10px] after:content-[''] md:mt-[10px] md:text-[15px] lg:mt-[17px] lg:text-[17px] ${focusRingClass}`}
+              className={`group relative mt-[13px] inline-flex cursor-pointer items-center gap-2 text-[16px] font-[690] leading-normal tracking-[-0.018em] text-inherit no-underline touch-manipulation after:absolute after:inset-x-0 after:-inset-y-[10px] after:content-[''] md:mt-[10px] md:text-[15px] lg:mt-[16px] lg:text-[17px] ${focusRingClass}`}
               href="/organiser/v2/dashboard"
             >
               Start organising <Icon name="arrow" className={arrowIconClass} />
             </a>
           </div>
         </header>
-        <div className="mt-[35px] block md:mt-[44px] md:grid md:grid-cols-[35%_minmax(0,1fr)] md:items-center md:gap-[4%] lg:mt-[clamp(50px,4.9vw,72px)] lg:grid-cols-[34%_minmax(0,1fr)] lg:gap-[6%] xl:grid-cols-[32.5%_minmax(0,1fr)] xl:gap-[8%]">
+        <div className="mt-[35px] block md:mt-[40px] md:grid md:grid-cols-[36%_minmax(0,1fr)] md:items-center md:gap-6 lg:mt-[52px] lg:grid-cols-[34%_minmax(0,1fr)] lg:gap-10 2xl:mt-[64px] 2xl:grid-cols-[32.5%_minmax(0,1fr)] 2xl:gap-16">
           <div
             className="grid grid-cols-3 gap-0 border-b border-[#e3e3e3] md:flex md:flex-col md:border-b-0"
             role={mobile ? "tablist" : "group"}
@@ -317,7 +317,7 @@ export default function SportsCommunities() {
                       buttons.current[index] = button;
                     }}
                     type="button"
-                    className={`relative flex w-full cursor-pointer items-center justify-center gap-[7px] border-0 bg-transparent px-0 pt-[12px] pb-[14px] text-left text-[clamp(13px,3.8vw,18px)] font-[625] leading-[1.25] tracking-[-0.02em] touch-manipulation transition-[color,padding-bottom] duration-200 motion-reduce:transition-none md:justify-start md:gap-[10px] md:py-[25px] md:pr-[2px] md:text-[19px] md:font-[615] md:tracking-[-0.032em] lg:gap-[15px] lg:text-[clamp(20px,1.65vw,25px)] ${focusRingClass} ${
+                    className={`relative flex w-full cursor-pointer items-center justify-center gap-[7px] border-0 bg-transparent px-0 pt-[12px] pb-[14px] text-left text-[clamp(13px,3.8vw,18px)] font-[625] leading-[1.25] tracking-[-0.02em] touch-manipulation transition-[color,padding-bottom] duration-200 motion-reduce:transition-none md:justify-start md:gap-[10px] md:py-[22px] md:pr-[2px] md:text-[18px] md:font-[615] md:tracking-[-0.032em] lg:gap-[14px] lg:py-[24px] lg:text-[21px] 2xl:text-[24px] ${focusRingClass} ${
                       selected
                         ? "text-[#0a0a0a] after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[#0a0a0a] after:content-[''] md:pb-[11px] md:font-[680] md:after:content-none"
                         : "text-[#6c6c6c] hover:text-[#0a0a0a]"
@@ -336,7 +336,7 @@ export default function SportsCommunities() {
                   >
                     <Icon
                       name={tool.icon}
-                      className="h-[1.14em] w-[1.14em] [stroke-width:1.8] md:h-[20px] md:w-[20px] md:[stroke-width:1.65] lg:h-[23px] lg:w-[23px]"
+                      className="h-[1.14em] w-[1.14em] [stroke-width:1.8] md:h-[20px] md:w-[20px] md:[stroke-width:1.65] lg:h-[22px] lg:w-[22px]"
                     />
                     <span className="hidden md:inline">{tool.title}</span>
                     <span className="inline md:hidden">{tool.tab}</span>
@@ -355,7 +355,7 @@ export default function SportsCommunities() {
                     aria-hidden={!selected}
                   >
                     <div className="overflow-hidden">
-                      <p className="m-0 mb-[22px] ml-[30px] mr-[3px] text-[15px] font-[450] leading-[1.48] tracking-[-0.01em] text-[#626262] [text-wrap:pretty] lg:mb-[28px] lg:ml-[38px] lg:mr-[4px] lg:text-[16px] xl:mr-[20px] xl:text-[17px]">
+                      <p className="m-0 mb-[20px] ml-[30px] mr-[3px] text-[14px] font-[450] leading-[1.48] tracking-[-0.01em] text-[#626262] [text-wrap:pretty] lg:mb-[26px] lg:ml-[36px] lg:mr-[4px] lg:text-[15px] 2xl:mr-[20px] 2xl:text-[17px]">
                         {tool.description}
                       </p>
                     </div>
@@ -365,13 +365,13 @@ export default function SportsCommunities() {
             })}
           </div>
           <div
-            className="group/stage relative isolate mt-[20px] grid w-full max-w-full min-w-0 place-items-center pt-[49px] pb-[39px] md:mt-0 md:aspect-[1.31] md:min-h-[370px] md:py-0 lg:aspect-[1.49] lg:min-h-[418px]"
+            className="group/stage relative isolate mt-[20px] grid w-full max-w-full min-w-0 place-items-center pt-[49px] pb-[39px] md:mt-0 md:aspect-[1.31] md:min-h-[340px] md:py-0 lg:aspect-[1.45] lg:min-h-[390px] 2xl:aspect-[1.49] 2xl:min-h-[418px]"
             role="group"
             aria-label="Example game"
             aria-live="polite"
             aria-atomic="true"
           >
-            <div className="relative isolate mt-[6px] w-[min(89%,394px)] [--big:clamp(20px,5.9vw,26px)] [--normal:clamp(12px,3.5vw,15px)] [--pad:clamp(15px,4.9vw,24px)] [--small:clamp(11px,3.2vw,14px)] md:mt-[15px] md:w-[min(86%,406px)] md:[--big:24px] md:[--normal:14px] md:[--pad:22px] md:[--small:13px] lg:w-[min(79%,430px)] lg:[--big:26px] lg:[--normal:15px] lg:[--pad:24px] lg:[--small:14px] xl:w-[min(76%,452px)] xl:[--big:28px] xl:[--normal:16px] xl:[--pad:29px]">
+            <div className="relative isolate mt-[6px] w-[min(89%,394px)] [--big:clamp(20px,5.9vw,26px)] [--normal:clamp(12px,3.5vw,15px)] [--pad:clamp(15px,4.9vw,24px)] [--small:clamp(11px,3.2vw,14px)] md:mt-[15px] md:w-[min(92%,380px)] md:[--big:22px] md:[--normal:13px] md:[--pad:20px] md:[--small:12px] lg:w-[min(82%,430px)] lg:[--big:25px] lg:[--normal:15px] lg:[--pad:24px] lg:[--small:14px] 2xl:w-[min(76%,452px)] 2xl:[--big:28px] 2xl:[--normal:16px] 2xl:[--pad:29px]">
               <div
                 className="absolute inset-0 -z-10 origin-[50%_0] -translate-y-[16px] scale-[0.87] rounded-[13px] border border-[#16161612] bg-[#fcfcfb] shadow-[0_3px_6px_#00000008,0_0_1px_#00000008] transition-transform duration-[380ms] ease-[cubic-bezier(0.2,0.7,0.19,1)] motion-reduce:transition-none md:-translate-y-[22px] md:scale-[0.882] md:rounded-[18px] md:group-hover/stage:-translate-y-[28px]"
                 aria-hidden="true"
