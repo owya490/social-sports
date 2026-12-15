@@ -27,13 +27,30 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Only organisers can write to their EventData fields. Everyone can read. Allow write if EventsData doesn't exist initially.
-    match /Events/{activeModifier}/{accessModifier}/{eventId} {
-    	// GET
+    // Only organisers can write to their EventData fields. Everyone can read public events.
+    // Allow write if EventsData doesn't exist initially.
+    match /Events/{activeModifier}/Public/{eventId} {
+      // GET, LIST
       allow read: if true;
       // UPDATE, DELETE
       allow update, delete: if request.auth != null 
-      && request.auth.uid == get(/databases/$(database)/documents/Events/$(activeModifier)/$(accessModifier)/$(eventId)).data.organiserId;
+      && request.auth.uid == get(/databases/$(database)/documents/Events/$(activeModifier)/Public/$(eventId)).data.organiserId;
+      // UPDATE accessCount
+      allow write: if (request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['accessCount']));
+      // CREATE
+      allow create: if request.auth != null;
+    }
+
+    // Anyone with the event ID can get a private event. Only the organiser can list private events.
+    match /Events/{activeModifier}/Private/{eventId} {
+      // GET
+      allow get: if true;
+      // LIST
+      allow list: if request.auth != null && request.auth.uid == resource.data.organiserId;
+      // UPDATE, DELETE
+      allow update, delete: if request.auth != null
+      && request.auth.uid == get(/databases/$(database)/documents/Events/$(activeModifier)/Private/$(eventId)).data.organiserId;
       // UPDATE accessCount
       allow write: if (request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['accessCount']));
@@ -72,7 +89,7 @@ service cloud.firestore {
     // Everyone can read Orders Table if they have the correct id. No one can overwrite and mutate exsiting data
     match /Orders/{orderId} {
     	// GET
-      allow read: if true;
+      allow get: if true;
       // CREATE
       allow create: if true;
     }
@@ -80,7 +97,7 @@ service cloud.firestore {
     // Everyone can read Tickets Table if they have the correct id. No one can overwrite and mutate exsiting data
     match /Tickets/{ticketId} {
       // GET
-      allow read: if true;
+      allow get: if true;
       // CREATE
       allow create: if true;
     }
@@ -121,7 +138,7 @@ service cloud.firestore {
     // Only organisers whose form that belongs to can write/update/delete those form templates
     // Can create if authed
     match /Forms/FormTemplates/Active/{formId} {
-    	allow read: if true;
+    allow get: if true;
       allow update, delete: if request.auth != null && request.auth.uid == resource.data.userId;
       allow create: if request.auth != null;
     }
@@ -129,18 +146,20 @@ service cloud.firestore {
     // Only organisers whose form that belongs to can read and write those form templates
     // Can create if authed
     match /Forms/FormTemplates/Deleted/{formId} {
-      allow read, delete: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow get, delete: if request.auth != null && request.auth.uid == resource.data.userId;
       allow create: if request.auth != null;
     }
     
     match /Forms/FormResponses/Submitted/{formId}/{eventId}/{formResponseId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if request.auth != null
+        && request.auth.uid == get(/databases/$(database)/documents/EventsMetadata/$(eventId)).data.organiserId;
       allow create, update: if request.auth != null;
     }
     
     
     match /Forms/FormResponses/Temp/{formId}/{eventId}/{formResponseId} {
-    	allow read: if true;
+    allow get: if true;
       allow create, update, delete: if request.auth != null;
     }
     
