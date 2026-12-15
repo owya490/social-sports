@@ -31,6 +31,7 @@ import com.functions.events.models.EventMetadata;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.repositories.EventsRepository;
 import com.functions.tickets.models.Order;
+import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
 import com.functions.tickets.services.TicketsService;
 import com.functions.users.models.UserData;
@@ -295,11 +296,29 @@ public class WrappedService {
             EventsRepository.getEventMetadataById(eventId)
                     .map(EventMetadata::getOrderIds)
                     .filter(ids -> !ids.isEmpty())
-                    .ifPresent(ids -> eventOrderTicketMap.put(eventId, TicketsService.getOrdersAndTickets(ids)));
+                    .map(TicketsService::getOrdersAndTickets)
+                    .map(WrappedService::approvedBookings)
+                    .ifPresent(bookings -> eventOrderTicketMap.put(eventId, bookings));
         }
 
         logger.info("Built eventOrderTicketMap for {} events", eventOrderTicketMap.size());
         return eventOrderTicketMap;
+    }
+
+    static Map<Order, List<Ticket>> approvedBookings(Map<Order, List<Ticket>> bookings) {
+        Map<Order, List<Ticket>> approved = new HashMap<>();
+        bookings.forEach((order, tickets) -> {
+            if (order.getStatus() != OrderAndTicketStatus.APPROVED) {
+                return;
+            }
+            List<Ticket> approvedTickets = tickets.stream()
+                    .filter(ticket -> ticket.getStatus() == OrderAndTicketStatus.APPROVED)
+                    .toList();
+            if (!approvedTickets.isEmpty()) {
+                approved.put(order, approvedTickets);
+            }
+        });
+        return approved;
     }
 
     /**
@@ -380,7 +399,8 @@ public class WrappedService {
             if (orderTicketsMap == null) {
                 continue;
             }
-            for (Order order : orderTicketsMap.keySet()) {
+            for (Map.Entry<Order, List<Ticket>> booking : orderTicketsMap.entrySet()) {
+                Order order = booking.getKey();
                 if (order == null) {
                     continue;
                 }
@@ -395,8 +415,7 @@ public class WrappedService {
                     fullName = "Unknown";
                 }
                 
-                List<String> tickets = order.getTickets();
-                int ticketCount = (tickets != null) ? tickets.size() : 0;
+                int ticketCount = booking.getValue().size();
 
                 AttendeeData data = attendeeMap.computeIfAbsent(email, k -> new AttendeeData());
                 data.totalTickets += ticketCount;

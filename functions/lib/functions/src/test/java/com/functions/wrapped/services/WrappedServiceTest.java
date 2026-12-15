@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,9 @@ import org.junit.Test;
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventTicketType;
 import com.functions.tickets.models.Order;
+import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
+import com.functions.tickets.services.TicketsService;
 import com.functions.wrapped.models.SportshubWrappedData.DateRange;
 import com.functions.wrapped.models.SportshubWrappedData.MostPopularEvent;
 import com.functions.wrapped.models.SportshubWrappedData.SportBreakdown;
@@ -95,6 +98,38 @@ public class WrappedServiceTest {
     }
 
     @Test
+    public void approvedBookings_countsOnlyApprovedTicketsOnApprovedOrders() {
+        Order mixed = orderWithTickets("mixed", "alice@example.com", "Alice", 3);
+        Order pending = orderWithTickets("pending", "bob@example.com", "Bob", 1);
+        pending.setStatus(OrderAndTicketStatus.PENDING);
+        Order rejected = orderWithTickets("rejected", "cara@example.com", "Cara", 1);
+        rejected.setStatus(OrderAndTicketStatus.REJECTED);
+        Order cancelled = orderWithTickets("cancelled", "alice@example.com", "Alice", 1);
+
+        Ticket approved = new Ticket();
+        approved.setPrice(1500);
+        Ticket pendingTicket = new Ticket();
+        pendingTicket.setStatus(OrderAndTicketStatus.PENDING);
+        Ticket rejectedTicket = new Ticket();
+        rejectedTicket.setStatus(OrderAndTicketStatus.REJECTED);
+
+        Map<Order, List<Ticket>> first = WrappedService.approvedBookings(Map.of(
+                mixed, List.of(approved, pendingTicket, rejectedTicket),
+                pending, List.of(approved),
+                rejected, List.of(approved)));
+        Map<Order, List<Ticket>> second = WrappedService.approvedBookings(Map.of(
+                cancelled, List.of(rejectedTicket)));
+        var events = Map.of("first", first, "second", second);
+
+        assertEquals(Map.of(mixed, List.of(approved)), first);
+        assertTrue(second.isEmpty());
+        assertEquals(1, TicketsService.calculateTotalTicketCount(first));
+        assertEquals(1500L, TicketsService.calculateNetSales(first));
+        assertEquals(new WrappedService.AttendeeRetention(1, 0), WrappedService.calculateAttendeeRetention(events));
+        assertEquals(1, WrappedService.calculateTopRegularAttendees(events).get(0).getAttendanceCount());
+    }
+
+    @Test
     public void calculateAttendeeRetention_countsUniqueAndRepeatAttendeesAcrossEvents() {
         Order alice1 = new Order();
         alice1.setEmail("Alice@Example.com");
@@ -127,9 +162,9 @@ public class WrappedServiceTest {
             String name = "Player " + count;
             Order order = orderWithTickets("ord-" + i, email, name, count);
             if (i % 2 == 0) {
-                event1Orders.put(order, List.of());
+                event1Orders.put(order, Collections.nCopies(count, new Ticket()));
             } else {
-                event2Orders.put(order, List.of());
+                event2Orders.put(order, Collections.nCopies(count, new Ticket()));
             }
         }
 
@@ -150,14 +185,14 @@ public class WrappedServiceTest {
     public void calculateTopRegularAttendees_returnsAllSortedWhenFewerThanTenExist() {
         Map<Order, List<Ticket>> event1Orders = Map.of(
                 orderWithTickets("ord-1", "cara@example.com", "Cara", 2),
-                List.of(),
+                Collections.nCopies(2, new Ticket()),
                 orderWithTickets("ord-2", "alice@example.com", "Alice", 5),
-                List.of());
+                Collections.nCopies(5, new Ticket()));
         Map<Order, List<Ticket>> event2Orders = Map.of(
                 orderWithTickets("ord-3", "bob@example.com", "Bob", 4),
-                List.of(),
+                Collections.nCopies(4, new Ticket()),
                 orderWithTickets("ord-4", "alice@example.com", "Alice", 3),
-                List.of());
+                Collections.nCopies(3, new Ticket()));
 
         List<TopAttendee> topAttendees = WrappedService.calculateTopRegularAttendees(
                 Map.of("evt-1", event1Orders, "evt-2", event2Orders));
