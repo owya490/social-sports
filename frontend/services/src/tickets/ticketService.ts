@@ -1,9 +1,9 @@
-import { EventId, TicketId } from "@/interfaces/EventTypes";
+import { EventId, EventMetadata, TicketId } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { EMPTY_TICKET, Ticket, TicketsCollectionPath } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
 import { db } from "@/services/src/firebase";
-import { getEventsMetadataByEventId } from "@/services/src/events/eventsMetadata/eventsMetadataService";
+import { findEventMetadataDocRefByEventId } from "@/services/src/events/eventsMetadata/eventsMetadataUtils/getEventsMetadataUtils";
 import { getOrdersByIdsIfPresent } from "@/services/src/tickets/orderService";
 import { doc, getDoc, Timestamp } from "firebase/firestore";
 
@@ -74,10 +74,17 @@ export async function getOrganiserRecentTicketsAndOrders(
     `getOrganiserRecentTicketsAndOrders, events=${eventIds.length}, since=${since.seconds}`
   );
   try {
-    const metadatas = await Promise.all(
-      [...new Set(eventIds)].map((eventId) => getEventsMetadataByEventId(eventId))
+    const orderIdsByEvent = await Promise.all(
+      [...new Set(eventIds)].map(async (eventId) => {
+        const metadata = await getDoc(findEventMetadataDocRefByEventId(eventId));
+        if (!metadata.exists()) {
+          ticketServiceLogger.warn(`Skipping event with missing metadata: ${eventId}`);
+          return [];
+        }
+        return (metadata.data() as EventMetadata).orderIds ?? [];
+      })
     );
-    const orderIds = [...new Set(metadatas.flatMap((metadata) => metadata.orderIds))];
+    const orderIds = [...new Set(orderIdsByEvent.flat())];
     const allOrders = await getOrdersByIdsIfPresent(orderIds);
     const orders = allOrders.filter((order) => order.datePurchased.seconds >= since.seconds);
     const ticketIds = [...new Set(orders.flatMap((order) => order.tickets))];
