@@ -376,22 +376,12 @@ export function drawCourt(
       h * (mob ? 0.086 : 0.159),
       lime
     );
-    if (mob) {
-      c.fillStyle = white;
-      c.font = min(w * 0.041, h * 0.026) + "px Georgia";
-      c.textAlign = "center";
-      c.fillText("The events you ran and who came back.", w / 2, h * 0.107, w * 0.9);
-      c.textAlign = "left";
-    } else {
+    if (!mob) {
       const x = w * 0.736,
         y = h * 0.51;
       c.fillStyle = white;
       c.font = "bold " + min(w * 0.011, h * 0.022) + "px Arial";
       c.fillText("ORGANISER RECAP / " + year, x, y);
-      c.font = min(w * 0.0225, h * 0.042) + "px Georgia";
-      ["The events you ran,", "who turned up and", "who came back."].forEach((a, j) =>
-        c.fillText(a, x, y + h * (0.067 + j * 0.053))
-      );
     }
     if (player.complete && player.naturalWidth) c.drawImage(player, ...athlete());
     c.restore();
