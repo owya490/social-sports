@@ -25,10 +25,8 @@ import { DASHBOARD_PATH } from "@/components/organiser/v2/welcome/welcomeOnboard
 import { useUser } from "@/components/utility/UserContext";
 import {
   EmptyEventData,
-  EmptyEventMetadata,
   EventData,
   EventId,
-  EventMetadata,
   OrderId,
   DEFAULT_MAX_TICKETS_PER_ORDER,
 } from "@/interfaces/EventTypes";
@@ -82,7 +80,6 @@ export function OrganiserEventHubView() {
   const [eventImage, setEventImage] = useState("");
   const [eventThumbnail, setEventThumbnail] = useState("");
   const [eventCapacity, setEventCapacity] = useState(0);
-  const [eventMetadata, setEventMetadata] = useState<EventMetadata>(EmptyEventMetadata);
   const [eventPaused, setEventPaused] = useState(false);
   const [eventRegistrationDeadline, setEventRegistrationDeadline] = useState<Timestamp>(Timestamp.now());
   const [eventEventLink, setEventEventLink] = useState("");
@@ -164,7 +161,6 @@ export function OrganiserEventHubView() {
           await loadRegistrationData(nextEventMetadata.orderIds);
         if (!isActive) return;
 
-        setEventMetadata(nextEventMetadata);
         loadedOrderIdsRef.current = new Set(nextEventMetadata.orderIds);
         setOrderTicketsMap(nextOrderTicketsMap);
 
@@ -172,7 +168,6 @@ export function OrganiserEventHubView() {
           eventId,
           (metadata) => {
             if (!isActive) return;
-            setEventMetadata(metadata);
             setRegistrationUpdateIssue((current) =>
               current === "listener" ? null : current
             );
@@ -353,7 +348,6 @@ export function OrganiserEventHubView() {
         {section === "Registrations" && (
           <EventHubAttendees
             eventData={eventData}
-            eventMetadata={eventMetadata}
             eventId={eventId}
             orderTicketsMap={orderTicketsMap}
             setEventVacancy={setEventVacancy}

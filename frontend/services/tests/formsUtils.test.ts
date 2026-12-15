@@ -2,11 +2,12 @@ jest.mock("@/services/src/firebase", () => ({
   db: {},
 }));
 
-import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
-import { FormResponse, FormResponseId } from "@/interfaces/FormTypes";
+import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
+import { FormId, FormResponse, FormResponseId } from "@/interfaces/FormTypes";
 import { Order, OrderAndTicketStatus } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import {
+  collectAttendeeFormResponseLookups,
   filterFormResponsesForApprovedOrders,
   filterFormResponsesForTicketType,
   filterOrderTicketsMapByTicketType,
@@ -203,5 +204,76 @@ describe("attendee and form export ticket filters", () => {
       "VIP"
     );
     expect(filtered.map((item) => item.formResponseId)).toEqual(["fr-vip", "fr-manual"]);
+  });
+
+  it("collectAttendeeFormResponseLookups collects unique ticket form responses with per-type formId", () => {
+    const eventFormId = "form-event" as FormId;
+    const vipFormId = "form-vip" as FormId;
+    const lookups = collectAttendeeFormResponseLookups(
+      {
+        formId: eventFormId,
+        eventTicketTypes: {
+          [vipTypeId]: {
+            id: vipTypeId,
+            name: "VIP",
+            price: 1000,
+            capacity: 10,
+            vacancy: 10,
+            formId: vipFormId,
+          },
+          [gaTypeId]: {
+            id: gaTypeId,
+            name: "General Admission",
+            price: 500,
+            capacity: 10,
+            vacancy: 10,
+            formId: null,
+          },
+        } as EventTicketTypesMap,
+      },
+      [
+        ticket({
+          ticketId: "t-1" as Ticket["ticketId"],
+          status: OrderAndTicketStatus.APPROVED,
+          eventTicketTypeId: vipTypeId,
+          eventTicketTypeName: "VIP",
+          formResponseId: "fr-1" as FormResponseId,
+        }),
+        ticket({
+          ticketId: "t-2" as Ticket["ticketId"],
+          status: OrderAndTicketStatus.APPROVED,
+          eventTicketTypeId: gaTypeId,
+          eventTicketTypeName: "General Admission",
+          formResponseId: "fr-2" as FormResponseId,
+        }),
+        ticket({
+          ticketId: "t-dup" as Ticket["ticketId"],
+          status: OrderAndTicketStatus.APPROVED,
+          eventTicketTypeId: vipTypeId,
+          formResponseId: "fr-1" as FormResponseId,
+        }),
+        ticket({
+          ticketId: "t-none" as Ticket["ticketId"],
+          status: OrderAndTicketStatus.APPROVED,
+          eventTicketTypeId: gaTypeId,
+          formResponseId: null,
+        }),
+      ]
+    );
+
+    expect(lookups).toEqual([
+      {
+        formResponseId: "fr-1",
+        formId: vipFormId,
+        eventTicketTypeId: vipTypeId,
+        eventTicketTypeName: "VIP",
+      },
+      {
+        formResponseId: "fr-2",
+        formId: eventFormId,
+        eventTicketTypeId: gaTypeId,
+        eventTicketTypeName: "General Admission",
+      },
+    ]);
   });
 });
