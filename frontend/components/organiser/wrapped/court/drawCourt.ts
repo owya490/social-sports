@@ -4,7 +4,7 @@ type Point = [number, number];
 type Position = [number, number, number];
 type Art = { player: HTMLImageElement; supporter: HTMLImageElement; event: HTMLImageElement };
 const { sin, cos, PI, min, max, abs } = Math;
-const scenes: Scene[] = ["cover", "serve", "tickets", "regulars", "players", "hours", "event", "finish"];
+const scenes: Scene[] = ["cover", "serve", "tickets", "regulars", "players", "hours", "event", "events", "finish"];
 const palettes = [
   ["#0a40c1", "#1458e8", "#104ed9", "#092c9e"],
   ["#103dba", "#2161ee", "#2055df", "#07298d"],
@@ -13,6 +13,7 @@ const palettes = [
   ["#5821ae", "#8855f6", "#7742e4", "#3b1289"],
   ["#be3024", "#ff6741", "#f75537", "#98211c"],
   ["#92231a", "#d54026", "#ab2919", "#781b11"],
+  ["#92231a", "#ff6741", "#d54026", "#781b11"],
   ["#103dba", "#2161ee", "#2055df", "#07298d"],
 ];
 const lime = "#e8ff38",
@@ -47,9 +48,10 @@ const views = [
   [-3.04, 1.51, 0.688, 0.51, 1.03, 0, 0, 0.655],
   [-4.07, 0.39, 0.313, 0.643, 2.03, 1.2, -1.6, 0.442],
   [-5.48, 1.07, 0.69, 0.5, 1.79, -4, 1.5, 0.65],
+  [-6.12, 0.94, 0.29, 0.52, 1.27, 0, 0, 0.27],
   [-6.65, 0.84, 0.69, 0.52, 0.95, 0, 0, 0.674],
 ];
-const progress = [0, 1, 2, 2, 3, 4, 4.73, 5];
+const progress = [0, 1, 2, 2, 3, 4, 4.73, 4.88, 5];
 function pose(q: number): Position {
   const n = min(4, Math.floor(q)),
     t = q - n;
@@ -118,21 +120,25 @@ export function drawCourt(
     c.save();
     c.translate(x, y);
     c.scale(r, r);
-    dot([0, 0], 1, white);
+    dot([0, 0], 1, "#ffda19");
     c.clip();
     c.save();
     c.rotate(theta);
     for (let j = 0; j < 3; j++) {
       c.rotate((2 * PI) / 3);
-      c.fillStyle = j === 1 ? "#103dba" : lime;
-      c.fill(new Path2D("M0 0Q.62 -.4 .46 -1L.9 -.66Q.89 -.06 .09 .29Z"));
+      c.fillStyle = "#0642bf";
+      c.fill(new Path2D("M0 0C.38 -.14 .65 -.54 .46 -1L.97 -.66C.92 -.05 .35 .35 -.28 .19Q-.1 .12 0 0"));
       c.strokeStyle = navy;
-      c.lineWidth = 0.024;
-      c.stroke(new Path2D("M0 0Q.62 -.4 .46 -1M.09 .29Q.89 -.06 .9 -.66M.23 .56Q1 .28 1.04 -.3"));
+      c.lineWidth = 0.013;
+      c.stroke(new Path2D("M0 0C.38 -.14 .65 -.54 .46 -1M-.28 .19C.35 .35 .92 -.05 .97 -.66M.23 .56Q1 .28 1.04 -.3"));
     }
     c.restore();
-    c.fillStyle = "#00154635";
-    c.fill(new Path2D("M-1 .1 Q.45 1.26 1 -.44 L1 1H-1Z"));
+    const shade = c.createRadialGradient(-0.36, -0.44, 0, 0, 0, 1);
+    shade.addColorStop(0, "#ffffff60");
+    shade.addColorStop(0.55, "#ffffff00");
+    shade.addColorStop(1, "#00154660");
+    c.fillStyle = shade;
+    c.fillRect(-1, -1, 2, 2);
     c.restore();
   }
   const [angle, tilt, X, Y, zoom, focusX, focusZ, phoneY] = views[k].map((v, j) => mix(v, views[end][j], t));
@@ -276,6 +282,15 @@ export function drawCourt(
     }
     c.restore();
   }
+  const sheet = portrait + appearance("events");
+  if (sheet) {
+    c.save();
+    c.globalAlpha = sheet;
+    c.fillStyle = "#fff";
+    if (mob) c.fillRect(0, h * 0.498, w, h);
+    else c.fillRect(w * 0.575, 0, w, h);
+    c.restore();
+  }
   if (portrait) profile(P(6, -2), portrait);
   if (photo && beach.complete && beach.naturalWidth) eventImage(P(-4, 1.5), photo);
   function badge(x: number, y: number, size: number, text: string, angle: number) {
@@ -293,9 +308,6 @@ export function drawCourt(
   function profile([x, y]: Point, p: number) {
     c.save();
     c.globalAlpha = p;
-    c.fillStyle = white;
-    if (mob) c.fillRect(0, h * (1 - 0.502 * p), w, h);
-    else c.fillRect(w * (1 - 0.425 * p), 0, w, h);
     const r = (mob ? min(w * 0.269, h * 0.13) : min(h * 0.237, w * 0.153)) * (0.55 + 0.45 * p);
     const cy = y - r * 1.36;
     line([x, y], [x, cy], lime, 3);
@@ -315,7 +327,7 @@ export function drawCourt(
     const aw = max(r * 2, r * 2.28 * wide);
     c.drawImage(supporter, x - aw / 2, cy - r, aw, aw / wide);
     c.restore();
-    badge(x, cy + r * 0.88, r * 1.94, "TOP BOOKERS", -0.065);
+    badge(x, cy + r * 0.88, r * 1.94, "TOP ATTENDEES", -0.065);
     c.restore();
   }
   function eventImage([x, y]: Point, p: number) {
@@ -354,8 +366,8 @@ export function drawCourt(
     c.fillStyle = "rgba(10,64,193," + op * 0.62 + ")";
     c.fillRect(0, 0, w, h);
     c.globalAlpha = op;
-    c.translate(0, -q * h * 0.58);
-    type("WRAPPED", w * 0.04, h * (mob ? 0.12 : 0.13), w * 0.92, h * (mob ? 0.158 : 0.285), white);
+    c.translate(0, -q * h * 0.08);
+    type("WRAPPED", w * 0.04, h * (mob ? 0.133 : 0.13), w * 0.92, h * (mob ? 0.158 : 0.285), white);
     type(
       String(year),
       w * (mob ? 0.535 : 0.045),
@@ -364,14 +376,20 @@ export function drawCourt(
       h * (mob ? 0.086 : 0.159),
       lime
     );
-    if (!mob) {
+    if (mob) {
+      c.fillStyle = white;
+      c.font = min(w * 0.041, h * 0.026) + "px Georgia";
+      c.textAlign = "center";
+      c.fillText("The events you ran and who came back.", w / 2, h * 0.107, w * 0.9);
+      c.textAlign = "left";
+    } else {
       const x = w * 0.736,
         y = h * 0.51;
       c.fillStyle = white;
       c.font = "bold " + min(w * 0.011, h * 0.022) + "px Arial";
-      c.fillText("SPORTSHUB / " + year, x, y);
+      c.fillText("ORGANISER RECAP / " + year, x, y);
       c.font = min(w * 0.0225, h * 0.042) + "px Georgia";
-      ["Your year in sport,", "from the first serve", "to match point."].forEach((a, j) =>
+      ["The events you ran,", "who turned up and", "who came back."].forEach((a, j) =>
         c.fillText(a, x, y + h * (0.067 + j * 0.053))
       );
     }

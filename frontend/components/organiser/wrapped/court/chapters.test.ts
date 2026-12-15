@@ -12,21 +12,30 @@ describe("Wrapped court", () => {
       "players",
       "hours",
       "event",
+      "events",
       "finish",
     ]);
     expect(story[1].ranking?.[0]).toEqual({ name: "Volleyball", count: 84 });
     expect(story[2].facts).toContainEqual(["Tickets per session", "26.1"]);
     expect(story[3]).toMatchObject({ value: "42", label: "tickets" });
-    expect(story[3].ranking).toHaveLength(3);
+    expect(story[3].ranking).toHaveLength(10);
     expect(story[4].rate).toBe(64);
     expect(story[6].value).toBe("$12,800");
-    expect(story[7].facts).toContainEqual(["Share of sessions", "20%"]);
+    expect(story[5]).toMatchObject({ value: "$4,843", label: "Estimated fees saved" });
+    expect(story[5].facts).toContainEqual(["Estimated time saved", "72 hours"]);
+    expect(story[7].events).toHaveLength(5);
+    expect(story[7].events?.[0]).toMatchObject({ views: 256, sales: 1280000 });
+    expect(story[8].facts).toContainEqual(["Share of sessions", "20%"]);
   });
   it("keeps names, email addresses and finances out of public chapters", () => {
     const story = buildChapters(data, "public");
     const output = JSON.stringify(story);
     expect(story.find((c) => c.scene === "event")).toMatchObject({ value: "256", detail: "Event page views" });
     expect(output).not.toContain("$");
+    expect(story.find((c) => c.scene === "events")?.events?.[0]).toEqual({
+      name: data.mostPopularEvent.name,
+      views: 256,
+    });
     expect(output).not.toContain("regulars");
     for (const row of data.topRegularAttendees) {
       expect(output).not.toContain(row.email);
@@ -45,6 +54,7 @@ describe("Wrapped court", () => {
         minutesSavedBookkeeping: 0,
         feesSavedVsEventbrite: 0,
         soldOutEvents: null,
+        topEvents: null,
         mostPopularEvent: { ...data.mostPopularEvent, name: "" },
       },
       "private"

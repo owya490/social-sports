@@ -45,7 +45,12 @@
   bottom: 4%;
 }
 .stage strong {
-  font: italic 1000 19px Arial;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font:
+    900 19px var(--font-satoshi),
+    sans-serif;
   letter-spacing: -1px;
 }
 .stage button {
@@ -57,6 +62,16 @@
   border: 0;
   padding: 10px 0;
   cursor: pointer;
+}
+.stage::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(to right, #e8ff38 var(--progress, 0%), #ffffff45 0);
 }
 .stage nav {
   display: flex;
@@ -180,6 +195,7 @@
 .info {
   container-type: inline-size;
   overflow-wrap: anywhere;
+  opacity: 0;
   max-height: 79dvh;
   overflow: auto;
   scrollbar-width: thin;
@@ -188,7 +204,7 @@
   left: 59%;
   top: 48%;
 }
-.info[data-scene="regulars"] {
+.info[data-list] {
   left: 62%;
   width: 35%;
   color: #003e35;
@@ -268,17 +284,17 @@
     Arial,
     sans-serif;
 }
-.stage[data-scene="regulars"] nav i {
+.stage:is([data-scene="regulars"], [data-scene="events"]) nav i {
   background: #154f3f80;
 }
-.stage[data-scene="regulars"] nav .done i {
+.stage:is([data-scene="regulars"], [data-scene="events"]) nav .done i {
   background: white;
 }
-.stage[data-scene="regulars"] nav [aria-current] i {
+.stage:is([data-scene="regulars"], [data-scene="events"]) nav [aria-current] i {
   background: #e8ff38;
 }
-.stage[data-scene="regulars"] header span,
-.stage[data-scene="regulars"] footer span {
+.stage:is([data-scene="regulars"], [data-scene="events"]) header span,
+.stage:is([data-scene="regulars"], [data-scene="events"]) footer span {
   color: #003e35;
 }
 @media (max-aspect-ratio: 95/100) {
@@ -297,7 +313,7 @@
     font-size: 14px;
   }
   .info[data-scene="tickets"],
-  .info[data-scene="regulars"],
+  .info[data-list],
   .info[data-scene="hours"] {
     left: 6%;
     width: 88%;
@@ -306,7 +322,7 @@
   .info[data-scene="tickets"] {
     top: 57%;
   }
-  .info[data-scene="regulars"] {
+  .info[data-list] {
     top: 53%;
     width: 88%;
   }
@@ -355,10 +371,10 @@
   .info[data-scene="event"] .value {
     font-size: min(26vw, 12dvh);
   }
-  .stage[data-scene="regulars"] header span {
+  .stage:is([data-scene="regulars"], [data-scene="events"]) header span {
     color: white;
   }
-  .stage[data-scene="regulars"] footer {
+  .stage:is([data-scene="regulars"], [data-scene="events"]) footer {
     color: #003e35;
   }
 }
@@ -465,7 +481,7 @@
   .info[data-scene="finish"] .value {
     font-size: min(22vw, 11dvh);
   }
-  .info[data-scene="regulars"] {
+  .info[data-list] {
     max-height: 37dvh;
   }
   .info[data-scene="tickets"],
@@ -570,4 +586,90 @@
   .info[data-scene="serve"] .value {
     font-size: 18dvh;
   }
+}
+
+.stage strong img {
+  width: 1.25em;
+  height: auto;
+}
+.info[data-list] {
+  overflow: hidden;
+  scrollbar-width: none;
+  padding-bottom: 2dvh;
+}
+.info[data-list] h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: white;
+  padding: 1.5dvh 0;
+  border-bottom: 1px solid #ddd;
+}
+.info[data-scene="regulars"] ol li {
+  min-height: max(44px, 6dvh);
+  counter-increment: rank;
+}
+.info[data-scene="regulars"] ol li::before {
+  content: counter(rank, decimal-leading-zero);
+  color: #007956;
+  font-size: 0.85em;
+}
+.info[data-scene="regulars"] ol span {
+  flex: 1;
+}
+.info[data-scene="events"] {
+  color: #1c266c;
+}
+.info[data-scene="events"] h2::before {
+  background: #fa4114;
+}
+.events article {
+  border: 1px solid #dedede;
+  margin-top: 1.8dvh;
+  padding: 5cqw;
+}
+.events h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  font-size: clamp(18px, 5.5cqw, 32px);
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  color: #111;
+}
+.events h3 span {
+  flex-shrink: 0;
+  color: #fa4114;
+  font-size: 0.78em;
+}
+.events article div {
+  display: grid;
+  grid-template-columns: 6.8em 1fr 5.5em;
+  align-items: center;
+  margin-top: 1.8dvh;
+  font: bold clamp(10px, 2.75cqw, 16px) Arial;
+  text-transform: uppercase;
+}
+.events article div:last-child {
+  color: #d6340c;
+}
+.events i {
+  height: 0.85em;
+  background: currentColor;
+}
+.events b {
+  text-align: right;
+  font-size: 1.25em;
+}
+@media (max-width: 600px) {
+  .stage header > span {
+    display: none;
+  }
+  .stage nav button {
+    width: 4.7vw;
+  }
+}
+
+.info[aria-hidden="true"] {
+  visibility: hidden;
 }

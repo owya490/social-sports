@@ -7,7 +7,7 @@ import {
 } from "@/services/src/wrapped/wrappedUtils";
 
 export type Mode = "private" | "public";
-export type Scene = "cover" | "serve" | "tickets" | "regulars" | "players" | "hours" | "event" | "finish";
+export type Scene = "cover" | "serve" | "tickets" | "regulars" | "players" | "hours" | "event" | "events" | "finish";
 export interface Chapter {
   scene: Scene;
   title: string;
@@ -16,6 +16,7 @@ export interface Chapter {
   detail?: string;
   facts?: [string, string][];
   ranking?: { name: string; count: number }[];
+  events?: { name: string; views: number; sales?: number }[];
   rate?: number;
   image?: string;
 }
@@ -44,7 +45,7 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
     const sport = sports[0];
     chapters.push({
       scene: "serve",
-      title: "The serve",
+      title: "Your events",
       value: formatNumber(events),
       label: events === 1 ? "session hosted" : "sessions hosted",
       ranking: sports.length > 1 ? sports : undefined,
@@ -53,7 +54,7 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
           ? `${d.busiestMonth} was your busiest month, with ${amount(peak, "session")}.`
           : sport && sports.length === 1
             ? `You hosted ${amount(sport.count, "session")} of ${sport.name}.`
-            : "You gave people a reason to get together and play.",
+            : undefined,
     });
   }
   if (positive(tickets)) {
@@ -62,7 +63,7 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
     if (positive(d.totalEventViews)) facts.push(["Event page views", formatNumber(d.totalEventViews)]);
     chapters.push({
       scene: "tickets",
-      title: "The reception",
+      title: "Bookings",
       value: formatNumber(tickets),
       label: tickets === 1 ? "ticket booked" : "tickets booked",
       facts,
@@ -72,20 +73,20 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
   const ranking = personal
     ? (d.topRegularAttendees ?? [])
         .filter((row) => positive(row.attendanceCount))
-        .slice(0, 3)
+        .slice(0, 10)
         .map((row) => ({ name: row.name || "Guest", count: row.attendanceCount }))
     : [];
   if (ranking.length) {
     const leader = ranking[0];
     chapters.push({
       scene: "regulars",
-      title: "Top bookers",
+      title: "Top attendees",
       value: formatNumber(leader.count),
       label: leader.count === 1 ? "ticket" : "tickets",
       ranking,
       detail:
         ranking[1]?.count === leader.count
-          ? "Your top bookers tied for first place."
+          ? "A tie for the most tickets booked."
           : `${leader.name} booked the most tickets this year.`,
     });
   }
@@ -93,7 +94,7 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
     const hasRate = typeof rate === "number" && rate >= 0 && rate <= 100;
     chapters.push({
       scene: "players",
-      title: "The set",
+      title: "Your crowd",
       value: formatNumber(people),
       label: people === 1 ? "person made a booking" : "people made bookings",
       rate: hasRate ? rate : undefined,
@@ -101,26 +102,20 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
     });
   }
   const savings: [string, string][] = [];
+  if (personal && positive(d.feesSavedVsEventbrite))
+    savings.push(["Estimated fees saved", formatCurrency(d.feesSavedVsEventbrite)]);
   if (personal && positive(d.minutesSavedBookkeeping))
     savings.push(["Estimated time saved", formatMinutesToTime(d.minutesSavedBookkeeping)]);
-  if (personal && positive(d.feesSavedVsEventbrite))
-    savings.push(["Est. saving vs Eventbrite", formatCurrency(d.feesSavedVsEventbrite)]);
-  if (positive(hours)) {
+  if (positive(hours)) savings.push([hours === 1 ? "Hour of play" : "Hours of play", formatNumber(hours)]);
+  if (savings.length) {
+    const [[label, value], ...facts] = savings;
     chapters.push({
       scene: "hours",
-      title: "The spike",
-      value: formatNumber(hours),
-      label: hours === 1 ? "hour of play" : "hours of play",
-      facts: savings,
-      detail: savings.length
-        ? undefined
-        : hours >= 24
-          ? `That’s enough time for ${amount(Math.floor(hours / 24), "full day")} of play.`
-          : "You made time for people to play together.",
+      title: personal && positive(d.feesSavedVsEventbrite) ? "Compared with Eventbrite" : "Behind the scenes",
+      value,
+      label,
+      facts,
     });
-  } else if (savings.length) {
-    const [[label, value], ...facts] = savings;
-    chapters.push({ scene: "hours", title: "Behind the scenes", value, label, facts });
   }
   // The service ranks events by net sales and stores page views in the attendance field.
   const event = d.mostPopularEvent;
@@ -140,18 +135,29 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
       image: event.eventImage,
     });
   }
+  const topEvents = (d.topEvents ?? [])
+    .filter((row) => row.eventId && row.name)
+    .slice(0, 5)
+    .map((row) => ({
+      name: row.name,
+      views: row.attendance,
+      ...(personal ? { sales: row.revenue } : {}),
+    }));
+  if (topEvents.length) {
+    chapters.push({ scene: "events", title: "Top events", events: topEvents });
+  }
   const facts: [string, string][] = [];
   if (positive(sold) && positive(events) && sold <= events)
     facts.push(["Share of sessions", Math.round((sold / events) * 100) + "%"]);
   if (personal && positive(d.totalSales)) facts.push(["Total sales", formatCurrency(d.totalSales)]);
   chapters.push({
     scene: "finish",
-    title: "Match point",
+    title: "Year in review",
     value: positive(sold) ? formatNumber(sold) : "Thank you",
     label: positive(sold) ? (sold === 1 ? "sold-out session" : "sold-out sessions") : undefined,
     detail: positive(sold)
-      ? `Thanks for bringing people together${d.organiserName ? ", " + d.organiserName : ""}.`
-      : "You gave people a place to play together.",
+      ? `Thanks for organising${d.organiserName ? ", " + d.organiserName : ""}.`
+      : "Thanks for organising this year’s events.",
     facts,
   });
   return chapters;
