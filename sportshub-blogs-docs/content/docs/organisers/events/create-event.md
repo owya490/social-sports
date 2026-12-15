@@ -14,13 +14,13 @@ Use the **Create Event** page to set up a single or recurring event. After you c
 
 ### 1. Open Create Event
 
-![create-event-button](/images/docs/organisers/events/create-event-button.png)
+![Create Event button in the navigation bar](/images/docs/organisers/events/create-event-button.png)
 
 Select **Create Event** in the top navigation bar (or open [sportshub.net.au/event/create](https://www.sportshub.net.au/event/create)).
 
 ### 2. Choose Photos, Sport, and Visibility
 
-![create-event-images](/images/docs/organisers/events/create-event-images.jpg)
+![Event thumbnail and banner image options](/images/docs/organisers/events/create-event-images.jpg)
 
 - **Event photos**: Select the photo area to upload or choose images from your gallery:
   - **Event Thumbnails**: Square (1:1) image shown on event cards.
@@ -34,7 +34,7 @@ Select **Create Event** in the top navigation bar (or open [sportshub.net.au/eve
 
 ### 3. Enter Event Details
 
-![create-event-details](/images/docs/organisers/events/create-event-details.png)
+![Example volleyball event with an $18 ticket price and 24 spots](/images/docs/organisers/events/create-event-details.png)
 
 - **Event name**: Enter a clear title (up to 100 characters).
 - **Start and End**: Set the start date, start time, end date, and end time. The registration closing time defaults to the start time, and you can change it later in Organiser Hub.
@@ -49,7 +49,7 @@ Select **Create Event** in the top navigation bar (or open [sportshub.net.au/eve
   - **Pass Stripe fee to customer** (paid events): Pass card and platform fees to players at checkout, or turn off to absorb them.
   - **Promotional codes** (paid events): Allow players to enter [Stripe promo codes](/docs/organisers/stripe/promo-codes/) at checkout.
   - **Pause bookings on create**: Create the event with bookings paused so you can finish setting up ticket types, forms, promotions, or [Booking Approval](/docs/organisers/events/booking-approval/) before players book.
-- **Recurring**: Turn this on to configure a [recurring schedule](/docs/organisers/events/recurring-events/).
+- **Recurring**: Turn this on to set up a [recurring schedule](/docs/organisers/events/recurring-events/).
 
 ### 5. Publish
 
@@ -62,4 +62,4 @@ In [Organiser Hub](/docs/organisers/organiser-hub/manage-events/), you can:
 - Add multiple ticket types and attach [Promotions](/docs/organisers/events/promotions/) on the **Details** tab
 - Attach [Registration Forms](/docs/organisers/organiser-hub/forms/create-form/) on the **Forms** tab
 - Turn on [Booking Approval](/docs/organisers/events/booking-approval/), **Show attendees on event page**, **Hide vacancy**, or **Max tickets per transaction** on the **Settings** tab
-- Manage attendees, copy emails, export CSV lists, and organise teams on the **Registrations** tab
+- Manage attendees, copy emails, download attendee lists, and organise teams on the **Registrations** tab

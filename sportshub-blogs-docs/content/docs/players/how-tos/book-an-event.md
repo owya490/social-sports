@@ -20,28 +20,26 @@ You can book paid and free events directly on SPORTSHUB when the organiser turns
 
    - Select a ticket type (if the event has more than one).
    - Select the number of tickets you want.
-   - If the organiser has active [promotions](/docs/organisers/events/promotions/) (such as early bird or group deals), checkout applies them automatically.
+   - Any early bird or group discounts apply automatically at checkout.
 
 3. **Complete Checkout**
 
-   ![book-now-button](/images/docs/players/how-tos/book-now-button.png)
+   ![Book Now button on the event page](/images/docs/players/how-tos/book-now-button.png)
 
    - Select **Book Now**.
-   - For paid events, review the **Checkout** summary (including any automatic discounts) and select your payment option.
+   - If you see a **Checkout** summary, check the total and any discounts. Choose a payment method, or select **Book Now** if the total is $0.
+   - Your **15-minute** ticket hold starts when you choose a payment method. For a free booking, it starts when you select **Book Now**. Opening the summary alone doesn’t reserve tickets.
    - Complete any registration form required by the organiser (one form per ticket).
-   - Enter your contact and payment details on the payment page, and enter a promo code if the organiser enabled promo codes.
+   - Enter your contact details. If you’re paying by card, enter your payment details and any promo code on the Stripe page.
 
-   ![stripe-payment-page](/images/docs/players/how-tos/stripe-payment-page.png)
+   ![Stripe checkout with the order total and payment fields](/images/docs/players/how-tos/stripe-payment-page.png)
 
 4. **Check Your Confirmation Email**
 
-   - After payment completes, SPORTSHUB sends a confirmation email from `info@sportshub.net.au`.
+   - Once your booking is confirmed, SPORTSHUB sends a confirmation email from `info@sportshub.net.au`.
    - Check your spam or junk folder if you do not see the email.
 
-![booking-confirmation-email](/images/docs/players/how-tos/booking-confirmation-email.png)
-
-> [!NOTE]
-> SPORTSHUB holds your tickets as soon as you start checkout. You have **15 minutes** to complete forms and payment before the session expires and your tickets are released.
+![Example booking confirmation email](/images/docs/players/how-tos/booking-confirmation-email.png)
 
 ### Events That Require Organiser Approval
 
@@ -63,7 +61,7 @@ The organiser has **48 hours** to review your request:
 
 ### Events Without Online Booking
 
-If an organiser turns off online bookings for an event, the event page shows a **Contact Now** button instead of **Book Now**. Select **Contact Now** to open the organiser's external link or profile page.
+If an organiser turns off online bookings for an event, the event page shows a **Contact Now** button instead of **Book Now**. Select **Contact Now**, check the link and select **Proceed**.
 
 ### Changes and Refunds
 

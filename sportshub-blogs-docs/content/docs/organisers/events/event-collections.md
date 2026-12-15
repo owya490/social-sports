@@ -14,7 +14,7 @@ Event Collections group related events and recurring event templates onto one sh
 1. Open [Organiser Hub → Event collections](https://www.sportshub.net.au/organiser/v2/event/event-collection).
 2. Select **Create collection**.
 
-![event-collection-organiser](/images/docs/organisers/events/event-collection-organiser.png)
+![Summer Volleyball Sessions collection with three events](/images/docs/organisers/events/event-collection-organiser.png)
 
 ## Edit Collection Details
 

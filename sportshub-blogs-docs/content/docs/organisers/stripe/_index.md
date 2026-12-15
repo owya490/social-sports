@@ -5,7 +5,7 @@ prev: /docs/organisers/organiser-hub/forms/view-form
 next: /docs/organisers/stripe/stripe-setup
 ---
 
-![stripe](/images/docs/organisers/stripe/stripe.jpg)
+![Stripe](/images/docs/organisers/stripe/stripe.jpg)
 
 ## Stripe Payments
 

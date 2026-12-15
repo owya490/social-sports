@@ -58,7 +58,7 @@ To remove a promotion from a ticket type, select **Remove** next to it under **P
 2. On the **Details** tab, select **Manage tickets**.
 3. Under **Promos**, attach promotions to the template's ticket types.
 
-Future events created from that template inherit those promotions. Existing events do not change.
+New events in the series automatically use those promotions. Existing events do not change.
 
 ### Duplicating events
 
@@ -76,7 +76,7 @@ Open **Organiser Hub → Promotions** and select any promotion to manage it:
 
 When a player selects tickets and opens **Checkout**, SPORTSHUB calculates all active promotions attached to that ticket type. The checkout summary shows the subtotal, each applied promotion name, the discount amount, and the final total.
 
-- **Stacking**: You can attach more than one promotion to a ticket type. Promotions apply in the order you attach them, and each discount applies to the remaining total.
+- **Using multiple discounts together**: You can attach more than one promotion to a ticket type. Promotions apply in the order you attach them, and each discount applies to the remaining total.
 - **Payment methods**: Discounts apply across card payments (Stripe), Pyng, and Booking Approval.
 - **Full discounts**: If discounts reduce the total to $0.00, the booking completes as a free order with no card charge.
 - **Minimum paid total**: If a discounted total is above $0.00, the final total stays at or above Stripe's $0.50 minimum charge, and per-ticket prices align to whole cents.

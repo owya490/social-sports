@@ -10,12 +10,12 @@ You only need one SPORTSHUB account to book events as a player and host events a
 
 ## Create Your Account
 
-![login-register-buttons](/images/docs/organisers/login-register-buttons.png)
+![Where to log in or register on SPORTSHUB](/images/docs/organisers/login-register-buttons.png)
 
 1. Open [sportshub.net.au/register](https://www.sportshub.net.au/register), or select **Login** and then **Register Here**.
 2. Sign up with **Continue with Google**, or fill in the registration form:
 
-   ![register-form](/images/docs/organisers/register-form.png)
+   ![Registration form with fields for your display name, email and password](/images/docs/organisers/register-form.png)
 
    - **Display name**
    - **Email address**
@@ -39,7 +39,7 @@ If you forget your password, open [Reset Password](https://www.sportshub.net.au/
 
 Open [Profile settings](https://www.sportshub.net.au/profile) to update:
 
-![profile-navigation](/images/docs/organisers/profile-navigation.png)
+![Profile link in the account menu](/images/docs/organisers/profile-navigation.png)
 
 - **Photo**: Upload or change your profile picture.
 - **Personal details**: Update your name, location, date of birth, and gender.

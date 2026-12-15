@@ -51,7 +51,7 @@ The change applies right away to new bookings.
 2. Select the **Settings** tab.
 3. Turn on **Booking approval**.
 
-All future events created from that template will inherit the setting. Existing events do not change.
+New events in the series will require your approval for each booking. Existing events do not change.
 
 ## Review Pending Requests
 

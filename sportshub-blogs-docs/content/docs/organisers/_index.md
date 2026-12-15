@@ -15,10 +15,10 @@ If you run social sports sessions, classes, leagues, or tournaments, use SPORTSH
 - **Create Events**: Publish public events on SPORTSHUB or private events accessible only by direct link.
 - **Collect Payments**: Connect Stripe to sell paid tickets and receive payouts to your bank account.
 - **Automate Regular Sessions**: Create recurring event templates for weekly, fortnightly, or monthly sessions.
-- **Collect Player Info**: Attach custom registration forms to ticket types and export responses to CSV.
+- **Collect Player Info**: Attach custom registration forms to ticket types and download responses as a spreadsheet (CSV).
 - **Control Bookings**: Require booking approval, limit tickets per order, or pause bookings at any time.
 - **Run Discounts**: Create automatic group deals and early bird promotions, or enable Stripe promo codes.
-- **Manage Attendees and Teams**: Track bookings, copy attendee emails, export CSV lists, and organise players into teams.
+- **Manage Attendees and Teams**: Track bookings, copy attendee emails, download attendee lists, and organise players into teams.
 
 ## Get Started in 3 Steps
 

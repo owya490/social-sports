@@ -8,7 +8,7 @@ next: /docs/organisers/organiser-hub/forms/view-form
 
 ## During Checkout
 
-![form-submit](/images/docs/organisers/organiser-hub/form-submit.png)
+![Registration form with a countdown showing how much time is left](/images/docs/organisers/organiser-hub/form-submit.png)
 
 When a player books a ticket type that has an attached form, SPORTSHUB shows the form step before payment.
 

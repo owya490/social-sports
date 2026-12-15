@@ -8,7 +8,7 @@ next: /docs/organisers/organiser-hub/forms/fill-form
 
 ## Create a Form
 
-![form-editor](/images/docs/organisers/organiser-hub/form-editor.png)
+![Form editor with a required emergency contact question](/images/docs/organisers/organiser-hub/form-editor.png)
 
 1. Open [Organiser Hub → Forms](https://www.sportshub.net.au/organiser/v2/forms/gallery).
 2. Select **Blank form** to start a new form (or hover over an existing form and select **Edit**).
@@ -27,7 +27,7 @@ next: /docs/organisers/organiser-hub/forms/fill-form
 
 ## Attach a Form to an Event
 
-![form-attach](/images/docs/organisers/organiser-hub/form-attach.png)
+![Registration form selected for General Admission tickets](/images/docs/organisers/organiser-hub/form-attach.png)
 
 ### Single Events
 
@@ -44,4 +44,4 @@ You can attach different forms to different ticket types on the same event.
 2. On the **Details** tab, select **Manage tickets**.
 3. Edit or add a ticket type, select a **Registration Form**, and save.
 
-All future events created from that template inherit the attached form. Existing events do not change.
+New events in the series automatically use this form. Existing events do not change.

@@ -43,4 +43,7 @@ Turn on **Show attendees on event page** to display a **Who's going** section on
 
 ## Danger Zone
 
-- **Delete event**: Permanently remove the event and notify registered attendees by email. This cannot be undone.
+When you select **Delete event** and confirm, SPORTSHUB deletes the event and emails registered attendees. You cannot undo this.
+
+> [!IMPORTANT]
+> Deleting an event does **not** refund players. If anyone paid for tickets, issue their refunds separately.

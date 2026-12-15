@@ -5,7 +5,7 @@ prev: /docs/organisers/organiser-hub/manage-events
 next: /docs/organisers/organiser-hub/forms
 ---
 
-![recurring-event-edit](/images/docs/organisers/organiser-hub/recurring-event-edit.png)
+![Recurrence tab with the schedule, upcoming dates and reserved slots](/images/docs/organisers/organiser-hub/recurring-event-edit.png)
 
 Open [Organiser Hub → Recurring events](https://www.sportshub.net.au/organiser/v2/event/recurring-events) and select a template to manage your recurring series.
 
@@ -39,7 +39,7 @@ Control the schedule and reserved spots, then select **Save schedule**:
 
 ### Settings
 
-Configure default settings for future events (booking status, payments, booking approval, Stripe fees, promo codes, vacancy display, public attendee list, and ticket limits). Changes save automatically.
+Set booking limits, payment options, fees and promo codes for future events. Choose whether to approve bookings yourself and whether players can see the attendee list and how many spots are left. Changes save automatically.
 
 ## Delete a Recurring Template
 

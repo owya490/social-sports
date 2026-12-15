@@ -18,7 +18,7 @@ Recurring events automatically create future event pages on a regular schedule. 
 
 ## Schedule Options
 
-![recurring-event-parameters](/images/docs/organisers/events/recurring-event-parameters.png)
+![Weekly schedule with eight repeats and each event page set to appear three days in advance](/images/docs/organisers/events/recurring-event-parameters.png)
 
 | Option | Description |
 | --- | --- |
@@ -28,7 +28,7 @@ Recurring events automatically create future event pages on a regular schedule. 
 
 ## Preview Your Schedule
 
-![recurring-event-schedule](/images/docs/organisers/events/recurring-event-schedule.png)
+![Preview of eight upcoming Friday sessions](/images/docs/organisers/events/recurring-event-schedule.png)
 
 The **Upcoming dates** list shows every scheduled date so you can check the schedule before saving.
 

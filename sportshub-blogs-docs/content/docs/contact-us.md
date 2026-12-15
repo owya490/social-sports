@@ -19,4 +19,4 @@ If you need help or have questions about SPORTSHUB, contact our team:
 - {{< icon "linkedin" >}} **LinkedIn**: [SPORTSHUB](https://www.linkedin.com/company/sportshub-au)
 
 > [!NOTE]
-> For refunds or questions about a specific event, contact the event organiser directly. You can find their contact details on their SPORTSHUB profile page. See [Contact an Organiser](/docs/players/how-tos/contact-organiser/).
+> For refunds or questions about a specific event, contact the event organiser directly. See [Contact an Organiser](/docs/players/how-tos/contact-organiser/).

@@ -17,7 +17,7 @@ Custom links give your events short, readable URLs that are easier to share than
 2. Select **Add link**.
 3. Fill in the link details and select **Save**.
 
-![custom-links](/images/docs/organisers/events/custom-links.png)
+![Custom links for two events in Organiser Hub](/images/docs/organisers/events/custom-links.png)
 
 ## Link Fields and Rules
 
@@ -25,9 +25,9 @@ Custom links give your events short, readable URLs that are easier to share than
 
 Enter a name (3 to 50 characters) to help you identify this link in Organiser Hub.
 
-### Slug
+### Custom link ending
 
-The slug is the last part of your URL (`.../event/<username>/<slug>`). It must follow these rules:
+In the **Slug** field, enter the last part of your link. For example, enter `weekly-tennis` for the link above. Choose an ending that meets these rules.
 
 - 3 to 30 characters long
 - Lowercase letters, numbers, and hyphens only
@@ -55,4 +55,4 @@ For a **Series** link, SPORTSHUB automatically redirects players to the latest u
 On the **Custom event links** page, you can:
 
 - Select the copy icon on any row to copy the full URL
-- Select a link to edit its name, slug, or destination, or select **Delete** to remove it
+- Select a link to edit its name, link ending or destination, or select **Delete** to remove it

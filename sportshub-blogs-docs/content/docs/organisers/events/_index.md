@@ -8,7 +8,7 @@ sidebar:
   open: true
 ---
 
-![events-in-sportshub](/images/docs/organisers/events/events-in-sportshub.png)
+![Organiser Hub dashboard with ticket sales and upcoming events](/images/docs/organisers/events/events-in-sportshub.png)
 
 An event in SPORTSHUB is a listing for a sports session, class, league, or tournament that players can find and book.
 

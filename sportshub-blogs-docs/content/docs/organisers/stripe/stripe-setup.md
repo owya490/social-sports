@@ -18,14 +18,14 @@ Have these documents and details ready before you connect Stripe:
 
 ### 1. Open Settings in Organiser Hub
 
-![organiser-hub-personal-settings](/images/docs/organisers/stripe/organiser-hub-personal-settings.png)
+![Connect Stripe button in Organiser Hub settings](/images/docs/organisers/stripe/organiser-hub-personal-settings.png)
 
 1. Open [Organiser Hub → Settings](https://www.sportshub.net.au/organiser/v2/settings).
 2. Under Stripe payments, select **Connect Stripe**.
 
 ### 2. Log In or Sign Up with Stripe
 
-![stripe-login-register](/images/docs/organisers/stripe/stripe-login-register.png)
+![Stripe sign-in and account registration](/images/docs/organisers/stripe/stripe-login-register.png)
 
 On the Stripe page, either:
 
@@ -38,25 +38,25 @@ Follow Stripe's setup steps:
 
 - **Business information** (if applicable): Select your business type and enter your ABN and business address.
 
-  ![stripe-business-info](/images/docs/organisers/stripe/stripe-business-info.jpg)
+  ![Business details Stripe asks for during setup](/images/docs/organisers/stripe/stripe-business-info.jpg)
 
 - **Personal information**: Enter your full legal name, date of birth, and contact details.
 
-  ![stripe-personal-info](/images/docs/organisers/stripe/stripe-personal-info.jpg)
+  ![Personal details Stripe needs to verify your identity](/images/docs/organisers/stripe/stripe-personal-info.jpg)
 
   > [!NOTE]
   > Stripe requires a photo of your government-issued ID to enable payouts.
 
 - **Bank and public details**: Add your Australian bank account (BSB and account number), payout schedule, and customer-facing business details.
 
-  ![stripe-bank-details](/images/docs/organisers/stripe/stripe-bank-info.jpg)
+  ![Bank account details for Stripe payouts](/images/docs/organisers/stripe/stripe-bank-info.jpg)
 
   > [!TIP]
   > If Stripe asks about Climate Contributions or Stripe Tax, you can skip them by selecting **No thanks** or **Not right now**.
 
 ### 4. Confirm Your Connection in SPORTSHUB
 
-![stripe-integration-success](/images/docs/organisers/stripe/stripe-integration-success.png)
+![Stripe settings showing Connected and Payouts active](/images/docs/organisers/stripe/stripe-integration-success.png)
 
 Return to [Organiser Hub → Settings](https://www.sportshub.net.au/organiser/v2/settings) and check your Stripe panel:
 
@@ -66,7 +66,7 @@ Return to [Organiser Hub → Settings](https://www.sportshub.net.au/organiser/v2
 
 ### 5. Check Paid Event Creation
 
-![create-paid-event-test](/images/docs/organisers/stripe/create-paid-event-test.png)
+![Event Options with a ticket price of $18 and Accept payments on](/images/docs/organisers/stripe/create-paid-event-test.png)
 
 Open **Create Event** and check that **Accept payments** is available under **Event Options**. You can now publish paid events and accept online bookings.
 

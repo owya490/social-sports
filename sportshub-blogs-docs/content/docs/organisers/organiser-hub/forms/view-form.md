@@ -8,7 +8,7 @@ next: /docs/organisers/stripe
 
 ## View All Responses for an Event
 
-![form-response](/images/docs/organisers/organiser-hub/form-response.png)
+![Player responses to a volleyball registration form](/images/docs/organisers/organiser-hub/form-response.png)
 
 1. Open your event in Organiser Hub.
 2. Select the **Forms** tab.
@@ -18,7 +18,7 @@ On the **Forms** tab, you can:
 
 - Sort the table by purchaser details, question answers, or submission time.
 - Select a response row number or submission time to view the full response page.
-- Select **Download CSV** to export responses as a CSV file.
+- Select **Download CSV** to save the responses as a spreadsheet.
 - Select **Add answers** to record a form response manually on behalf of an attendee.
 
 ## View Responses for One Attendee

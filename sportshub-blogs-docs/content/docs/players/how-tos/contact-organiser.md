@@ -7,19 +7,19 @@ next: /docs/contact-us
 
 ## How to Contact an Event Organiser
 
-Use either method below to contact an organiser about an event.
+### Check the organiser's profile
 
-### 1. Open the Organiser's Profile Page
+![Contact details on an organiser’s profile](/images/docs/players/how-tos/contact-info.png)
 
-![contact-info](/images/docs/players/how-tos/contact-info.png)
+Select the organiser's name on the event page. Use the email address or phone number they’ve listed on their profile.
 
-1. Open the event page and select the organiser's name.
-2. View their public email address and phone number on their profile page.
-3. Contact them directly.
+### Use Contact Now
 
-### 2. Use the Contact Now Button (Events Without Online Booking)
+If the event doesn’t take online bookings, select **Contact Now** on the event page. Check the link, then select **Proceed** to open the organiser’s website, messaging app or profile.
 
-If an event has online bookings turned off, select **Contact Now** on the event page. SPORTSHUB opens the organiser's external link (such as WhatsApp or their website) or their SPORTSHUB profile page.
+### Can’t find any contact details?
+
+If you’ve booked, check your confirmation email for contact details. If you still can’t reach the organiser, [contact SPORTSHUB](/docs/contact-us/) and include the event link. The organiser handles refunds.
 
 ## When to Contact the Organiser
 
@@ -38,7 +38,3 @@ Contact SPORTSHUB for platform issues:
 - Account or login problems
 - General questions about SPORTSHUB
 - Reporting inappropriate content
-
----
-
-**Website or account issues?** [Contact SPORTSHUB](/docs/contact-us/) | **Event or refund questions?** Contact the organiser directly.
