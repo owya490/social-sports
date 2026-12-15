@@ -25,7 +25,7 @@ export function formatCurrencyWithCents(cents: number): string {
 }
 
 /**
- * Format ISO date to readable string
+ * Format ISO date to readable string without local-timezone date drift
  */
 export function formatDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -33,6 +33,7 @@ export function formatDate(isoDate: string): string {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   }).format(date);
 }
 
@@ -56,4 +57,75 @@ export function formatMinutesToTime(minutes: number): string {
  */
 export function formatNumber(num: number): string {
   return new Intl.NumberFormat("en-AU").format(num);
+}
+
+export const MIN_WRAPPED_YEAR = 2020;
+export const WRAPPED_COURT_MIN_YEAR = 2026;
+
+export function usesWrappedCourt(year: number): boolean {
+  return year >= WRAPPED_COURT_MIN_YEAR;
+}
+
+export function getCurrentSydneyYear(now: Date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Sydney",
+      year: "numeric",
+    }).format(now)
+  );
+}
+
+export function parseWrappedYear(
+  rawYear: string | undefined,
+  maxYear: number = getCurrentSydneyYear()
+): number | null {
+  if (!rawYear || !/^\d{4}$/.test(rawYear)) {
+    return null;
+  }
+
+  const year = Number(rawYear);
+  if (year < MIN_WRAPPED_YEAR || year > maxYear) {
+    return null;
+  }
+
+  return year;
+}
+
+export function getDefaultWrappedDateRange(year: number): { from: string; to: string } {
+  return {
+    from: `${year}-01-01`,
+    to: `${year}-12-31`,
+  };
+}
+
+const SPORT_LABELS: Record<string, string> = {
+  volleyball: "Volleyball",
+  badminton: "Badminton",
+  "pickle-ball": "Pickleball",
+  pickleball: "Pickleball",
+  cricket: "Cricket",
+  baseball: "Baseball",
+  basketball: "Basketball",
+  soccer: "Soccer",
+  football: "Football",
+  tennis: "Tennis",
+  oztag: "Oztag",
+  netball: "Netball",
+  futsal: "Futsal",
+  running: "Running",
+};
+
+export function formatSportLabel(sport: string): string {
+  const normalized = sport.trim().toLowerCase();
+  if (!normalized) {
+    return "Social Sport";
+  }
+  if (SPORT_LABELS[normalized]) {
+    return SPORT_LABELS[normalized];
+  }
+  return normalized
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
