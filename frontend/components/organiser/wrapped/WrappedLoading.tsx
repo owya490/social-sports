@@ -1,6 +1,6 @@
 "use client";
 
-import { usesWrappedSlideshow } from "@/services/src/wrapped/wrappedUtils";
+import { usesWrappedCourt } from "@/services/src/wrapped/wrappedUtils";
 import { AnimatePresence, motion } from "framer-motion";
 import Image from "@/components/elements/AppImage";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ interface WrappedLoadingProps {
 
 export function WrappedLoading({ year }: WrappedLoadingProps) {
   const [phraseIndex, setPhraseIndex] = useState(0);
-  const isClubhouseEdition = year !== undefined && usesWrappedSlideshow(year);
+  const isCourt = year !== undefined && usesWrappedCourt(year);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -37,7 +37,7 @@ export function WrappedLoading({ year }: WrappedLoadingProps) {
   return (
     <div
       className={`relative min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex flex-col items-center justify-center px-6 ${
-        isClubhouseEdition ? "bg-[#0A0A0A]" : "bg-gradient-to-br from-gray-900 via-black to-gray-900"
+        isCourt ? "bg-[#103dba]" : "bg-gradient-to-br from-gray-900 via-black to-gray-900"
       }`}
     >
       {/* Main content */}
@@ -55,8 +55,8 @@ export function WrappedLoading({ year }: WrappedLoadingProps) {
           <motion.div
             className="absolute inset-2 rounded-full border-2 border-transparent"
             style={{
-              borderTopColor: isClubhouseEdition ? "rgba(242, 183, 5, 0.9)" : "rgba(249, 115, 22, 0.8)",
-              borderRightColor: isClubhouseEdition ? "rgba(242, 183, 5, 0.45)" : "rgba(249, 115, 22, 0.4)",
+              borderTopColor: isCourt ? "rgba(232, 255, 56, 0.9)" : "rgba(249, 115, 22, 0.8)",
+              borderRightColor: isCourt ? "rgba(232, 255, 56, 0.45)" : "rgba(249, 115, 22, 0.4)",
             }}
             animate={{ rotate: -360 }}
             transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
@@ -81,7 +81,7 @@ export function WrappedLoading({ year }: WrappedLoadingProps) {
           >
             <div
               className={`absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 w-2 h-2 rounded-full shadow-lg ${
-                isClubhouseEdition ? "bg-[#F2B705] shadow-[#F2B705]/50" : "bg-orange-500 shadow-orange-500/50"
+                isCourt ? "bg-[#e8ff38] shadow-[#e8ff38]/50" : "bg-orange-500 shadow-orange-500/50"
               }`}
             />
           </motion.div>

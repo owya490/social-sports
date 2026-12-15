@@ -60,10 +60,10 @@ export function formatNumber(num: number): string {
 }
 
 export const MIN_WRAPPED_YEAR = 2020;
-export const WRAPPED_SLIDESHOW_MIN_YEAR = 2026;
+export const WRAPPED_COURT_MIN_YEAR = 2026;
 
-export function usesWrappedSlideshow(year: number): boolean {
-  return year >= WRAPPED_SLIDESHOW_MIN_YEAR;
+export function usesWrappedCourt(year: number): boolean {
+  return year >= WRAPPED_COURT_MIN_YEAR;
 }
 
 export function getCurrentSydneyYear(now: Date = new Date()): number {

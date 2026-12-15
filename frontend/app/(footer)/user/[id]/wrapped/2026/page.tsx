@@ -1,6 +1,6 @@
 "use client";
 
-import { WrappedSlideshow } from "@/components/organiser/wrapped/slideshow/WrappedSlideshow";
+import { WrappedCourt } from "@/components/organiser/wrapped/court/WrappedCourt";
 import { WrappedError } from "@/components/organiser/wrapped/WrappedError";
 import { WrappedLoading } from "@/components/organiser/wrapped/WrappedLoading";
 import { SportshubWrapped } from "@/interfaces/WrappedTypes";
@@ -11,7 +11,6 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 const WRAPPED_YEAR = 2026;
-const MIN_LOADING_TIME_MS = 3500;
 
 const publicWrappedPageLogger = new Logger("publicWrappedPageLogger");
 
@@ -33,13 +32,7 @@ function PublicWrapped2026PageContent() {
     return <WrappedError message="Invalid share link - missing wrappedId" />;
   }
 
-  return (
-    <PublicWrapped2026View
-      key={`${username}:${wrappedId}`}
-      username={username}
-      wrappedId={wrappedId}
-    />
-  );
+  return <PublicWrapped2026View key={`${username}:${wrappedId}`} username={username} wrappedId={wrappedId} />;
 }
 
 function PublicWrapped2026View({ username, wrappedId }: { username: string; wrappedId: string }) {
@@ -49,11 +42,8 @@ function PublicWrapped2026View({ username, wrappedId }: { username: string; wrap
 
   useEffect(() => {
     let cancelled = false;
-    let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
 
     const fetchWrappedData = async () => {
-      const startTime = Date.now();
-
       try {
         publicWrappedPageLogger.info(`Fetching public wrapped data for username: ${username}, year: ${WRAPPED_YEAR}`);
 
@@ -74,14 +64,7 @@ function PublicWrapped2026View({ username, wrappedId }: { username: string; wrap
         }
       } finally {
         if (!cancelled) {
-          const elapsed = Date.now() - startTime;
-          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
-
-          loadingTimeout = setTimeout(() => {
-            if (!cancelled) {
-              setIsLoading(false);
-            }
-          }, remainingTime);
+          setIsLoading(false);
         }
       }
     };
@@ -90,9 +73,6 @@ function PublicWrapped2026View({ username, wrappedId }: { username: string; wrap
 
     return () => {
       cancelled = true;
-      if (loadingTimeout) {
-        clearTimeout(loadingTimeout);
-      }
     };
   }, [username, wrappedId]);
 
@@ -104,12 +84,5 @@ function PublicWrapped2026View({ username, wrappedId }: { username: string; wrap
     return <WrappedError message={error || "Something went wrong"} />;
   }
 
-  return (
-    <WrappedSlideshow
-      data={data}
-      year={WRAPPED_YEAR}
-      mode="public"
-      username={username}
-    />
-  );
+  return <WrappedCourt data={data} year={WRAPPED_YEAR} mode="public" username={username} />;
 }

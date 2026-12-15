@@ -5,7 +5,7 @@ import {
   getDefaultWrappedDateRange,
   MIN_WRAPPED_YEAR,
   parseWrappedYear,
-  usesWrappedSlideshow,
+  usesWrappedCourt,
 } from "../src/wrapped/wrappedUtils";
 
 describe("wrappedUtils year helpers", () => {
@@ -24,10 +24,10 @@ describe("wrappedUtils year helpers", () => {
     expect(parseWrappedYear("2027", 2026)).toBeNull();
   });
 
-  it("enables slideshow layout starting in 2026", () => {
-    expect(usesWrappedSlideshow(2025)).toBe(false);
-    expect(usesWrappedSlideshow(2026)).toBe(true);
-    expect(usesWrappedSlideshow(2027)).toBe(true);
+  it("enables the court starting in 2026", () => {
+    expect(usesWrappedCourt(2025)).toBe(false);
+    expect(usesWrappedCourt(2026)).toBe(true);
+    expect(usesWrappedCourt(2027)).toBe(true);
   });
 
   it("computes the year in Australia/Sydney timezone", () => {

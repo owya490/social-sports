@@ -1,6 +1,6 @@
 "use client";
 
-import { WrappedSlideshow } from "@/components/organiser/wrapped/slideshow/WrappedSlideshow";
+import { WrappedCourt } from "@/components/organiser/wrapped/court/WrappedCourt";
 import { WrappedError } from "@/components/organiser/wrapped/WrappedError";
 import { WrappedLoading } from "@/components/organiser/wrapped/WrappedLoading";
 import { useUser } from "@/components/utility/UserContext";
@@ -10,7 +10,6 @@ import { getWrappedData } from "@/services/src/wrapped/wrappedServices";
 import { useEffect, useState } from "react";
 
 const WRAPPED_YEAR = 2026;
-const MIN_LOADING_TIME_MS = 3500;
 
 const wrappedPageLogger = new Logger("wrappedPageLogger");
 
@@ -26,11 +25,8 @@ export default function Wrapped2026Page() {
     }
 
     let cancelled = false;
-    let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
 
     const fetchWrappedData = async () => {
-      const startTime = Date.now();
-
       try {
         wrappedPageLogger.info(`Fetching wrapped data for user: ${user.userId}, year: ${WRAPPED_YEAR}`);
         const wrappedData = await getWrappedData(user.userId, WRAPPED_YEAR);
@@ -45,14 +41,7 @@ export default function Wrapped2026Page() {
         }
       } finally {
         if (!cancelled) {
-          const elapsed = Date.now() - startTime;
-          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
-
-          loadingTimeout = setTimeout(() => {
-            if (!cancelled) {
-              setIsLoading(false);
-            }
-          }, remainingTime);
+          setIsLoading(false);
         }
       }
     };
@@ -61,9 +50,6 @@ export default function Wrapped2026Page() {
 
     return () => {
       cancelled = true;
-      if (loadingTimeout) {
-        clearTimeout(loadingTimeout);
-      }
     };
   }, [user.userId]);
 
@@ -81,12 +67,5 @@ export default function Wrapped2026Page() {
     );
   }
 
-  return (
-    <WrappedSlideshow
-      data={data}
-      year={WRAPPED_YEAR}
-      mode="private"
-      username={user.username}
-    />
-  );
+  return <WrappedCourt data={data} year={WRAPPED_YEAR} mode="private" username={user.username} />;
 }
