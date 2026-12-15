@@ -17,9 +17,9 @@ import {
   CheckIcon,
   ShareIcon,
 } from "@heroicons/react/24/outline";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasPositiveValue, WrappedSlideId } from "./wrappedSlides";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -77,10 +77,12 @@ interface SlideNumberProps {
 
 function SlideNumber({ value, prefix = "", suffix = "", className = "" }: SlideNumberProps) {
   const reduceMotion = useReducedMotion();
+  const number = useRef<HTMLSpanElement>(null);
+  const visible = useInView(number, { once: true });
   const [animatedValue, setAnimatedValue] = useState<number | null>(null);
 
   useEffect(() => {
-    if (reduceMotion || value <= 0) {
+    if (!visible || reduceMotion || value <= 0) {
       return;
     }
 
@@ -99,12 +101,12 @@ function SlideNumber({ value, prefix = "", suffix = "", className = "" }: SlideN
 
     frameId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frameId);
-  }, [value, reduceMotion]);
+  }, [value, reduceMotion, visible]);
 
   const displayValue = reduceMotion || value <= 0 || animatedValue === null ? value : animatedValue;
 
   return (
-    <span className={`tabular-nums ${className}`}>
+    <span ref={number} className={`tabular-nums ${className}`}>
       {prefix}
       {formatNumber(displayValue)}
       {suffix}
@@ -144,7 +146,7 @@ export function WrappedSlideView({
       ? {}
       : {
           initial: { opacity: 0, y: 20 },
-          animate: { opacity: 1, y: 0 },
+          whileInView: { opacity: 1, y: 0 },
           transition: { duration: 0.45, delay, ease: EASE },
         };
 
@@ -153,64 +155,29 @@ export function WrappedSlideView({
       ? {}
       : {
           initial: { opacity: 0, scale: 0.92, rotate },
-          animate: { opacity: 1, scale: 1, rotate },
+          whileInView: { opacity: 1, scale: 1, rotate },
           transition: { duration: 0.45, delay, ease: EASE },
         };
 
   switch (slideId) {
     case "intro":
       return (
-        <div className="flex flex-col items-center text-center max-w-2xl mx-auto">
-          <motion.div {...rise(0)} className="mb-5 flex flex-col items-center gap-2">
-            <Image
-              src="/icons/Icon_white.svg"
-              alt="SPORTSHUB"
-              width={96}
-              height={96}
-              className="h-20 w-20 sm:h-24 sm:w-24 object-contain"
-            />
-            <span className="font-mono text-xs sm:text-sm font-bold uppercase tracking-[0.22em] text-[#F2B705]">
-              SPORTSHUB WRAPPED {year}
-            </span>
-          </motion.div>
-
-          <motion.h1
-            {...rise(0.08)}
-            className="font-display text-[clamp(2.75rem,8.5vw,5.5rem)] font-black tracking-[-0.04em] leading-[0.95] text-white"
-          >
+        <div className="text-white [overflow-wrap:anywhere]">
+          <p className="font-mono text-xs font-bold uppercase tracking-[.18em]">
             {organiserName}
-          </motion.h1>
-
-          <motion.div
-            {...rise(0.16)}
-            className="mt-8 w-full max-w-md overflow-hidden rounded-2xl border border-white/15 bg-white/[0.06]"
-          >
-            <div className="grid grid-cols-4 h-1.5">
-              <div className="bg-[#F2B705]" />
-              <div className="bg-[#0052E0]" />
-              <div className="bg-[#E84321]" />
-              <div className="bg-[#009952]" />
-            </div>
-            <div className="flex items-center justify-between px-5 py-3.5 text-xs font-mono uppercase tracking-[0.12em] text-white/80">
-              <span>{formatDate(dateRange.from)}</span>
-              <span className="text-[#F2B705] font-bold">→</span>
-              <span>{formatDate(dateRange.to)}</span>
-            </div>
-          </motion.div>
-
-          <motion.div {...pop(0.24, 0)} className="mt-8">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNext();
-              }}
-              className="inline-flex items-center gap-3 rounded-2xl bg-[#F2B705] px-8 py-4 font-display text-base sm:text-lg font-black text-[#0A0A0A] shadow-[0_12px_32px_rgba(242,183,5,0.28)] hover:brightness-95 active:scale-[0.98] transition-[transform,filter]"
-            >
-              View Wrapped
-              <ArrowRightIcon className="h-5 w-5 stroke-[2.5]" aria-hidden />
-            </button>
-          </motion.div>
+          </p>
+          <h1 aria-label={`SPORTSHUB WRAPPED ${year}`} className="my-5 -skew-x-12 font-display font-black uppercase leading-[.8] tracking-[-.075em] text-[18cqw]">
+            Wrapped
+            <span className="block text-[29cqw] text-[#ffdb44]">{year}</span>
+          </h1>
+          <p className="font-mono text-xs uppercase tracking-widest">
+            {formatDate(dateRange.from)} — {formatDate(dateRange.to)}
+          </p>
+          <button type="button" onClick={onNext}
+            className="mt-6 inline-flex items-center gap-3 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#16092d] hover:bg-yellow-300">
+            Scroll to serve
+            <ArrowRightIcon className="h-4 w-4 rotate-90 stroke-[3]" aria-hidden />
+          </button>
         </div>
       );
 
@@ -285,7 +252,7 @@ export function WrappedSlideView({
         <div className="flex flex-col items-center text-center max-w-2xl mx-auto w-full">
           <motion.div
             {...pop(0.06, 0)}
-            className="font-display text-[clamp(5rem,20vw,11rem)] font-black tracking-[-0.05em] leading-[0.88] text-[#0A0A0A]"
+            className="font-display text-[29cqw] font-black tracking-[-0.05em] leading-[0.88] text-[#0A0A0A]"
           >
             <SlideNumber value={data.ticketsSold} />
           </motion.div>
@@ -348,7 +315,7 @@ export function WrappedSlideView({
 
               <motion.div
                 {...pop(0.08, 0)}
-                className="mt-2 font-display text-[clamp(4rem,16vw,8.5rem)] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
+                className="mt-2 font-display text-[23cqw] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
               >
                 <SlideNumber value={data.totalEventViews} />
               </motion.div>
@@ -379,7 +346,7 @@ export function WrappedSlideView({
                     <motion.div
                       key={`${month.full}-${idx}`}
                       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
+                      whileInView={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.22 + idx * 0.025, duration: 0.3, ease: EASE }}
                       className={`flex flex-col items-center justify-center rounded-lg py-2 font-mono text-xs font-bold ${
                         isBusiest ? "bg-[#F2B705] text-[#0A0A0A] ring-2 ring-white" : "bg-white/10 text-white/70"
@@ -462,7 +429,7 @@ export function WrappedSlideView({
                   <div className="mt-2.5 h-3 w-full rounded-full bg-[#EBEBEB] overflow-hidden">
                     <motion.div
                       initial={reduceMotion ? false : { width: 0 }}
-                      animate={{ width: `${widthPercent}%` }}
+                      whileInView={{ width: `${widthPercent}%` }}
                       transition={{ duration: 0.7, delay: 0.26 + idx * 0.08, ease: EASE }}
                       className={`h-full rounded-full ${style.bar}`}
                     />
@@ -648,7 +615,7 @@ export function WrappedSlideView({
 
                 <motion.div
                   initial={reduceMotion ? false : { scaleY: 0, opacity: 0 }}
-                  animate={{ scaleY: 1, opacity: 1 }}
+                  whileInView={{ scaleY: 1, opacity: 1 }}
                   transition={{
                     duration: 0.4,
                     ease: EASE,
@@ -718,7 +685,7 @@ export function WrappedSlideView({
         <div className="flex flex-col items-center text-center max-w-2xl mx-auto w-full">
           <motion.div
             {...pop(0.06, 0)}
-            className="font-display text-[clamp(4rem,16vw,9rem)] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
+            className="font-display text-[19cqw] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
           >
             <SlideNumber value={salesDollars} prefix="$" />
           </motion.div>
@@ -777,7 +744,7 @@ export function WrappedSlideView({
 
           <motion.div
             {...pop(0.08, 0)}
-            className="mt-4 font-display text-[clamp(4.5rem,17vw,9.5rem)] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
+            className="mt-4 font-display text-[23cqw] font-black tracking-[-0.05em] leading-[0.9] text-[#F2B705]"
           >
             <SlideNumber value={feesSavedDollars} prefix="$" />
           </motion.div>
@@ -808,7 +775,7 @@ export function WrappedSlideView({
 
           <motion.div
             {...pop(0.08, 0)}
-            className="mt-4 font-display text-[clamp(3.75rem,14vw,8rem)] font-black tracking-[-0.04em] leading-[0.92] text-[#0A0A0A] tabular-nums"
+            className="mt-4 font-display text-[19cqw] font-black tracking-[-0.04em] leading-[0.92] text-[#0A0A0A] tabular-nums"
           >
             {formatMinutesToTime(data.minutesSavedBookkeeping)}
           </motion.div>

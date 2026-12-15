@@ -94,12 +94,15 @@ describe("buildWrappedSlides", () => {
 });
 
 describe("WrappedSlideshow", () => {
-  it("renders the 2026 intro slide and story progress bar without flavor copy", () => {
+  it("renders the full rally in scroll order", () => {
     const markup = renderToStaticMarkup(<WrappedSlideshow data={mockWrappedData} year={2026} mode="private" />);
 
     expect(markup).toContain("SPORTSHUB WRAPPED 2026");
     expect(markup).toContain("Sydney Social Sports");
-    expect(markup).toContain("View Wrapped");
+    expect(markup).toContain("Scroll to serve");
+    expect(markup.match(/<section/g)).toHaveLength(12);
+    expect(markup).toContain("Total Event Hours");
+    expect(markup).not.toContain("Pause slideshow");
     expect(markup).not.toContain("Your biggest rallies");
   });
 
