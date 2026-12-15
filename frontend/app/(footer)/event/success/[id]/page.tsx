@@ -35,7 +35,7 @@ function SuccessPageLayout({
   const imageSrc = eventImage || null;
 
   return (
-    <div className="min-h-[calc(100vh-var(--navbar-height)-var(--footer-height))] w-full flex items-center md:items-start justify-center bg-white py-12 md:pt-8 md:pb-12 px-4">
+    <div className="min-h-[calc(100vh-var(--navbar-height))] w-full flex items-center md:items-start justify-center bg-white py-12 md:pt-8 md:pb-12 px-4">
       <div className="w-full max-w-lg md:max-w-2xl border border-gray-200 rounded-2xl shadow-sm bg-white overflow-hidden">
         {imageSrc && (
           <div className="relative w-full aspect-video md:aspect-[21/9] bg-organiser-light-gray">

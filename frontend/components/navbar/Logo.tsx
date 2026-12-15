@@ -3,6 +3,11 @@ import Link from "next/link";
 import LogoImage from "./../../public/icons/Icon_black_square.png";
 
 const LOGO_SIZES = {
+  footer: {
+    gap: "gap-2",
+    image: { width: 44, height: 44, className: "h-8 w-8 lg:h-11 lg:w-11" },
+    text: "text-2xl lg:text-3xl",
+  },
   sm: {
     gap: "gap-1.5",
     image: { width: 24, height: 24, className: "h-5 w-5 sm:h-6 sm:w-6" },

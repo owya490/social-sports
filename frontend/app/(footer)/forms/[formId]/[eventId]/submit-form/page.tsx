@@ -9,7 +9,7 @@ const ViewForm = () => {
   const formId = params.formId as FormId;
   const eventId = params.eventId as EventId;
   return (
-    <div className="min-h-[calc(100vh-var(--footer-height))] bg-surface">
+    <div className="min-h-screen bg-surface">
       <FormResponder formId={formId} eventId={eventId} formResponseId={null} canEditForm={true} variant="compact" />
     </div>
   );
