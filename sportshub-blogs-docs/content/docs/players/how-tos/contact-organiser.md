@@ -1,53 +1,40 @@
 ---
 title: Contact Organiser
 weight: 3
+prev: /docs/players/how-tos/book-an-event
+next: /docs/contact-us
 ---
 
-## How to Contact an Event Organizer
+## How to Contact an Event Organiser
 
-Need to ask questions about an event? Here are two simple ways to get in touch with organizers.
+### Check the organiser's profile
 
-### Contact Methods
+![Contact details on an organiser’s profile](/images/docs/players/how-tos/contact-info.png)
 
-**1. Free Events - Visit Event Link**
+Select the organiser's name on the event page. Use the email address or phone number they’ve listed on their profile.
 
-- For free events, click the event link provided
-- This will take you to the organizer's preferred contact method (WhatsApp, website, etc.)
+### Use Contact Now
 
-**2. Organizer Profile**
-![contact-info](/images/docs/players/how-tos/contact-info.png)
+If the event doesn’t take online bookings, select **Contact Now** on the event page. Check the link, then select **Proceed** to open the organiser’s website, messaging app or profile.
 
-- Go to the organizer's profile page
-- Find their email address and phone number
-- Contact them directly using your preferred method
+### Can’t find any contact details?
 
-### When to Contact the Organizer
+If you’ve booked, check your confirmation email for contact details. If you still can’t reach the organiser, [contact SPORTSHUB](/docs/contact-us/) and include the event link. The organiser handles refunds.
 
-**Contact the organizer for anything event-specific:**
+## When to Contact the Organiser
 
-- Event details, requirements, or changes
-- Skill levels or equipment needed
-- Payments, refunds, or booking issues
-- Directions or parking information
-- Special accommodations
-- Any questions about the event itself
+Contact the organiser for questions about a specific event:
 
-### When to Contact SPORTSHUB
+- Event details, skill level, equipment, or schedule changes
+- Bookings, cancellations, or refunds
+- Directions or parking
+- Special requests
 
-**Contact SPORTSHUB for platform-related issues:**
+## When to Contact SPORTSHUB
 
-- Technical problems with the website
-- Account or login issues
-- General platform questions
+Contact SPORTSHUB for platform issues:
+
+- Website or technical problems
+- Account or login problems
+- General questions about SPORTSHUB
 - Reporting inappropriate content
-
-### Best Practices
-
-- **Be Specific**: Clearly state your question or request
-- **Be Polite**: Remember organizers are often volunteers
-- **Check Event Details First**: Many questions are answered in the event description
-- **Contact Early**: Don't wait until the last minute for important questions
-
----
-
-**Platform issues?** [Contact SPORTSHUB support](/docs/contact-us) | **Event questions?** Contact the organizer directly

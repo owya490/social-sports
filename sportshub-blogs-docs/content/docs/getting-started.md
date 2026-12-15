@@ -1,64 +1,59 @@
 ---
-title: 🚀 Welcome to SPORTSHUB Docs
-linkTitle: 🚀 Getting Started
+title: Welcome to SPORTSHUB Docs
+linkTitle: Getting Started
 weight: 1
 tags:
   - Docs
   - Guide
+prev: /docs
 next: /docs/organisers
-prev: /docs/contact-us
 ---
 
-> SPORTSHUB is your one-stop platform for social sports - whether you're looking to join games or host events, we've got you covered.
+SPORTSHUB helps you join social sports events or host your own. Use these guides to learn how each feature works.
 
-Welcome to **SPORTSHUB docs**! If you have questions and are seeking guidance on features and processes, you've come to the right place.
+## Choose Your Path
 
-This documentation helps you get the most out of SPORTSHUB. You'll find step-by-step guides, best practices, and answers to common questions - whether you're booking your first event or managing a sports community of hundreds.
+### I am an Organiser
 
-## New to SPORTSHUB? Choose Your Path
-
-### 🎯 **I'm an Organiser**
-
-_Running sports events, classes, or activities_
+Run sports events, sessions, or competitions on SPORTSHUB.
 
 **What you can do:**
 
-- Create and publish professional event listings
-- Accept payments and manage bookings automatically
-- Set up recurring events and promotional codes
-- Communicate with participants and track analytics
+- Create public or private event listings
+- Connect Stripe to collect payments and manage bookings
+- Set up recurring events, custom links, and event collections
+- Add registration forms, booking approval, and automatic promotions
+- Manage attendees and organise teams in Organiser Hub
 
-**Start here:** 👉 **[For Organisers Documentation](/docs/organisers/)**
+**Start here:** [For Organisers](/docs/organisers/)
 
 ---
 
-### 👟 **I'm a Player**
+### I am a Player
 
-_Looking to join sports events and activities_
+Find and book local social sports events.
 
 **What you can do:**
 
-- Discover local sports events (volleyball, basketball, tennis, and more)
-- Book instantly with secure payments
-- Manage your bookings and receive confirmations
-- Connect with local sports communities
+- Search local events for volleyball, basketball, badminton, pickleball, tennis, and more
+- Select tickets and pay online
+- Get booking confirmation emails and event details
+- Contact event organisers directly
 
-**Start here:** 👉 **[For Players Documentation](/docs/players/)**
+**Start here:** [For Players](/docs/players/)
 
-## 🔍 Searching SPORTSHUB Docs
+## Search SPORTSHUB Docs
 
-Can't find what you're looking for? Use these tools to navigate our documentation:
+Use these tools to find a guide:
 
-- **Search Bar** - Use the search function in the navigation bar at the top of any page
-- **Navigation Menu** - Browse sections using the sidebar navigation
-- **Tags & Categories** - Filter content by topic using the tag system
+- **Search Bar**: Search from the top bar on any page.
+- **Sidebar Menu**: Browse topics by section.
 
-💡 **Tip:** Try searching for specific features like "payments", "recurring events", or "refunds" to find relevant guides quickly.
+> [!TIP]
+> Search for topics such as "payments", "recurring events", "forms", or "promotions" to find a guide quickly.
 
 ## Need Help?
 
-- 📧 **Contact Support:** [Get in touch with our team](/docs/contact-us)
-- 📚 **Browse Documentation:** Explore detailed guides for [Players](/docs/players/) or [Organisers](/docs/organisers/)
-- 🌐 **Visit SPORTSHUB:** [sportshub.net.au](https://www.sportshub.net.au/dashboard)
-
-**Ready to get started?** Choose your path above and dive into the world of social sports! 🎾
+- **Contact Support**: [Contact our team](/docs/contact-us/)
+- **Browse Guides**: Open guides for [Organisers](/docs/organisers/) or [Players](/docs/players/)
+- **Visit SPORTSHUB**: [sportshub.net.au](https://www.sportshub.net.au/)

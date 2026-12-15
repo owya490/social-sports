@@ -1,81 +1,74 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SPORTSHUB – SPORTSHUB Forms</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/</link><description>Recent content in SPORTSHUB Forms on SPORTSHUB</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><atom:link href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/index.xml" rel="self" type="application/rss+xml"/><item><title>Creating a Form</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/create-form/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/create-form/</guid><description>
-&lt;h3>Getting Started&lt;span class="hx:absolute hx:-mt-20" id="getting-started">&lt;/span>
-&lt;a href="#getting-started" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Creating forms in SPORTSHUB is designed to be intuitive and user-friendly. Access the form builder directly from your Organiser Hub where you can design custom forms tailored to your specific event needs.
-&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-editor.png" alt="form-editor" loading="lazy" />&lt;/p>
-&lt;h3>Form Builder Features&lt;span class="hx:absolute hx:-mt-20" id="form-builder-features">&lt;/span>
-&lt;a href="#form-builder-features" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Drag-and-Drop Interface&lt;/strong>: Easily add and arrange form fields with an intuitive builder&lt;/li>
-&lt;li>&lt;strong>Multiple Section Support&lt;/strong>: Organize your form into logical sections for better user experience&lt;/li>
-&lt;li>&lt;strong>Flexible Field Types&lt;/strong>: Include text fields, dropdowns, images, and soon more&lt;/li>
-&lt;li>&lt;strong>Custom Validation&lt;/strong>: Set required fields and validation rules to ensure data quality&lt;/li>
-&lt;/ul>
-&lt;h3>Form Sections&lt;span class="hx:absolute hx:-mt-20" id="form-sections">&lt;/span>
-&lt;a href="#form-sections" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Organize your form with different sections such as:&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>Personal Information&lt;/strong>: Name, contact details, emergency contacts&lt;/li>
-&lt;li>&lt;strong>Medical Information&lt;/strong>: Allergies, medical conditions, fitness levels&lt;/li>
-&lt;li>&lt;strong>Event-Specific Questions&lt;/strong>: Skill level, equipment needs, dietary requirements&lt;/li>
-&lt;li>&lt;strong>Legal &amp;amp; Compliance&lt;/strong>: Waivers, terms and conditions, photo consent&lt;/li>
-&lt;li>&lt;strong>Additional Services&lt;/strong>: Merchandise, catering options, transport&lt;/li>
-&lt;/ul>
-&lt;h2>Attaching Forms to Events&lt;span class="hx:absolute hx:-mt-20" id="attaching-forms-to-events">&lt;/span>
-&lt;a href="#attaching-forms-to-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-attach.png" alt="form-attach" loading="lazy" />
-Once you&amp;rsquo;ve created your form, attaching it to an event is straightforward:&lt;/p>
+&lt;h2>Create a Form&lt;span class="hx:absolute hx:-mt-20" id="create-a-form">&lt;/span>
+&lt;a href="#create-a-form" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-editor.png" alt="form-editor" loading="lazy" />&lt;/p>
 &lt;ol>
-&lt;li>&lt;strong>Save Your Form&lt;/strong>: Complete your form design and save it to your form library&lt;/li>
-&lt;li>&lt;strong>Navigate to Event Settings&lt;/strong>: Go to your event management page (recurring or single event)&lt;/li>
-&lt;li>&lt;strong>Attach Form&lt;/strong>: Select your form from the dropdown menu and attach it to your event&lt;/li>
-&lt;li>&lt;strong>Configure Settings&lt;/strong>: Set whether the form is required or optional for registration&lt;/li>
-&lt;/ol>
-&lt;h2>Best Practices&lt;span class="hx:absolute hx:-mt-20" id="best-practices">&lt;/span>
-&lt;a href="#best-practices" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Form Design Tips&lt;span class="hx:absolute hx:-mt-20" id="form-design-tips">&lt;/span>
-&lt;a href="#form-design-tips" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>
-&lt;p>&lt;strong>Keep It Relevant&lt;/strong>: Only ask for information you actually need&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Clear Instructions&lt;/strong>: Provide helpful guidance for each section&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Logical Flow&lt;/strong>: Organize questions in a natural, progressive order&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Mobile-Friendly&lt;/strong>: Ensure your form works well on all devices&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Regular Review&lt;/strong>: Check form responses regularly to identify any issues&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Data Security&lt;/strong>: All player data is securely stored and protected&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Communication&lt;/strong>: Use form data to send targeted, relevant communications&lt;/p>
-&lt;/li>
-&lt;li>
-&lt;p>&lt;strong>Continuous Improvement&lt;/strong>: Update forms based on player feedback and event needs&lt;/p>
-&lt;/li>
-&lt;/ul>
-&lt;p>SPORTSHUB Forms transform event registration from a fragmented process into a seamless, professional experience that benefits both organisers and players.&lt;/p></description></item><item><title>Filling out a Form</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/fill-form/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/fill-form/</guid><description>
-&lt;h3>During Checkout&lt;span class="hx:absolute hx:-mt-20" id="during-checkout">&lt;/span>
-&lt;a href="#during-checkout" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-submit.png" alt="form-submit" loading="lazy" />
-When players register for your event, they&amp;rsquo;ll encounter your custom form as part of their checkout session. The form appears seamlessly integrated into the registration flow, ensuring a smooth user experience.&lt;/p>
-&lt;h3>One Form Per Ticket&lt;span class="hx:absolute hx:-mt-20" id="one-form-per-ticket">&lt;/span>
-&lt;a href="#one-form-per-ticket" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Each ticket purchase requires one complete form submission. This ensures you have comprehensive information for every player attending your event, making event management and communication more effective.&lt;/p>
-&lt;h3>Required Fields and Payment&lt;span class="hx:absolute hx:-mt-20" id="required-fields-and-payment">&lt;/span>
-&lt;a href="#required-fields-and-payment" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>All forms must be filled out (all required fields answered) before the player can progress to the payment step. This ensures data integrity and quality for your sporting events.&lt;/p></description></item><item><title>Viewing Form Responses</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/view-form/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/view-form/</guid><description>
-&lt;h3>Accessing Responses&lt;span class="hx:absolute hx:-mt-20" id="accessing-responses">&lt;/span>
-&lt;a href="#accessing-responses" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-response.png" alt="form-response" loading="lazy" />
-All form responses are available in your Event Management page within the Organiser Hub. You can:&lt;/p>
+&lt;li>Open &lt;a href="https://www.sportshub.net.au/organiser/v2/forms/gallery" target="_blank" rel="noopener">Organiser Hub → Forms&lt;/a>.&lt;/li>
+&lt;li>Select &lt;strong>Blank form&lt;/strong> to start a new form (or hover over an existing form and select &lt;strong>Edit&lt;/strong>).&lt;/li>
+&lt;li>Enter a &lt;strong>Form title&lt;/strong> and optional &lt;strong>Description&lt;/strong>.&lt;/li>
+&lt;li>Add sections using the toolbar:
 &lt;ul>
-&lt;li>&lt;strong>View Individual Responses&lt;/strong>: See detailed information for each player&lt;/li>
-&lt;li>&lt;strong>Export Data&lt;/strong>: Download responses in various formats for external analysis&lt;/li>
-&lt;li>&lt;strong>Filter and Search&lt;/strong>: Quickly find specific players or response patterns&lt;/li>
-&lt;li>&lt;strong>Real-time Updates&lt;/strong>: See new responses as they come in&lt;/li>
+&lt;li>&lt;strong>Text&lt;/strong>: Short written answer.&lt;/li>
+&lt;li>&lt;strong>Dropdown&lt;/strong>: Single-choice list of options.&lt;/li>
+&lt;li>&lt;strong>Tickbox&lt;/strong>: Multi-select checkboxes.&lt;/li>
+&lt;li>&lt;strong>Image&lt;/strong>: Display an image (such as a venue map or sizing chart). Image sections are display-only.&lt;/li>
 &lt;/ul>
-&lt;h3>Response Management Features&lt;span class="hx:absolute hx:-mt-20" id="response-management-features">&lt;/span>
-&lt;a href="#response-management-features" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Player Communication&lt;/strong>: Contact players directly based on their form responses&lt;/li>
-&lt;li>&lt;strong>Event Planning&lt;/strong>: Use collected data to better plan logistics, catering, and equipment&lt;/li>
-&lt;li>&lt;strong>Compliance Tracking&lt;/strong>: Ensure all necessary waivers and documents are completed&lt;/li>
-&lt;li>&lt;strong>Analytics&lt;/strong>: Gain insights into player demographics and preferences&lt;/li>
-&lt;/ul></description></item></channel></rss>
+&lt;/li>
+&lt;li>Turn &lt;strong>Required&lt;/strong> on or off for each question (questions are optional by default).&lt;/li>
+&lt;li>Reorder sections by dragging them (or using the up/down arrows on mobile). You can also &lt;strong>Duplicate&lt;/strong> or &lt;strong>Delete&lt;/strong> any section.&lt;/li>
+&lt;li>Select &lt;strong>Save&lt;/strong>. Use &lt;strong>Preview&lt;/strong> to check how players will see the form.&lt;/li>
+&lt;/ol>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Every &lt;strong>Dropdown&lt;/strong> and &lt;strong>Tickbox&lt;/strong> question must include at least one non-empty option before you can save.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div>
+&lt;h2>Attach a Form to an Event&lt;span class="hx:absolute hx:-mt-20" id="attach-a-form-to-an-event">&lt;/span>
+&lt;a href="#attach-a-form-to-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-attach.png" alt="form-attach" loading="lazy" />&lt;/p>
+&lt;h3>Single Events&lt;span class="hx:absolute hx:-mt-20" id="single-events">&lt;/span>
+&lt;a href="#single-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the event in Organiser Hub.&lt;/li>
+&lt;li>Select the &lt;strong>Forms&lt;/strong> tab.&lt;/li>
+&lt;li>If your event has multiple ticket types, choose the &lt;strong>Ticket type&lt;/strong> from the dropdown.&lt;/li>
+&lt;li>Choose your saved form from &lt;strong>Select Form&lt;/strong> (or select &lt;strong>Change form&lt;/strong> if a form is already attached).&lt;/li>
+&lt;/ol>
+&lt;p>You can attach different forms to different ticket types on the same event.&lt;/p>
+&lt;h3>Recurring Event Templates&lt;span class="hx:absolute hx:-mt-20" id="recurring-event-templates">&lt;/span>
+&lt;a href="#recurring-event-templates" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the recurring event template in &lt;strong>Organiser Hub → Recurring events&lt;/strong>.&lt;/li>
+&lt;li>On the &lt;strong>Details&lt;/strong> tab, select &lt;strong>Manage tickets&lt;/strong>.&lt;/li>
+&lt;li>Edit or add a ticket type, select a &lt;strong>Registration Form&lt;/strong>, and save.&lt;/li>
+&lt;/ol>
+&lt;p>All future events created from that template inherit the attached form. Existing events do not change.&lt;/p></description></item><item><title>Filling out a Form</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/fill-form/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/fill-form/</guid><description>
+&lt;h2>During Checkout&lt;span class="hx:absolute hx:-mt-20" id="during-checkout">&lt;/span>
+&lt;a href="#during-checkout" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-submit.png" alt="form-submit" loading="lazy" />&lt;/p>
+&lt;p>When a player books a ticket type that has an attached form, SPORTSHUB shows the form step before payment.&lt;/p>
+&lt;h2>One Form Per Ticket&lt;span class="hx:absolute hx:-mt-20" id="one-form-per-ticket">&lt;/span>
+&lt;a href="#one-form-per-ticket" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Players complete one form for each ticket in their booking. For example, if a player books 2 tickets, they submit 2 forms.&lt;/p>
+&lt;h2>Required Questions and Session Time&lt;span class="hx:absolute hx:-mt-20" id="required-questions-and-session-time">&lt;/span>
+&lt;a href="#required-questions-and-session-time" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>Players must answer every required question before moving to payment.&lt;/li>
+&lt;li>Players have &lt;strong>15 minutes&lt;/strong> to complete forms and payment before the checkout session expires and held tickets are released.&lt;/li>
+&lt;/ul></description></item><item><title>Viewing Form Responses</title><link>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/view-form/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/view-form/</guid><description>
+&lt;h2>View All Responses for an Event&lt;span class="hx:absolute hx:-mt-20" id="view-all-responses-for-an-event">&lt;/span>
+&lt;a href="#view-all-responses-for-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/organiser-hub/form-response.png" alt="form-response" loading="lazy" />&lt;/p>
+&lt;ol>
+&lt;li>Open your event in Organiser Hub.&lt;/li>
+&lt;li>Select the &lt;strong>Forms&lt;/strong> tab.&lt;/li>
+&lt;li>If your event has multiple ticket types, choose the &lt;strong>Ticket type&lt;/strong> from the dropdown.&lt;/li>
+&lt;/ol>
+&lt;p>On the &lt;strong>Forms&lt;/strong> tab, you can:&lt;/p>
+&lt;ul>
+&lt;li>Sort the table by purchaser details, question answers, or submission time.&lt;/li>
+&lt;li>Select a response row number or submission time to view the full response page.&lt;/li>
+&lt;li>Select &lt;strong>Download CSV&lt;/strong> to export responses as a CSV file.&lt;/li>
+&lt;li>Select &lt;strong>Add answers&lt;/strong> to record a form response manually on behalf of an attendee.&lt;/li>
+&lt;/ul>
+&lt;h2>View Responses for One Attendee&lt;span class="hx:absolute hx:-mt-20" id="view-responses-for-one-attendee">&lt;/span>
+&lt;a href="#view-responses-for-one-attendee" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>You can also open the &lt;strong>Registrations&lt;/strong> tab, expand any attendee (including pending requests under &lt;strong>Pending&lt;/strong>), and select &lt;strong>View responses&lt;/strong> to see their submitted answers.&lt;/p>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
+&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Responses from pending or declined &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a> requests do not appear in the main &lt;strong>Forms&lt;/strong> tab until you approve the booking. You can still review them on &lt;strong>Registrations → Pending&lt;/strong> before deciding.&lt;/p>&lt;/div>
+&lt;/div>
+&lt;/div></description></item></channel></rss>
