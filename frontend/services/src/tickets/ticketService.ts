@@ -1,10 +1,11 @@
 import { EventId, TicketId } from "@/interfaces/EventTypes";
+import { Order } from "@/interfaces/OrderTypes";
 import { EMPTY_TICKET, Ticket, TicketsCollectionPath } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
 import { db } from "@/services/src/firebase";
-import { chunkForInQuery } from "@/services/src/firebase/firestoreQueryUtils";
-import { filterTicketsPurchasedOnOrAfter } from "@/services/src/organiser/organiserLookback";
-import { collection, doc, documentId, getDoc, getDocs, query, Timestamp, where } from "firebase/firestore";
+import { getEventsMetadataByEventId } from "@/services/src/events/eventsMetadata/eventsMetadataService";
+import { getOrdersByIdsIfPresent } from "@/services/src/tickets/orderService";
+import { doc, getDoc, Timestamp } from "firebase/firestore";
 
 const ticketServiceLogger = new Logger("ticketServiceLogger");
 
@@ -28,23 +29,16 @@ export async function getTicketById(ticketId: TicketId): Promise<Ticket> {
 }
 
 async function queryTicketsByIds(ticketIds: TicketId[]): Promise<Ticket[]> {
-  const chunks = chunkForInQuery(ticketIds);
-  if (chunks.length === 0) {
-    return [];
-  }
-
+  const uniqueIds = [...new Set(ticketIds)];
   const snapshots = await Promise.all(
-    chunks.map((chunk) =>
-      getDocs(query(collection(db, TicketsCollectionPath), where(documentId(), "in", chunk)))
-    )
+    uniqueIds.map((ticketId) => getDoc(doc(db, TicketsCollectionPath, ticketId)))
   );
-
   const tickets: Ticket[] = [];
-  for (const snapshot of snapshots) {
-    snapshot.forEach((ticketDoc) => {
-      tickets.push(ticketFromDoc(ticketDoc.id as TicketId, ticketDoc.data() as Ticket));
-    });
-  }
+  snapshots.forEach((snapshot) => {
+    if (snapshot.exists()) {
+      tickets.push(ticketFromDoc(snapshot.id as TicketId, snapshot.data() as Ticket));
+    }
+  });
   return tickets;
 }
 
@@ -69,41 +63,28 @@ export async function getTicketsByIds(ticketIds: TicketId[]): Promise<Ticket[]> 
 }
 
 /**
- * Tickets for the given events, keeping those purchased on/after `purchasedOnOrAfter`.
- * Queries by eventId only (single-field `in`) and applies the date cut in memory.
+ * Orders and tickets bought on/after `since` for the given events. Reads each event's metadata,
+ * then fetches orders and tickets by ID, so no collection scan is needed.
  */
-export async function getTicketsPurchasedOnOrAfter(
+export async function getOrganiserRecentTicketsAndOrders(
   eventIds: EventId[],
-  purchasedOnOrAfter: Timestamp
-): Promise<Ticket[]> {
+  since: Timestamp
+): Promise<{ tickets: Ticket[]; orders: Order[] }> {
   ticketServiceLogger.info(
-    `getTicketsPurchasedOnOrAfter, events=${eventIds.length}, since=${purchasedOnOrAfter.seconds}`
+    `getOrganiserRecentTicketsAndOrders, events=${eventIds.length}, since=${since.seconds}`
   );
   try {
-    const chunks = chunkForInQuery(eventIds);
-    if (chunks.length === 0) {
-      return [];
-    }
-
-    const snapshots = await Promise.all(
-      chunks.map((chunk) =>
-        getDocs(query(collection(db, TicketsCollectionPath), where("eventId", "in", chunk)))
-      )
+    const metadatas = await Promise.all(
+      [...new Set(eventIds)].map((eventId) => getEventsMetadataByEventId(eventId))
     );
-
-    const tickets: Ticket[] = [];
-    for (const snapshot of snapshots) {
-      snapshot.forEach((ticketDoc) => {
-        tickets.push(ticketFromDoc(ticketDoc.id as TicketId, ticketDoc.data() as Ticket));
-      });
-    }
-    const recentTickets = filterTicketsPurchasedOnOrAfter(tickets, purchasedOnOrAfter);
-    ticketServiceLogger.info(
-      `getTicketsPurchasedOnOrAfter returned ${recentTickets.length} of ${tickets.length} tickets`
-    );
-    return recentTickets;
+    const orderIds = [...new Set(metadatas.flatMap((metadata) => metadata.orderIds))];
+    const allOrders = await getOrdersByIdsIfPresent(orderIds);
+    const orders = allOrders.filter((order) => order.datePurchased.seconds >= since.seconds);
+    const ticketIds = [...new Set(orders.flatMap((order) => order.tickets))];
+    const tickets = await queryTicketsByIds(ticketIds);
+    return { tickets, orders };
   } catch (error) {
-    ticketServiceLogger.error(`getTicketsPurchasedOnOrAfter ${error}`);
+    ticketServiceLogger.error(`getOrganiserRecentTicketsAndOrders ${error}`);
     throw error;
   }
 }

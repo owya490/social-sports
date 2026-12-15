@@ -5,8 +5,7 @@ import { UserId } from "@/interfaces/UserTypes";
 import { DASHBOARD_LOOKBACK_SECONDS } from "@/services/src/organiser/organiserConstants";
 import { fetchOrganiserDashboardMetrics } from "@/services/src/organiser/organiserDashboardMetricsService";
 import { getOrganiserEventsStartingOnOrAfter, tryGetOrganiserEventsFromCache } from "@/services/src/organiser/organiserEventsService";
-import { getOrdersByIdsIfPresent } from "@/services/src/tickets/orderService";
-import { getTicketsPurchasedOnOrAfter } from "@/services/src/tickets/ticketService";
+import { getOrganiserRecentTicketsAndOrders } from "@/services/src/tickets/ticketService";
 import { calculateNetSales } from "@/services/src/tickets/ticketUtils/ticketUtils";
 import { Timestamp } from "firebase/firestore";
 
@@ -18,11 +17,7 @@ jest.mock("@/services/src/organiser/organiserEventsService", () => ({
 }));
 
 jest.mock("@/services/src/tickets/ticketService", () => ({
-  getTicketsPurchasedOnOrAfter: jest.fn(),
-}));
-
-jest.mock("@/services/src/tickets/orderService", () => ({
-  getOrdersByIdsIfPresent: jest.fn(),
+  getOrganiserRecentTicketsAndOrders: jest.fn(),
 }));
 
 jest.mock("@/services/src/tickets/ticketUtils/ticketUtils", () => ({
@@ -35,10 +30,9 @@ const mockedGetOrganiserEventsStartingOnOrAfter = getOrganiserEventsStartingOnOr
 const mockedTryGetOrganiserEventsFromCache = tryGetOrganiserEventsFromCache as jest.MockedFunction<
   typeof tryGetOrganiserEventsFromCache
 >;
-const mockedGetTicketsPurchasedOnOrAfter = getTicketsPurchasedOnOrAfter as jest.MockedFunction<
-  typeof getTicketsPurchasedOnOrAfter
+const mockedGetOrganiserRecentTicketsAndOrders = getOrganiserRecentTicketsAndOrders as jest.MockedFunction<
+  typeof getOrganiserRecentTicketsAndOrders
 >;
-const mockedGetOrdersByIdsIfPresent = getOrdersByIdsIfPresent as jest.MockedFunction<typeof getOrdersByIdsIfPresent>;
 const mockedCalculateNetSales = calculateNetSales as jest.MockedFunction<typeof calculateNetSales>;
 
 function eventWith(overrides: Partial<EventData> & { eventId: EventId; startDate: Timestamp }): EventData {
@@ -84,12 +78,10 @@ describe("fetchOrganiserDashboardMetrics", () => {
   beforeEach(() => {
     mockedTryGetOrganiserEventsFromCache.mockReset();
     mockedGetOrganiserEventsStartingOnOrAfter.mockReset();
-    mockedGetTicketsPurchasedOnOrAfter.mockReset();
-    mockedGetOrdersByIdsIfPresent.mockReset();
+    mockedGetOrganiserRecentTicketsAndOrders.mockReset();
     mockedCalculateNetSales.mockReset();
     mockedTryGetOrganiserEventsFromCache.mockReturnValue(null);
-    mockedGetTicketsPurchasedOnOrAfter.mockResolvedValue([]);
-    mockedGetOrdersByIdsIfPresent.mockResolvedValue([]);
+    mockedGetOrganiserRecentTicketsAndOrders.mockResolvedValue({ tickets: [], orders: [] });
     mockedCalculateNetSales.mockResolvedValue(0);
   });
 
@@ -104,7 +96,8 @@ describe("fetchOrganiserDashboardMetrics", () => {
       events: [recentEvent],
       hasAnyOrganiserEvents: true,
     });
-    mockedGetTicketsPurchasedOnOrAfter.mockResolvedValue([
+    mockedGetOrganiserRecentTicketsAndOrders.mockResolvedValue({
+      tickets: [
       ticketWith({
         ticketId: "t1" as TicketId,
         eventId: recentEvent.eventId,
@@ -117,10 +110,9 @@ describe("fetchOrganiserDashboardMetrics", () => {
         orderId: "o1" as OrderId,
         status: OrderAndTicketStatus.PENDING,
       }),
-    ]);
-    mockedGetOrdersByIdsIfPresent.mockResolvedValue([
-      orderWith({ orderId: "o1" as OrderId, tickets: ["t1" as TicketId, "t2" as TicketId] }),
-    ]);
+      ],
+      orders: [orderWith({ orderId: "o1" as OrderId, tickets: ["t1" as TicketId, "t2" as TicketId] })],
+    });
     mockedCalculateNetSales.mockResolvedValue(2500);
 
     const metrics = await fetchOrganiserDashboardMetrics(userId, { bypassCache: true });
@@ -130,8 +122,7 @@ describe("fetchOrganiserDashboardMetrics", () => {
     expect(since.seconds).toBeGreaterThanOrEqual(nowSeconds - DASHBOARD_LOOKBACK_SECONDS - 2);
     expect(since.seconds).toBeLessThanOrEqual(nowSeconds - DASHBOARD_LOOKBACK_SECONDS + 2);
 
-    expect(mockedGetTicketsPurchasedOnOrAfter).toHaveBeenCalledWith([recentEvent.eventId], since);
-    expect(mockedGetOrdersByIdsIfPresent).toHaveBeenCalledWith(["o1"]);
+    expect(mockedGetOrganiserRecentTicketsAndOrders).toHaveBeenCalledWith([recentEvent.eventId], since);
     expect(metrics.ticketsSold30d).toBe(1);
     expect(metrics.netSales30dCents).toBe(2500);
     expect(metrics.hasAnyEvents).toBe(true);
@@ -150,13 +141,13 @@ describe("fetchOrganiserDashboardMetrics", () => {
       startDate: new Timestamp(nowSeconds + 7 * 86400, 0),
     });
     mockedTryGetOrganiserEventsFromCache.mockReturnValue([oldEvent, upcomingEvent]);
-    mockedGetTicketsPurchasedOnOrAfter.mockResolvedValue([]);
+    mockedGetOrganiserRecentTicketsAndOrders.mockResolvedValue({ tickets: [], orders: [] });
 
     const metrics = await fetchOrganiserDashboardMetrics("organiser-cached" as UserId, { bypassCache: true });
 
     expect(mockedGetOrganiserEventsStartingOnOrAfter).not.toHaveBeenCalled();
-    expect(mockedGetTicketsPurchasedOnOrAfter).toHaveBeenCalledTimes(1);
-    const queriedEventIds = mockedGetTicketsPurchasedOnOrAfter.mock.calls[0][0];
+    expect(mockedGetOrganiserRecentTicketsAndOrders).toHaveBeenCalledTimes(1);
+    const queriedEventIds = mockedGetOrganiserRecentTicketsAndOrders.mock.calls[0][0];
     expect(queriedEventIds).toEqual([upcomingEvent.eventId]);
     expect(metrics.events).toEqual([upcomingEvent]);
     expect(metrics.hasAnyEvents).toBe(true);
@@ -172,8 +163,7 @@ describe("fetchOrganiserDashboardMetrics", () => {
       bypassCache: true,
     });
 
-    expect(mockedGetTicketsPurchasedOnOrAfter).not.toHaveBeenCalled();
-    expect(mockedGetOrdersByIdsIfPresent).not.toHaveBeenCalled();
+    expect(mockedGetOrganiserRecentTicketsAndOrders).not.toHaveBeenCalled();
     expect(metrics.ticketsSold30d).toBe(0);
     expect(metrics.hasAnyEvents).toBe(true);
     expect(metrics.events).toEqual([]);

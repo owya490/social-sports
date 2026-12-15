@@ -98,44 +98,6 @@ export async function getFormByEventId(eventId: EventId, bypassCache: boolean = 
   }
 }
 
-export async function getActiveForms(): Promise<Form[]> {
-  formsServiceLogger.info("getActiveForms");
-  try {
-    const activeFormsCollectionRef = collection(db, FormTemplatePaths.FormsActive);
-    const activeFormsSnapshot = await getDocs(activeFormsCollectionRef);
-    const activeForms: Form[] = [];
-
-    activeFormsSnapshot.forEach((docSnapshot) => {
-      const formData = docSnapshot.data() as Form;
-      activeForms.push({ ...EmptyForm, ...formData, formId: docSnapshot.id as FormId });
-    });
-
-    return activeForms;
-  } catch (error) {
-    formsServiceLogger.error(`getActiveForms: Error getting active forms: ${error}`);
-    throw error;
-  }
-}
-
-export async function getDeletedForms(): Promise<Form[]> {
-  formsServiceLogger.info("getDeletedForms");
-  try {
-    const deletedFormsCollectionRef = collection(db, FormTemplatePaths.FormsDeleted);
-    const deletedFormsSnapshot = await getDocs(deletedFormsCollectionRef);
-    const deletedForms: Form[] = [];
-
-    deletedFormsSnapshot.forEach((docSnapshot) => {
-      const formData = docSnapshot.data() as Form;
-      deletedForms.push({ ...EmptyForm, ...formData, formId: docSnapshot.id as FormId });
-    });
-
-    return deletedForms;
-  } catch (error) {
-    formsServiceLogger.error(`getActiveForms: Error getting active forms: ${error}`);
-    throw error;
-  }
-}
-
 export async function updateActiveForm(formData: Partial<Form>, formId: FormId): Promise<void> {
   formsServiceLogger.info(`updateActiveForm: ${formId}`);
   try {
