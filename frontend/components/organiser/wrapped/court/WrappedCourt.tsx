@@ -247,6 +247,7 @@ export function WrappedCourt({ data, year, mode, username }: Props) {
   }, [index, jump]);
 
   async function copy() {
+    if (!data.wrappedId) return;
     const url = getUrlWithCurrentHostname(
       `/user/${encodeURIComponent(username || "")}/wrapped/${year}?wrappedId=${encodeURIComponent(data.wrappedId)}`
     );

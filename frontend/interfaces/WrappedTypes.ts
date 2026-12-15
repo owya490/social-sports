@@ -31,12 +31,13 @@ export type WrappedEventSummary = {
   eventImage: string;
   name: string;
   attendance: number;
-  revenue: number; // in cents
+  revenue?: number; // in cents
 };
 
+// Shared responses omit organiser IDs, attendee lists, savings and financial fields.
 export type SportshubWrapped = {
   organiserName: string;
-  organiserId: UserId;
+  organiserId?: UserId;
   year: number;
   dateRange: {
     from: string; // ISO date
@@ -45,10 +46,10 @@ export type SportshubWrapped = {
 
   eventsCreated: number;
   ticketsSold: number;
-  totalSales: number; // in cents
+  totalSales?: number; // in cents
   totalEventViews: number;
 
-  topRegularAttendees: {
+  topRegularAttendees?: {
     name: string;
     email: string;
     attendanceCount: number;
@@ -56,10 +57,10 @@ export type SportshubWrapped = {
 
   mostPopularEvent: WrappedEventSummary;
 
-  minutesSavedBookkeeping: number;
-  feesSavedVsEventbrite: number; // in cents
+  minutesSavedBookkeeping?: number;
+  feesSavedVsEventbrite?: number; // in cents
 
-  wrappedId: string;
+  wrappedId?: string;
 
   // 2026+ clubhouse metrics (optional for compatibility with older cached documents)
   uniqueAttendees?: number | null;
@@ -75,7 +76,7 @@ export type SportshubWrapped = {
   topEvents?: WrappedEventSummary[] | null;
 };
 
-export const mockWrappedData: SportshubWrapped = {
+export const mockWrappedData = {
   organiserName: "Sydney Social Sports",
   organiserId: "1234567890" as UserId,
   year: 2026,
@@ -168,4 +169,4 @@ export const mockWrappedData: SportshubWrapped = {
       revenue: 490000,
     },
   ],
-};
+} satisfies SportshubWrapped;

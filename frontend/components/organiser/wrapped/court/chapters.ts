@@ -120,12 +120,13 @@ export function buildChapters(d: SportshubWrapped, mode: Mode): Chapter[] {
   // The service ranks events by net sales and stores page views in the attendance field.
   const event = d.mostPopularEvent;
   if (event?.eventId && event.name) {
-    const showSales = personal && positive(event.revenue);
+    const revenue = event.revenue;
+    const showSales = personal && positive(revenue);
     const views = positive(event.attendance);
     chapters.push({
       scene: "event",
       title: "Event of the year",
-      value: showSales ? formatCurrency(event.revenue) : views ? formatNumber(event.attendance) : undefined,
+      value: showSales ? formatCurrency(revenue) : views ? formatNumber(event.attendance) : undefined,
       label: event.name,
       detail: showSales
         ? "Your highest sales for a single event."

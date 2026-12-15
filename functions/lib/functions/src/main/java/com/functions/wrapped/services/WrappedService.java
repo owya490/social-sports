@@ -22,8 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,16 +88,11 @@ public class WrappedService {
      * @return The wrapped data
      */
     public static SportshubWrappedData getOrGenerateWrappedData(String organiserId, int year, String wrappedId) throws Exception {
-        logger.info("Getting or generating wrapped data for organiserId: {}, year: {}, wrappedId: {}", 
-                organiserId, year, wrappedId);
+        logger.info("Getting or generating wrapped data for organiserId: {}, year: {}", organiserId, year);
 
         // Validate input
         if (organiserId == null || organiserId.isEmpty()) {
             throw new IllegalArgumentException("organiserId cannot be null or empty");
-        }
-        if (!isYearGeneratable(year)) {
-            logger.warn("Blocked generating wrapped data for frozen year: {}, organiserId: {}", year, organiserId);
-            throw new IllegalStateException("Generating wrapped data for year " + year + " is disabled");
         }
         if (year < 2020 || year > LocalDate.now(SYDNEY_TIMEZONE).getYear()) {
             throw new IllegalArgumentException("Invalid year: " + year);
@@ -116,8 +109,7 @@ public class WrappedService {
             // If wrappedId is provided, verify it matches
             if (requiresVerification) {
                 if (!wrappedId.equals(data.getWrappedId())) {
-                    logger.warn("wrappedId mismatch for organiserId: {}, year: {}. Expected: {}, Got: {}", 
-                            organiserId, year, data.getWrappedId(), wrappedId);
+                    logger.warn("wrappedId mismatch for organiserId: {}, year: {}", organiserId, year);
                     throw new RuntimeException("Invalid share link - wrappedId does not match");
                 }
                 logger.info("wrappedId verified successfully for organiserId: {}, year: {}", organiserId, year);
@@ -186,10 +178,7 @@ public class WrappedService {
 
         List<EventData> eventData = getAllOrganiserEventsInDateRange(organiserEventIds, dateRange);
 
-        Map<String, EventMetadata> eventMetadataMap = getAllOrganiserEventMetadataForEventsInDateRange(eventData);
-
-        // Build the eventOrderTicketMap: Map<EventId, Map<Order, List<Ticket>>>
-        Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = buildEventOrderTicketMap(eventData, eventMetadataMap);
+        Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = buildEventOrderTicketMap(eventData);
 
         // Calculate all metrics
         int eventsCreated = calculateEventsCreated(eventData);
@@ -299,38 +288,14 @@ public class WrappedService {
                 .toList();
     }
 
-    private static Map<String, EventMetadata> getAllOrganiserEventMetadataForEventsInDateRange(List<EventData> eventData) {
-        return eventData.stream()
-                .map(EventData::getEventId)
-                .collect(Collectors.toMap(Function.identity(), eventId -> EventsRepository.getEventMetadataById(eventId).orElse(null)))
-                .entrySet()
-                .stream()
-                .filter(entry -> entry.getValue() != null)
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-    }
-
-    /**
-     * Builds a map of EventId -> Map<Order, List<Ticket>> for all events.
-     * This consolidates all order and ticket data for metric calculations.
-     *
-     * @param eventData List of event data
-     * @param eventMetadata List of event metadata
-     * @return Map of EventId -> Map<Order, List<Ticket>>
-     */
-    private static Map<String, Map<Order, List<Ticket>>> buildEventOrderTicketMap(
-            List<EventData> eventData, 
-            Map<String, EventMetadata> eventMetadataMap) {
-        
+    static Map<String, Map<Order, List<Ticket>>> buildEventOrderTicketMap(List<EventData> eventData) {
         Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = new HashMap<>();
-
         for (EventData event : eventData) {
             String eventId = event.getEventId();
-            EventMetadata metadata = eventMetadataMap.get(eventId);
-            
-            if (metadata != null && metadata.getOrderIds() != null && !metadata.getOrderIds().isEmpty()) {
-                Map<Order, List<Ticket>> orderTicketsMap = TicketsService.getOrdersAndTickets(metadata.getOrderIds());
-                eventOrderTicketMap.put(eventId, orderTicketsMap);
-            }
+            EventsRepository.getEventMetadataById(eventId)
+                    .map(EventMetadata::getOrderIds)
+                    .filter(ids -> !ids.isEmpty())
+                    .ifPresent(ids -> eventOrderTicketMap.put(eventId, TicketsService.getOrdersAndTickets(ids)));
         }
 
         logger.info("Built eventOrderTicketMap for {} events", eventOrderTicketMap.size());

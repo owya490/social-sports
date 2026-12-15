@@ -26,11 +26,7 @@ export async function getWrappedData(
   year: number,
   wrappedId?: string
 ): Promise<SportshubWrapped> {
-  wrappedServiceLogger.info(
-    `getWrappedData: Fetching wrapped data for organiserId: ${organiserId}, year: ${year}, wrappedId: ${
-      wrappedId ?? "none"
-    }`
-  );
+  wrappedServiceLogger.info(`Fetching wrapped data for organiserId: ${organiserId}, year: ${year}`);
 
   try {
     const response = wrappedId

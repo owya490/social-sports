@@ -18,7 +18,7 @@ import com.functions.wrapped.services.WrappedService;
 /**
  * Handler for getting Sportshub Wrapped data for an organiser.
  */
-public class GetWrappedHandler implements Handler<GetWrappedRequest, GetWrappedResponse> {
+public class GetWrappedHandler implements Handler<GetWrappedRequest, GetWrappedResponse<?>> {
     private static final Logger logger = LoggerFactory.getLogger(GetWrappedHandler.class);
 
     @Override
@@ -31,9 +31,9 @@ public class GetWrappedHandler implements Handler<GetWrappedRequest, GetWrappedR
     }
 
     @Override
-    public GetWrappedResponse handle(GetWrappedRequest request, AuthContext authContext) {
-        logger.info("Handling get wrapped request for organiserId: {}, year: {}, wrappedId: {}",
-                request.organiserId(), request.year(), request.wrappedId());
+    public GetWrappedResponse<?> handle(GetWrappedRequest request, AuthContext authContext) {
+        logger.info("Handling get wrapped request for organiserId: {}, year: {}",
+                request.organiserId(), request.year());
 
         // This handler is registered under two endpoints: GET_SPORTSHUB_WRAPPED (AUTHENTICATED),
         // where the caller may only read their own wrapped data, and
@@ -59,7 +59,9 @@ public class GetWrappedHandler implements Handler<GetWrappedRequest, GetWrappedR
             logger.info("Successfully retrieved wrapped data for organiserId: {}, year: {}", 
                     request.organiserId(), request.year());
             
-            return new GetWrappedResponse(wrappedData);
+            return authContext.level() == AuthLevel.AUTHENTICATED
+                    ? new GetWrappedResponse<>(wrappedData)
+                    : GetWrappedResponse.forSharing(wrappedData);
         } catch (Exception e) {
             logger.error("Failed to get wrapped data for organiserId: {}, year: {}", 
                     request.organiserId(), request.year(), e);
