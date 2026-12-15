@@ -22,6 +22,19 @@ const config: Config = {
       },
       animation: {
         "spin-slow": "spin 2s linear infinite",
+        "sports-arrive": "sports-arrive 0.35s cubic-bezier(0.22, 0.61, 0.36, 1) both",
+      },
+      keyframes: {
+        "sports-arrive": {
+          from: {
+            opacity: "0.4",
+            transform: "translateY(6px)",
+          },
+          to: {
+            opacity: "1",
+            transform: "translateY(0)",
+          },
+        },
       },
       fontFamily: {
         sans: ["var(--font-satoshi)", ...defaultTheme.fontFamily.sans],
