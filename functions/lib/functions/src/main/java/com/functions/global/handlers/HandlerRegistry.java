@@ -29,7 +29,6 @@ import com.functions.fulfilment.handlers.UpdateFulfilmentEntityWithFormResponseI
 import com.functions.global.models.EndpointType;
 import com.functions.global.models.Handler;
 import com.functions.tickets.handlers.GetOrderHandler;
-import com.functions.tickets.handlers.GetOrdersByEventHandler;
 import com.functions.tickets.handlers.GetTicketHandler;
 import com.functions.tickets.handlers.BookingApprovalHandler;
 import com.functions.users.handlers.GetPartnerUserHandler;
@@ -82,7 +81,6 @@ public class HandlerRegistry {
         handlers.put(EndpointType.GET_EVENT_BY_ID, new GetEventByIdHandler());
         handlers.put(EndpointType.GET_ORDER, new GetOrderHandler());
         handlers.put(EndpointType.GET_TICKET, new GetTicketHandler());
-        handlers.put(EndpointType.GET_ORDERS_BY_EVENT, new GetOrdersByEventHandler());
         handlers.put(EndpointType.ADD_ATTENDEE, new AddAttendeeHandler());
         handlers.put(EndpointType.SET_ATTENDEE_TICKETS, new SetAttendeeTicketsHandler());
         handlers.put(EndpointType.GET_EVENT_ATTENDEE_NAMES, new GetEventAttendeeNamesHandler());

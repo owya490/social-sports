@@ -9,8 +9,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.functions.events.models.EventMetadata;
-import com.functions.events.repositories.EventsRepository;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.tickets.exceptions.OrderStatusConflictException;
 import com.functions.tickets.models.Order;
@@ -156,26 +154,5 @@ public class TicketsService {
                     request.eventId());
             return new CreateOrderResponse(orderId, ticketIds);
         });
-    }
-
-    /**
-     * Gets all orders and their tickets for a given event, using the event
-     * metadata's orderIds.
-     *
-     * @param eventId The event ID
-     * @return Map of Order -> List of Tickets
-     */
-    public static Map<Order, List<Ticket>> getOrdersAndTicketsByEventId(String eventId) {
-        logger.info("Getting orders and tickets for eventId: {}", eventId);
-
-        EventMetadata metadata = EventsRepository.getEventMetadataById(eventId)
-                .orElseThrow(() -> new RuntimeException("Event metadata not found for eventId: " + eventId));
-
-        List<String> orderIds = metadata.getOrderIds();
-        if (orderIds == null || orderIds.isEmpty()) {
-            return new LinkedHashMap<>();
-        }
-
-        return getOrdersAndTickets(orderIds);
     }
 }
