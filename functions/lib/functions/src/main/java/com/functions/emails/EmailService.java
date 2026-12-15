@@ -1,5 +1,7 @@
 package com.functions.emails;
 
+import com.functions.wallet.WalletLinks;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.ZoneId;
@@ -127,7 +129,7 @@ public class EmailService {
             boolean attendeeEmailSent = EmailClient.sendEmailWithLoopsWithRetries(
                     EmailTemplateType.PURCHASE,
                     email,
-                    variables);
+                    WalletLinks.forPurchaser(variables, eventSnapshot, orderId, variables.get("orderLink")));
             if (!attendeeEmailSent) {
                 logger.warn("Failed to send purchase email for order {} to {}", orderId, email);
                 return false;
@@ -333,11 +335,11 @@ public class EmailService {
         List<?> tickets = (List<?>) order.get("tickets");
         String ticketCount = tickets != null ? String.valueOf(tickets.size()) : "0";
 
-        return Map.of(
+        return WalletLinks.forPurchaser(Map.of(
                 "name", defaultString(firstName),
                 "eventName", defaultString(event.getString("name")),
                 "orderId", defaultString(orderId),
-                "ticketCount", ticketCount);
+                "ticketCount", ticketCount), event, orderId, buildOrderLink(orderId));
     }
 
     private static Timestamp getTimestampField(DocumentSnapshot snapshot, String fieldName) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { walletLinks } from "./walletLinks";
 import Loading from "@/components/loading/Loading";
 import { SportshubHomeLink } from "@/components/navbar/SportshubHomeLink";
 import { EventData, EventId, OrderId } from "@/interfaces/EventTypes";
@@ -203,6 +204,12 @@ export default function PurchaserOrderPage() {
     );
   }
 
+  const passes =
+    order.status === OrderAndTicketStatus.APPROVED &&
+    tickets.some((ticket) => ticket.status === OrderAndTicketStatus.APPROVED)
+      ? walletLinks(order.orderId, window.location.hash)
+      : [];
+
   const eventHref = `/event/${event.eventId}`;
   const orderTypeLabel =
     order.type === OrderAndTicketType.MANUAL
@@ -235,6 +242,20 @@ export default function PurchaserOrderPage() {
                 {orderTypeLabel}
               </span>
             </div>
+            {passes.length > 0 && (
+              <div className="mt-5 flex flex-wrap gap-3">
+                {passes.map(({ label, href }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    referrerPolicy="no-referrer"
+                    className="rounded-lg bg-black px-4 py-3 text-sm font-medium text-white hover:bg-gray-800"
+                  >
+                    {label}
+                  </a>
+                ))}
+              </div>
+            )}
             <dl className="mt-6 space-y-3 border-t border-core-outline pt-6 text-sm font-light text-gray-800">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <dt className="text-xs text-gray-500">Name</dt>

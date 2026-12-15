@@ -21,6 +21,7 @@ VALID_FUNCTIONS=(
     "completeFulfilmentSession"
     "globalAppController"
     "stripeWebhookEndpoint"
+    "walletPassEndpoint"
     "explainErrorAlert"
     "processFulfilmentSession"
 )
@@ -33,6 +34,7 @@ VALID_ENDPOINTS=(
     "com.functions.fulfilment.controllers.CompleteFulfilmentSessionEndpoint"
     "com.functions.global.controllers.GlobalAppController"
     "com.functions.stripe.controllers.StripeWebhookEndpoint"
+    "com.functions.wallet.WalletPassEndpoint"
     "com.functions.alerts.controllers.ExplainErrorAlertEndpoint"
     "com.functions.fulfilment.controllers.ProcessFulfilmentSessionEndpoint"
 )
