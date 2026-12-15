@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -18,10 +19,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +32,7 @@ import org.slf4j.LoggerFactory;
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventMetadata;
 import com.functions.events.models.EventTicketType;
-import com.functions.events.repositories.EventsRepository;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
@@ -42,6 +45,7 @@ import com.functions.wrapped.models.SportshubWrappedData.DateRange;
 import com.functions.wrapped.models.SportshubWrappedData.MostPopularEvent;
 import com.functions.wrapped.models.SportshubWrappedData.SportBreakdown;
 import com.functions.wrapped.models.SportshubWrappedData.TopAttendee;
+import com.functions.wrapped.repositories.WrappedBatchRepository;
 import com.functions.wrapped.repositories.WrappedRepository;
 import com.google.cloud.Timestamp;
 
@@ -177,9 +181,11 @@ public class WrappedService {
             organiserEventIds = Collections.emptyList();
         }
 
-        List<EventData> eventData = getAllOrganiserEventsInDateRange(organiserEventIds, dateRange);
-
-        Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = buildEventOrderTicketMap(eventData);
+        WrappedBatchRepository repository = new WrappedBatchRepository(FirebaseService.getFirestore());
+        List<EventData> eventData = repository.getEvents(organiserEventIds).stream()
+                .filter(event -> isTimestampInSydneyDateRange(event.getStartDate(), dateRange))
+                .toList();
+        Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = buildEventOrderTicketMap(eventData, repository);
 
         // Calculate all metrics
         int eventsCreated = calculateEventsCreated(eventData);
@@ -276,33 +282,46 @@ public class WrappedService {
         return TimeUtils.isDateInRange(sydneyDate, dateRange);
     }
 
-    private static List<EventData> getAllOrganiserEventsInDateRange(List<String> eventIds, DateRange dateRange) {
-        if (eventIds == null || eventIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return eventIds.stream()
-                .filter(id -> id != null && !id.isEmpty())
-                .map(EventsRepository::getEventById)
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .filter(event -> isTimestampInSydneyDateRange(event.getStartDate(), dateRange))
-                .toList();
-    }
+    static Map<String, Map<Order, List<Ticket>>> buildEventOrderTicketMap(
+            List<EventData> events, WrappedBatchRepository repository) throws ExecutionException, InterruptedException {
+        List<String> eventIds = events.stream().map(EventData::getEventId).toList();
+        Map<String, EventMetadata> metadata = repository.getMetadata(eventIds);
 
-    static Map<String, Map<Order, List<Ticket>>> buildEventOrderTicketMap(List<EventData> eventData) {
-        Map<String, Map<Order, List<Ticket>>> eventOrderTicketMap = new HashMap<>();
-        for (EventData event : eventData) {
-            String eventId = event.getEventId();
-            EventsRepository.getEventMetadataById(eventId)
-                    .map(EventMetadata::getOrderIds)
-                    .filter(ids -> !ids.isEmpty())
-                    .map(TicketsService::getOrdersAndTickets)
-                    .map(WrappedService::approvedBookings)
-                    .ifPresent(bookings -> eventOrderTicketMap.put(eventId, bookings));
+        List<String> orderIds = new ArrayList<>();
+        for (EventMetadata data : metadata.values()) {
+            if (data.getOrderIds() != null) {
+                orderIds.addAll(data.getOrderIds());
+            }
         }
+        Map<String, Order> orders = repository.getOrders(orderIds);
 
-        logger.info("Built eventOrderTicketMap for {} events", eventOrderTicketMap.size());
-        return eventOrderTicketMap;
+        List<String> ticketIds = new ArrayList<>();
+        for (Order order : orders.values()) {
+            if (order.getStatus() == OrderAndTicketStatus.APPROVED && order.getTickets() != null) {
+                ticketIds.addAll(order.getTickets());
+            }
+        }
+        Map<String, Ticket> tickets = repository.getTickets(ticketIds);
+
+        Map<String, Map<Order, List<Ticket>>> result = new HashMap<>();
+        metadata.forEach((eventId, data) -> {
+            if (data.getOrderIds() == null || data.getOrderIds().isEmpty()) {
+                return;
+            }
+            Map<Order, List<Ticket>> bookings = new HashMap<>();
+            for (String id : data.getOrderIds()) {
+                Order order = orders.get(id);
+                if (order != null && order.getTickets() != null) {
+                    List<Ticket> orderTickets = order.getTickets().stream()
+                            .map(tickets::get)
+                            .filter(Objects::nonNull)
+                            .toList();
+                    bookings.put(order, orderTickets);
+                }
+            }
+            result.put(eventId, approvedBookings(bookings));
+        });
+        return result;
     }
 
     static Map<Order, List<Ticket>> approvedBookings(Map<Order, List<Ticket>> bookings) {
