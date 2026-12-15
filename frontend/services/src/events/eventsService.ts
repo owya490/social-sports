@@ -30,7 +30,6 @@ import { CollectionPaths, EventPrivacy, EventStatus, LocalStorageKeys, USER_EVEN
 
 import { EmptyPublicUserData, PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
-import * as crypto from "crypto";
 import { db } from "../firebase";
 import { FIREBASE_FUNCTIONS_CREATE_EVENT, getFirebaseFunctionByName } from "../firebaseFunctionsService";
 import { getPrivateUserById, getPublicUserById } from "../users/usersService";
@@ -434,19 +433,6 @@ export async function updateEventMetadataFromEventId(eventId: EventId, updatedDa
   } catch (error) {
     eventServiceLogger.error(`updateEventMetadataFromEventId ${error}`);
   }
-}
-
-/**
- * Equivalent hashing function to the Java Stripe webhook purchaser hash logic in WebhookService.
- Used to give email hash of purchaser email.
- DO NOT EDIT - MUST ALSO EDIT THE HASH IN WebhookService
- */
-export function getPurchaserEmailHash(email: string) {
-  const md5Hash = crypto.createHash("md5").update(email).digest("hex");
-
-  const hashInt = BigInt("0x" + md5Hash);
-
-  return hashInt.toString();
 }
 
 function validatePurchaserDetails(purchaser: Purchaser): void {
