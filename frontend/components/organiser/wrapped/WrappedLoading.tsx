@@ -1,5 +1,6 @@
 "use client";
 
+import { usesWrappedCourt } from "@/services/src/wrapped/wrappedUtils";
 import { AnimatePresence, motion } from "framer-motion";
 import Image from "@/components/elements/AppImage";
 import { useEffect, useState } from "react";
@@ -17,8 +18,13 @@ const loadingPhrases = [
   { text: "Crunching the numbers... 📊", emoji: "📊" },
 ];
 
-export function WrappedLoading() {
+interface WrappedLoadingProps {
+  year?: number;
+}
+
+export function WrappedLoading({ year }: WrappedLoadingProps) {
   const [phraseIndex, setPhraseIndex] = useState(0);
+  const isCourt = year !== undefined && usesWrappedCourt(year);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -29,7 +35,11 @@ export function WrappedLoading() {
   }, []);
 
   return (
-    <div className="h-screen bg-gradient-to-br from-gray-900 via-black to-gray-900 flex flex-col items-center justify-center px-6 -mt-[var(--navbar-height)]">
+    <div
+      className={`relative min-h-screen supports-[min-height:100dvh]:min-h-[100dvh] flex flex-col items-center justify-center px-6 ${
+        isCourt ? "bg-[#103dba]" : "bg-gradient-to-br from-gray-900 via-black to-gray-900"
+      }`}
+    >
       {/* Main content */}
       <div className="relative z-10 text-center">
         {/* Spinning logo with orbiting circles */}
@@ -41,12 +51,12 @@ export function WrappedLoading() {
             transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
           />
 
-          {/* Middle spinning ring with gradient */}
+          {/* Middle spinning ring */}
           <motion.div
             className="absolute inset-2 rounded-full border-2 border-transparent"
             style={{
-              borderTopColor: "rgba(249, 115, 22, 0.8)",
-              borderRightColor: "rgba(249, 115, 22, 0.4)",
+              borderTopColor: isCourt ? "rgba(232, 255, 56, 0.9)" : "rgba(249, 115, 22, 0.8)",
+              borderRightColor: isCourt ? "rgba(232, 255, 56, 0.45)" : "rgba(249, 115, 22, 0.4)",
             }}
             animate={{ rotate: -360 }}
             transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
@@ -69,7 +79,11 @@ export function WrappedLoading() {
             animate={{ rotate: 360 }}
             transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
           >
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 w-2 h-2 bg-orange-500 rounded-full shadow-lg shadow-orange-500/50" />
+            <div
+              className={`absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 w-2 h-2 rounded-full shadow-lg ${
+                isCourt ? "bg-[#e8ff38] shadow-[#e8ff38]/50" : "bg-orange-500 shadow-orange-500/50"
+              }`}
+            />
           </motion.div>
 
           <motion.div
@@ -149,7 +163,7 @@ export function WrappedLoading() {
         transition={{ delay: 1 }}
         className="absolute bottom-8 text-center"
       >
-        <p className="text-gray-500 text-xs">SPORTSHUB WRAPPED 2025</p>
+        <p className="text-gray-500 text-xs">{year ? `SPORTSHUB WRAPPED ${year}` : "SPORTSHUB WRAPPED"}</p>
       </motion.div>
     </div>
   );

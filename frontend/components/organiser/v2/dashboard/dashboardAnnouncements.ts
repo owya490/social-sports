@@ -10,11 +10,18 @@ export type DashboardAnnouncement = {
   description?: string;
   /** Open in a new tab (external release posts, docs, etc.) */
   external?: boolean;
-  /** Compact mono tag — Feature, Wrapped, Release, etc. */
+  /** Compact mono tag: Feature, Wrapped, Release, etc. */
   tag: string;
 };
 
 export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
+  {
+    id: "wrapped-2026",
+    tag: "Wrapped",
+    label: "Your 2026 Wrapped",
+    description: "Year in review from SPORTSHUB",
+    href: "/organiser/wrapped/2026",
+  },
   {
     id: "promotions",
     tag: "Feature",
@@ -30,12 +37,5 @@ export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
     description: "Review and approve bookings before tickets are issued",
     href: "https://www.sportshub.net.au/blogs/features/booking-approval",
     external: true,
-  },
-  {
-    id: "wrapped-2025",
-    tag: "Wrapped",
-    label: "Your 2025 Wrapped",
-    description: "Year in review from SPORTSHUB",
-    href: "/organiser/wrapped/2025",
   },
 ];

@@ -28,8 +28,8 @@ it("provides navigation and support links", () => {
   }
 });
 
-it("hides the footer on the public wrapped page", () => {
-  expect(renderFooter("/user/123/wrapped/2025")).toBe("");
+it.each([2025, 2026])("hides the footer on the public wrapped page for %i", (year) => {
+  expect(renderFooter(`/user/123/wrapped/${year}`)).toBe("");
 });
 
 it("keeps the footer on public profiles", () => {

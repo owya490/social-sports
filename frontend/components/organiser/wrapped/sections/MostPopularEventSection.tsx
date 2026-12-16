@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatedSection } from "@/components/organiser/wrapped/AnimatedSection";
-import { EventId } from "@/interfaces/EventTypes";
+import type { WrappedEventSummary } from "@/interfaces/WrappedTypes";
 import { formatCurrency } from "@/services/src/wrapped/wrappedUtils";
 import { motion, useInView } from "framer-motion";
 import Image from "@/components/elements/AppImage";
@@ -9,13 +9,7 @@ import Link from "next/link";
 import { useRef } from "react";
 
 interface MostPopularEventSectionProps {
-  mostPopularEvent: {
-    eventId: EventId;
-    name: string;
-    eventImage: string;
-    attendance: number;
-    revenue: number;
-  };
+  mostPopularEvent: WrappedEventSummary;
 }
 
 export function MostPopularEventSection({ mostPopularEvent }: MostPopularEventSectionProps) {
@@ -122,17 +116,21 @@ export function MostPopularEventSection({ mostPopularEvent }: MostPopularEventSe
             <p className="mt-2 text-gray-400 text-lg">views</p>
           </motion.div>
 
-          <div className="hidden sm:block w-px h-20 bg-white/20" />
+          {typeof mostPopularEvent.revenue === "number" && (
+            <>
+              <div className="hidden sm:block w-px h-20 bg-white/20" />
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-            transition={{ duration: 0.5, delay: 0.8 }}
-            className="text-center"
-          >
-            <p className="text-5xl sm:text-6xl font-black text-white">{formatCurrency(mostPopularEvent.revenue)}</p>
-            <p className="mt-2 text-gray-400 text-lg">revenue</p>
-          </motion.div>
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
+                transition={{ duration: 0.5, delay: 0.8 }}
+                className="text-center"
+              >
+                <p className="text-5xl sm:text-6xl font-black text-white">{formatCurrency(mostPopularEvent.revenue)}</p>
+                <p className="mt-2 text-gray-400 text-lg">revenue</p>
+              </motion.div>
+            </>
+          )}
         </div>
       </AnimatedSection>
     </section>
