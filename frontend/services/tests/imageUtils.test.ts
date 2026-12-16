@@ -1,5 +1,5 @@
-import { containCrop } from "react-image-crop";
-import { getMinCropDimensions } from "../src/images/imageUtils";
+import { containCrop, convertToPixelCrop } from "react-image-crop";
+import { drawCrop, getInitialCrop, getMinCropDimensions } from "../src/images/imageUtils";
 
 describe("getMinCropDimensions", () => {
   it("keeps small thumbnails resizable and square inside a 184x260 photo", () => {
@@ -122,6 +122,66 @@ describe("getMinCropDimensions", () => {
         minNaturalWidth: 300,
         minNaturalHeight: 300,
       })
-    ).toEqual({ minWidth: 0, minHeight: 0 });
+    ).toEqual({ minWidth: 0, minHeight: 0, tooSmall: false });
   });
+});
+
+describe("default crop", () => {
+  it.each([
+    [300, 300, 1],
+    [320, 180, 16 / 9],
+    [400, 320, 5 / 4],
+    [320, 400, 4 / 5],
+  ])("uses the full %dx%d image at the minimum size", (naturalWidth, naturalHeight, aspect) => {
+    const size = { naturalWidth, naturalHeight };
+    const displayWidth = naturalWidth / 2;
+    const limits = getMinCropDimensions({
+      ...size,
+      displayWidth,
+      displayHeight: naturalHeight / 2,
+      aspect,
+      minNaturalWidth: naturalWidth,
+      minNaturalHeight: naturalHeight,
+    });
+    expect(limits.tooSmall).toBe(false);
+    for (const mobile of [true, false]) {
+      const crop = getInitialCrop(size, aspect, (limits.minWidth / displayWidth) * 100, mobile);
+      const pixels = convertToPixelCrop(crop, naturalWidth, naturalHeight);
+      expect(pixels.width).toBeCloseTo(naturalWidth);
+      expect(pixels.height).toBeCloseTo(naturalHeight);
+    }
+  });
+
+  it("warns about a small thumbnail and still permits a centered square crop", () => {
+    const size = { naturalWidth: 184, naturalHeight: 260 };
+    const limits = getMinCropDimensions({
+      ...size,
+      displayWidth: 184,
+      displayHeight: 260,
+      aspect: 1,
+      minNaturalWidth: 300,
+      minNaturalHeight: 300,
+    });
+    expect(limits.tooSmall).toBe(true);
+    const crop = getInitialCrop(size, 1, (limits.minWidth / 184) * 100, false);
+    const pixels = convertToPixelCrop(crop, 184, 260);
+    expect(pixels.width).toBeCloseTo(165.6);
+    expect(pixels.height).toBeCloseTo(pixels.width);
+    expect(pixels.y).toBeCloseTo((260 - pixels.height) / 2);
+  });
+});
+
+it("exports the same source region after the preview resizes", () => {
+  const drawImage = jest.fn();
+  const canvas = { getContext: () => ({ drawImage }) } as unknown as HTMLCanvasElement;
+  const image = { naturalWidth: 1200, naturalHeight: 1200, width: 600, height: 600 } as HTMLImageElement;
+  const crop = getInitialCrop(image, 1, 25, false);
+  drawCrop(canvas, image, crop);
+  image.width = image.height = 300;
+  drawCrop(canvas, image, crop);
+
+  expect(canvas.width).toBe(1080);
+  expect(canvas.height).toBe(1080);
+  expect(drawImage).toHaveBeenCalledWith(image, 60, 60, 1080, 1080, 0, 0, 1080, 1080);
+  expect(drawImage.mock.calls[1]).toEqual(drawImage.mock.calls[0]);
 });
