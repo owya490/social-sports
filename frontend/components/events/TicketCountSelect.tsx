@@ -1,45 +1,25 @@
 "use client";
 
-import { Option, Select } from "@material-tailwind/react";
-
 interface TicketCountSelectProps {
   label: string;
   value: number;
   options: number[];
-  onChange: (value?: string) => void;
-  formatOption: (count: number) => string;
-  /**
-   * Remount when the option set changes. Material Tailwind Select caches option
-   * values on first render and will otherwise draw a blank selected value.
-   */
-  selectKey: string;
-  className?: string;
+  onChange: (value: number) => void;
 }
 
-export default function TicketCountSelect({
-  label,
-  value,
-  options,
-  onChange,
-  formatOption,
-  selectKey,
-  className = "text-black",
-}: TicketCountSelectProps) {
+export default function TicketCountSelect({ label, value, options, onChange }: TicketCountSelectProps) {
   return (
-    <Select
-      key={selectKey}
-      className={className}
-      label={label}
-      size="lg"
-      value={`${value}`}
-      onChange={onChange}
-      selected={() => formatOption(value)}
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+      className="h-11 min-w-0 rounded-xl border border-border bg-background px-2 text-sm font-medium"
     >
       {options.map((count) => (
-        <Option key={`attendee-option-${count}`} value={`${count}`}>
-          {formatOption(count)}
-        </Option>
+        <option key={count} value={count}>
+          {count} {count === 1 ? label : label + "s"}
+        </option>
       ))}
-    </Select>
+    </select>
   );
 }

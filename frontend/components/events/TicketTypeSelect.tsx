@@ -5,18 +5,18 @@ import { EventResolvedPromosMap } from "@/interfaces/PromoTypes";
 import { SortedEventTicketType } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { getEarlyBirdPricePreview } from "@/services/src/promos/promoFormatters";
 import { getEventPriceDisplay, isFreeEvent } from "@/utilities/priceUtils";
-import { Option, Select } from "@material-tailwind/react";
 
 interface TicketTypeSelectProps {
   activeTypes: SortedEventTicketType[];
   selectedTypeId: EventTicketTypeId | null;
   onChange: (value?: string) => void;
-  className?: string;
+  hideVacancy: boolean;
   promosByTicketType?: EventResolvedPromosMap;
 }
 
 function formatTicketTypeOptionLabel(
   { eventTicketTypeId, eventTicketType }: SortedEventTicketType,
+  hideVacancy: boolean,
   promosByTicketType?: EventResolvedPromosMap
 ): string {
   const soldOut = eventTicketType.vacancy === 0 ? " (Sold out)" : "";
@@ -26,7 +26,9 @@ function formatTicketTypeOptionLabel(
   const displayPrice = earlyBirdPreview?.discountedUnitPriceCents ?? eventTicketType.price;
   const detail = !isFreeEvent(eventTicketType.price)
     ? ` — ${getEventPriceDisplay(displayPrice, true)}`
-    : ` — ${eventTicketType.vacancy} left`;
+    : hideVacancy
+      ? " — Free"
+      : ` — Free · ${eventTicketType.vacancy} left`;
   return `${eventTicketType.name}${soldOut}${detail}`;
 }
 
@@ -34,28 +36,21 @@ export default function TicketTypeSelect({
   activeTypes,
   selectedTypeId,
   onChange,
-  className = "mb-4 !text-black",
+  hideVacancy,
   promosByTicketType,
 }: TicketTypeSelectProps) {
   return (
-    <div className={className}>
-      <Select
-        className="text-black"
-        label="Ticket type"
-        size="lg"
-        value={selectedTypeId ?? ""}
-        onChange={onChange}
-        selected={() => {
-          const selected = activeTypes.find((entry) => entry.eventTicketTypeId === selectedTypeId);
-          return selected ? formatTicketTypeOptionLabel(selected, promosByTicketType) : undefined;
-        }}
-      >
-        {activeTypes.map((entry) => (
-          <Option key={entry.eventTicketTypeId} value={entry.eventTicketTypeId}>
-            {formatTicketTypeOptionLabel(entry, promosByTicketType)}
-          </Option>
-        ))}
-      </Select>
-    </div>
+    <select
+      aria-label="Ticket type"
+      value={selectedTypeId ?? ""}
+      onChange={(event) => onChange(event.target.value)}
+      className="h-11 w-full min-w-0 truncate rounded-xl border border-border bg-background px-3 text-sm font-medium"
+    >
+      {activeTypes.map((entry) => (
+        <option key={entry.eventTicketTypeId} value={entry.eventTicketTypeId}>
+          {formatTicketTypeOptionLabel(entry, hideVacancy, promosByTicketType)}
+        </option>
+      ))}
+    </select>
   );
 }

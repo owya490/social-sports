@@ -1,19 +1,10 @@
 import { RichTextEditorContent } from "../editor/RichTextEditorContent";
 
-interface EventDescriptionProps {
-  title: string;
-  description: string;
-}
-
-export default function EventDescription(props: EventDescriptionProps) {
+export default function EventDescription({ description }: { description: string }) {
   return (
-    <div className="w-full">
-      <div className="text-2xl lg:text-2xl 2xl:text-3xl font-semibold mt-7">
-        <h1>Event Description</h1>
-      </div>
-      <div className="space-y-3.5 text-md lg:text-lg 2xl:text-xl mt-6 mb-10">
-        <RichTextEditorContent description={props.description} />
-      </div>
+    <div className="break-words">
+      <h2 className="mb-3 text-xl font-bold tracking-tight">About</h2>
+      <RichTextEditorContent description={description} />
     </div>
   );
 }

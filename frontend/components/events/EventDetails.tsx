@@ -7,9 +7,14 @@ import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes"
 import { Tag } from "@/interfaces/TagTypes";
 import { Logger } from "@/observability/logger";
 import { getPromosForEvent } from "@/services/src/promos/promosService";
+import { Timestamp } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { TagGroup } from "../TagGroup";
-import MobileEventPayment from "../mobile/MobileEventPayment";
+import EventBanner from "./EventBanner";
+import EventLocationMap from "./location-map/EventLocationMap";
+import RecommendedEvents from "./RecommendedEvents";
+import { CalendarDaysIcon, MapPinIcon, TicketIcon } from "@heroicons/react/24/outline";
+import { duration, timestampToDateString, timestampToTimeOfDay, getTimezoneShort } from "@/services/src/datetimeUtils";
 import EventPayment from "./EventPayment";
 import { useEventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
 
@@ -28,11 +33,10 @@ interface EventDetailsProps {
   eventData: EventData;
   eventTags: Tag[];
   setLoading: (value: boolean) => void;
-  onEffectiveVacancyChange?: (vacancy: number) => void;
 }
 
 export function EventDetails(props: EventDetailsProps) {
-  const { eventData, eventTags, setLoading, onEffectiveVacancyChange } = props;
+  const { eventData, eventTags, setLoading } = props;
   const [fetchedPromos, setFetchedPromos] = useState<{
     eventId: EventData["eventId"];
     promos: EventResolvedPromosMap;
@@ -46,14 +50,8 @@ export function EventDetails(props: EventDetailsProps) {
     maxTicketsPerTransaction: eventData.maxTicketsPerTransaction,
   });
 
-  useEffect(() => {
-    onEffectiveVacancyChange?.(ticketCheckout.effectiveVacancy);
-  }, [ticketCheckout.effectiveVacancy, onEffectiveVacancyChange]);
-
   const shouldFetchPromos =
-    eventData.isActive &&
-    eventData.paymentsActive &&
-    hasAttachedEventPromos(eventData.eventPromos);
+    eventData.isActive && eventData.paymentsActive && hasAttachedEventPromos(eventData.eventPromos);
 
   useEffect(() => {
     if (!shouldFetchPromos) {
@@ -82,74 +80,74 @@ export function EventDetails(props: EventDetailsProps) {
   const promosByTicketType =
     shouldFetchPromos && fetchedPromos?.eventId === eventData.eventId ? fetchedPromos.promos : {};
 
-  return (
-    <div className="flex justify-center w-full px-2 md:px-0">
-      <div className="w-full md:screen-width-primary">
-        <div className="lg:flex w-full gap-16">
-          <div className="lg:hidden">
-            <MobileEventPayment
-              startDate={eventData.startDate}
-              endDate={eventData.endDate}
-              registrationEndDate={eventData.registrationDeadline}
-              location={eventData.location}
-              vacancy={eventData.vacancy}
-              isPaymentsActive={eventData.paymentsActive}
-              eventId={eventData.eventId}
-              paused={eventData.paused}
-              setLoading={setLoading}
-              eventLink={eventData.eventLink}
-              organiserId={eventData.organiserId}
-              waitlistEnabled={eventData.waitlistEnabled}
-              maxTicketsPerTransaction={eventData.maxTicketsPerTransaction}
-              bookingApprovalEnabled={eventData.bookingApprovalEnabled}
-              ticketCheckout={ticketCheckout}
-              eventName={eventData.name}
-              organiser={eventData.organiser}
-              supportedPaymentProviders={eventData.supportedPaymentProviders}
-              eventPromos={eventData.eventPromos}
-              promosByTicketType={promosByTicketType}
-            />
-          </div>
+  const { startDate, endDate, location, registrationDeadline } = eventData;
+  const sameDay = timestampToDateString(startDate) === timestampToDateString(endDate);
+  const { hours, minutes } = duration(startDate, endDate);
 
-          <div className="lg:w-2/3 xl:w-3/4">
-            <EventDescription title={eventData.name} description={eventData.description} />
+  const lengthLabel = [hours && `${hours} hr`, minutes && `${minutes} min`].filter(Boolean).join(" ");
+
+  return (
+    <>
+      <div className="screen-width-primary mx-auto px-4 text-foreground md:px-3">
+        <EventBanner event={eventData} />
+        <div className="grid gap-7 pt-7 md:grid-cols-[0.9fr_1.1fr] md:gap-10 md:pt-9">
+          <div className="min-w-0 space-y-5 break-words text-sm leading-relaxed lg:text-base">
+            <div className="flex gap-3">
+              <CalendarDaysIcon className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-semibold">{startDate.toDate().toLocaleDateString("en-AU", { dateStyle: "full" })}</p>
+                <p className="text-foreground-secondary">
+                  {timestampToTimeOfDay(startDate)} – {!sameDay && timestampToDateString(endDate)}{" "}
+                  {timestampToTimeOfDay(endDate)} {getTimezoneShort(endDate.toDate())}
+                  {sameDay && lengthLabel && ` · ${lengthLabel}`}
+                </p>
+              </div>
+            </div>
+            <a
+              className="flex gap-3 hover:underline underline-offset-4"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`}
+            >
+              <MapPinIcon className="mt-0.5 h-5 w-5 shrink-0" />
+              <span className="font-semibold">{location}</span>
+            </a>
+            <div className="flex gap-3">
+              <TicketIcon className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-semibold">
+                  {eventData.bookingApprovalEnabled ? "Organiser approval required" : "Registration"}
+                </p>
+                <p className="text-foreground-secondary">
+                  {eventData.paused || registrationDeadline < Timestamp.now()
+                    ? "Registration closed"
+                    : `Closes ${timestampToTimeOfDay(registrationDeadline)}, ${timestampToDateString(registrationDeadline)}`}
+                </p>
+              </div>
+            </div>
+            {eventTags.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <TagGroup tags={eventTags} size="sm" />
+              </div>
+            )}
+          </div>
+          <section className="min-w-0 border-t border-border pt-5 md:border-0 md:pt-0">
+            <EventDescription description={eventData.description} />
             <EventAttendees
               eventId={eventData.eventId}
               showAttendeesOnEventPage={eventData.showAttendeesOnEventPage ?? false}
             />
-            <div className="flex mt-4">
-              <div className="hidden lg:block">
-                <TagGroup tags={eventTags} />
-              </div>
-            </div>
-          </div>
-
-          <div className="hidden lg:block lg:w-1/3 xl:w-1/4">
-            <EventPayment
-              startDate={eventData.startDate}
-              endDate={eventData.endDate}
-              registrationEndDate={eventData.registrationDeadline}
-              location={eventData.location}
-              vacancy={eventData.vacancy}
-              isPaymentsActive={eventData.paymentsActive}
-              eventId={eventData.eventId}
-              paused={eventData.paused}
-              setLoading={setLoading}
-              eventLink={eventData.eventLink}
-              organiserId={eventData.organiserId}
-              waitlistEnabled={eventData.waitlistEnabled}
-              maxTicketsPerTransaction={eventData.maxTicketsPerTransaction}
-              bookingApprovalEnabled={eventData.bookingApprovalEnabled}
-              ticketCheckout={ticketCheckout}
-              eventName={eventData.name}
-              organiser={eventData.organiser}
-              supportedPaymentProviders={eventData.supportedPaymentProviders}
-              eventPromos={eventData.eventPromos}
-              promosByTicketType={promosByTicketType}
-            />
-          </div>
+          </section>
         </div>
       </div>
-    </div>
+      <EventLocationMap location={location} locationLatLng={eventData.locationLatLng} />
+      <RecommendedEvents eventData={eventData} />
+      <EventPayment
+        event={eventData}
+        ticketCheckout={ticketCheckout}
+        setLoading={setLoading}
+        promosByTicketType={promosByTicketType}
+      />
+    </>
   );
 }
