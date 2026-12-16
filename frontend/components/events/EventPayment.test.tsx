@@ -11,9 +11,27 @@ jest.mock("@/services/src/fulfilment/fulfilmentUtils/fulfilmentUtils", () => ({
 }));
 jest.mock("@/services/featureFlags", () => ({ isBookingMaintenanceActive: () => false }));
 jest.mock("@/services/src/waitlist/waitlistService", () => ({ WAITLIST_ENABLED: true }));
-jest.mock("@/components/waitlist/JoinWaitlistButton", () => () => <button>Join Waitlist</button>);
-jest.mock("./BookingButton", () => () => <button>Book Now</button>);
-jest.mock("./ContactEventButton", () => () => <button>Contact Now</button>);
+jest.mock(
+  "@/components/waitlist/JoinWaitlistButton",
+  () =>
+    function JoinWaitlistButton() {
+      return <button>Join Waitlist</button>;
+    }
+);
+jest.mock(
+  "./BookingButton",
+  () =>
+    function BookingButton() {
+      return <button>Book Now</button>;
+    }
+);
+jest.mock(
+  "./ContactEventButton",
+  () =>
+    function ContactEventButton() {
+      return <button>Contact Now</button>;
+    }
+);
 
 const future = Timestamp.fromMillis(Date.now() + 86400000);
 const ticket = { id: "paid" as EventTicketTypeId, name: "General Admission", price: 2000, capacity: 10, vacancy: 3 };
