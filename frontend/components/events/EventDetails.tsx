@@ -7,13 +7,14 @@ import { EventPromosMap, EventResolvedPromosMap } from "@/interfaces/PromoTypes"
 import { Tag } from "@/interfaces/TagTypes";
 import { Logger } from "@/observability/logger";
 import { getPromosForEvent } from "@/services/src/promos/promosService";
-import { Timestamp } from "firebase/firestore";
+import { SPORTS_CONFIG } from "@/config/SportsConfig";
+import Image from "@/components/elements/AppImage";
 import { useEffect, useState } from "react";
 import { TagGroup } from "../TagGroup";
 import EventBanner from "./EventBanner";
 import EventLocationMap from "./location-map/EventLocationMap";
 import RecommendedEvents from "./RecommendedEvents";
-import { CalendarDaysIcon, MapPinIcon, TicketIcon } from "@heroicons/react/24/outline";
+import { CalendarDaysIcon, MapPinIcon, TrophyIcon } from "@heroicons/react/24/outline";
 import { duration, timestampToDateString, timestampToTimeOfDay, getTimezoneShort } from "@/services/src/datetimeUtils";
 import EventPayment from "./EventPayment";
 import { useEventTicketTypeCheckout } from "./useEventTicketTypeCheckout";
@@ -80,7 +81,7 @@ export function EventDetails(props: EventDetailsProps) {
   const promosByTicketType =
     shouldFetchPromos && fetchedPromos?.eventId === eventData.eventId ? fetchedPromos.promos : {};
 
-  const { startDate, endDate, location, registrationDeadline } = eventData;
+  const { startDate, endDate, location } = eventData;
   const sameDay = timestampToDateString(startDate) === timestampToDateString(endDate);
   const { hours, minutes } = duration(startDate, endDate);
 
@@ -112,19 +113,16 @@ export function EventDetails(props: EventDetailsProps) {
               <MapPinIcon className="mt-0.5 h-5 w-5 shrink-0" />
               <span className="font-semibold">{location}</span>
             </a>
-            <div className="flex gap-3">
-              <TicketIcon className="mt-0.5 h-5 w-5 shrink-0" />
-              <div>
-                <p className="font-semibold">
-                  {eventData.bookingApprovalEnabled ? "Organiser approval required" : "Registration"}
-                </p>
-                <p className="text-foreground-secondary">
-                  {eventData.paused || registrationDeadline < Timestamp.now()
-                    ? "Registration closed"
-                    : `Closes ${timestampToTimeOfDay(registrationDeadline)}, ${timestampToDateString(registrationDeadline)}`}
-                </p>
+            {eventData.sport && (
+              <div className="flex items-center gap-3 font-semibold">
+                {SPORTS_CONFIG[eventData.sport]?.iconImage ? (
+                  <Image src={SPORTS_CONFIG[eventData.sport].iconImage} width={20} height={20} alt="" />
+                ) : (
+                  <TrophyIcon className="h-5 w-5 shrink-0" />
+                )}
+                {SPORTS_CONFIG[eventData.sport]?.name ?? eventData.sport}
               </div>
-            </div>
+            )}
             {eventTags.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 <TagGroup tags={eventTags} size="sm" />
@@ -132,7 +130,7 @@ export function EventDetails(props: EventDetailsProps) {
             )}
           </div>
           <section className="min-w-0 border-t border-border pt-5 md:border-0 md:pt-0">
-            <EventDescription description={eventData.description} />
+            <EventDescription event={eventData} />
             <EventAttendees
               eventId={eventData.eventId}
               showAttendeesOnEventPage={eventData.showAttendeesOnEventPage ?? false}

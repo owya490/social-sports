@@ -222,11 +222,17 @@ function DashboardContent() {
   return (
     <>
       <MaintenanceBanner />
-      <div className="mx-auto max-w-[1320px] px-4 pt-6 sm:px-8 lg:px-12 lg:pt-9">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+      <div className="mx-auto max-w-[1320px] px-4 pt-2 md:pt-6 sm:px-8 lg:px-12 lg:pt-9">
+        <h1
+          className={
+            searchType === SearchType.EVENT && !searchParams?.get("event")
+              ? "sr-only md:not-sr-only md:text-4xl md:font-bold md:tracking-tight"
+              : "text-3xl font-bold tracking-tight md:text-4xl"
+          }
+        >
           {searchType === SearchType.USER ? "Users" : searchParams?.get("event") ? "Event results" : "Upcoming events"}
         </h1>
-        <div className={searchType === SearchType.USER ? "hidden" : "mt-3 mb-6"}>
+        <div className={searchType === SearchType.USER ? "hidden" : "md:mt-3 md:mb-6"}>
           <FilterBanner
             eventDataList={searchDataList}
             allEventsDataList={allEventsDataList}
@@ -267,7 +273,7 @@ function DashboardContent() {
             <div className="w-full">
               <FeaturedEvent event={featured} />
               {remainingEvents.length > 0 && (
-                <h2 className="mb-5 mt-8 border-t border-border pt-6 text-2xl font-bold tracking-tight">
+                <h2 className="mb-3 mt-4 border-t border-border pt-4 text-xl md:mb-5 md:mt-8 md:pt-6 md:text-2xl font-bold tracking-tight">
                   More sessions
                 </h2>
               )}

@@ -78,25 +78,28 @@ it("shows ticket types, discounts and limited quantities without revealing hidde
   const html = renderBar({ hideVacancy: true, maxTicketsPerTransaction: 2 });
   for (const text of [
     "General Admission",
-    "Members",
+    "Ticket type",
     "$15.00",
     "$20.00",
     "Early bird",
     "Buy 2, save $5",
-    "2 Tickets",
+    "Add one ticket",
     "Book Now",
   ]) {
     expect(html).toContain(text);
   }
-  expect(html).not.toContain("3 Tickets");
+  expect(html).not.toContain("<select");
   expect(html).not.toContain("3 left");
+  const single = renderBar({ maxTicketsPerTransaction: 1 });
+  expect(single).toMatch(/<button[^>]*aria-label="Add one ticket"[^>]*disabled=/);
+  expect(html).not.toMatch(/<button[^>]*aria-label="Add one ticket"[^>]*disabled=/);
 });
 
 it("keeps free bookings and uses the available type when another sells out", () => {
   const html = renderBar({ eventTicketTypes: { [ticket.id]: { ...ticket, vacancy: 0 }, [free.id]: free } });
   expect(html).toContain("Free");
-  expect(html).toContain("1 Booking");
-  expect(html).toContain("Sold out");
+  expect(html).toContain("Add one booking");
+  expect(html).toContain("Members");
   expect(html).not.toContain("Buy 2");
 });
 

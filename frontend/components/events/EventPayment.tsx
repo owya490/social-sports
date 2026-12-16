@@ -28,7 +28,7 @@ interface EventPaymentProps {
 }
 
 const actionClass =
-  "min-h-11 rounded-xl bg-foreground px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-neutral-800";
+  "min-h-11 rounded-xl bg-foreground px-2 py-2 text-sm font-semibold text-background transition-colors hover:bg-neutral-800";
 
 export default function EventPayment({ event, setLoading, ticketCheckout, promosByTicketType }: EventPaymentProps) {
   const {
@@ -73,39 +73,39 @@ export default function EventPayment({ event, setLoading, ticketCheckout, promos
       aria-label="Booking"
       className="sticky bottom-[var(--footer-height)] z-30 mx-auto mt-6 px-2 pb-2 md:px-4 md:pb-4 lg:max-w-[1000px] lg:px-3 2xl:max-w-[1200px]"
     >
-      <div className="flex max-h-[48dvh] flex-wrap items-center gap-2 overflow-y-auto rounded-2xl border border-border bg-background p-3 shadow-[0_4px_26px_rgba(0,0,0,0.10)] md:gap-3 md:p-4 lg:flex-nowrap lg:gap-6">
-        <div
-          aria-live="polite"
-          className="flex w-full flex-wrap items-baseline gap-x-3 lg:block lg:w-auto lg:max-w-[32%] lg:mr-auto"
-        >
-          <div className="flex items-baseline gap-2">
-            <strong className="text-xl tracking-tight">
+      <div className="flex max-h-[48dvh] flex-wrap items-center gap-x-3 gap-y-1 overflow-y-auto rounded-2xl border border-border bg-background px-3 py-2 shadow-[0_4px_26px_rgba(0,0,0,0.10)] md:flex-nowrap md:gap-4 md:p-4">
+        <div className="mr-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 md:w-auto md:flex-1 md:justify-start md:gap-x-5">
+          {canSelect && showTypeSelector && (
+            <div className="min-w-0 flex-1 md:flex-none md:max-w-[50%]">
+              <TicketTypeSelect
+                activeTypes={activeTypes}
+                selectedTypeId={selectedTypeId}
+                onChange={handleTicketTypeChange}
+                hideVacancy={event.hideVacancy}
+                promosByTicketType={waitlist ? undefined : promosByTicketType}
+              />
+            </div>
+          )}
+          <div aria-live="polite" className="flex items-baseline gap-1.5">
+            <strong className="text-lg tracking-tight md:text-xl">
               {getEventPriceDisplay(earlyBird?.discountedUnitPriceCents ?? effectivePrice)}
             </strong>
             {earlyBird && <s className="text-xs text-foreground-secondary">{getEventPriceDisplay(effectivePrice)}</s>}
             {!free && earlyBird?.discountedUnitPriceCents !== 0 && (
-              <span className="text-xs text-foreground-secondary">AUD each</span>
+              <span className="text-xs text-foreground-secondary">
+                <span className="sr-only md:not-sr-only">AUD </span>each
+              </span>
             )}
           </div>
-          {!event.hideVacancy && <p className="text-xs text-foreground-secondary">{effectiveVacancy} left</p>}
-          {earlyBird && (
-            <p className="text-xs font-semibold">
-              Early bird{earlyBird.endsAtLabel && ` until ${earlyBird.endsAtLabel}`}
-            </p>
-          )}
-          {groupDeal && <p className="text-xs font-semibold">{groupDeal}</p>}
-        </div>
-        {canSelect && showTypeSelector && (
-          <div className="w-full min-w-0 md:flex-1 lg:max-w-sm">
-            <TicketTypeSelect
-              activeTypes={activeTypes}
-              selectedTypeId={selectedTypeId}
-              onChange={handleTicketTypeChange}
-              hideVacancy={event.hideVacancy}
-              promosByTicketType={waitlist ? undefined : promosByTicketType}
-            />
+          <div
+            className="flex w-full flex-wrap gap-x-3 text-xs text-foreground-secondary empty:hidden"
+            aria-live="polite"
+          >
+            {!event.hideVacancy && <span>{effectiveVacancy} left</span>}
+            {earlyBird && <span>Early bird{earlyBird.endsAtLabel && ` until ${earlyBird.endsAtLabel}`}</span>}
+            {groupDeal && <strong className="text-foreground">{groupDeal}</strong>}
           </div>
-        )}
+        </div>
         {status ? (
           <div role="status" className="min-w-0 text-sm">
             <p className="font-semibold">{status[0]}</p>
@@ -118,7 +118,7 @@ export default function EventPayment({ event, setLoading, ticketCheckout, promos
             className="!bg-foreground !text-background hover:!bg-neutral-800"
           />
         ) : (
-          <div className="grid w-full grid-cols-[minmax(0,1fr)_1.2fr] items-center gap-2 md:w-[19rem] md:shrink-0">
+          <div className="grid w-full grid-cols-[7rem_1fr] items-center gap-3 md:w-[19rem] md:shrink-0">
             <TicketCountSelect
               label={free ? "Booking" : waitlist ? "Attendee" : "Ticket"}
               value={waitlist ? waitlistCount : attendeeCount}
