@@ -17,15 +17,27 @@ it("shows the wordmark without an icon on the landing page", () => {
   expect(html).toContain("Find events");
 });
 
-it("keeps the logo and navigation on the dashboard", () => {
+it("shows the small logo and platform overview on the dashboard", () => {
   const html = renderFooter("/");
   expect(html).toContain("<img");
-  for (const href of ["/landing", "/aboutUs", "/organiser/v2/dashboard", "/event/create", "/blogs", "/docs", "/contact", "/terms-data-policy", "#top"]) {
+  expect(html).toContain('href="/landing"');
+});
+
+it.each(["/", "/landing"])("provides navigation and support links on %s", (path) => {
+  const html = renderFooter(path);
+  for (const href of [
+    "/", "/event/create", "/organiser/v2/dashboard", "/blogs", "/docs", "/docs/players",
+    "/docs/organisers", "/docs/getting-started", "/aboutUs", "/contact", "/terms-data-policy",
+    "https://www.instagram.com/sportshub.net.au/", "https://www.linkedin.com/company/sportshub-au", "#top",
+  ]) {
     expect(html).toContain(`href="${href}"`);
   }
 });
 
-it.each(["/login", "/register", "/organiser/wrapped/2025", "/user/123/wrapped/2025"])(
-  "hides the footer on %s",
-  (path) => expect(renderFooter(path)).toBe("")
-);
+it("hides the footer on the public wrapped page", () => {
+  expect(renderFooter("/user/123/wrapped/2025")).toBe("");
+});
+
+it("keeps the footer on public profiles", () => {
+  expect(renderFooter("/user/123")).toContain("<footer");
+});

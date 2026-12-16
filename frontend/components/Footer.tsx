@@ -4,95 +4,74 @@ import Logo from "@/components/navbar/Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Routes where the footer should be hidden (as regex patterns)
-const HIDDEN_FOOTER_ROUTES = [
-  /^\/login$/,
-  /^\/register$/,
-  /^\/organiser\/wrapped/, // Organiser wrapped page
-  /^\/user\/[^/]+\/wrapped/, // Public wrapped page (/user/*/wrapped)
-];
-
-const shouldHideFooter = (pathname: string): boolean => {
-  return HIDDEN_FOOTER_ROUTES.some((pattern) => pattern.test(pathname));
-};
-
-function LandingFooter() {
+function LinkGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <>
-      <nav aria-label="Footer" className="flex flex-col gap-2 md:flex-row md:justify-between">
-        <div className="flex flex-wrap justify-between gap-x-3 md:gap-x-8">
-          <Link href="/" className="font-bold">Find events</Link>
-          <Link href="/organiser/v2/dashboard">Organiser Hub</Link>
-          <Link href="/event/create">Create Event</Link>
-        </div>
-        <div className="flex justify-between md:gap-8">
-          <Link href="/blogs">Blogs</Link>
-          <Link href="/docs">Docs</Link>
-          <Link href="/contact">Contact us ↗</Link>
-        </div>
-      </nav>
-
-      <Link href="/" aria-label="SPORTSHUB home" className="my-8 block md:my-12">
-        <svg viewBox="0 0 604 82" aria-hidden="true" className="w-full fill-current font-black">
-          <text x="0" y="76" fontSize="100" letterSpacing="-4" textLength="600" lengthAdjust="spacingAndGlyphs">
-            SPORTSHUB
-          </text>
-        </svg>
-      </Link>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
-        <Copyright />
-        <Link href="/terms-data-policy" className="order-last w-full sm:order-none sm:w-auto">
-          Terms &amp; Data Policy
-        </Link>
-        <a href="#top" className="font-bold">Back to top ↑</a>
-      </div>
-    </>
+    <div className="flex flex-col items-start">
+      <h2 className="mb-2 font-semibold">{title}</h2>
+      {children}
+    </div>
   );
 }
 
-function Copyright() {
-  return <Link href="/aboutUs">© {new Date().getFullYear()} SPORTSHUB</Link>;
-}
-
-function StandardFooter() {
+function LandingWordmark() {
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:justify-between">
-      <div className="flex flex-col items-start gap-2 text-sm">
-        <Logo showText size="footer" />
-        <Copyright />
-      </div>
-      <nav aria-label="Footer" className="grid grid-cols-2 gap-y-4 md:flex lg:w-2/3 md:justify-between">
-        <div className="flex flex-col items-start">
-          <Link href="/">Dashboard</Link>
-          <Link href="/organiser/v2/dashboard">Organiser Hub</Link>
-          <Link href="/event/create">Create Event</Link>
-        </div>
-        <div className="flex flex-col items-start">
-          <Link href="/landing">Landing</Link>
-          <Link href="/blogs">Blogs</Link>
-          <Link href="/docs">Docs</Link>
-        </div>
-        <div className="col-span-2 flex flex-wrap justify-between gap-x-3 md:flex-col md:items-start">
-          <Link href="/contact">Contact us ↗</Link>
-          <Link href="/terms-data-policy">Terms &amp; Data Policy</Link>
-          <a href="#top">Back to top ↑</a>
-        </div>
-      </nav>
-    </div>
+    <Link href="/" aria-label="SPORTSHUB home" className="mx-auto mt-10 block max-w-3xl md:mt-14">
+      <svg viewBox="0 0 604 82" aria-hidden="true" className="w-full fill-current font-semibold">
+        <text x="0" y="76" fontSize="100" letterSpacing="-4" textLength="600" lengthAdjust="spacingAndGlyphs">
+          SPORTSHUB
+        </text>
+      </svg>
+    </Link>
   );
 }
 
 export default function Footer() {
   const pathname = usePathname();
-  if (shouldHideFooter(pathname)) {
+  if (/^\/user\/[^/]+\/wrapped(?:\/|$)/.test(pathname)) {
     return null;
   }
 
+  const landing = pathname === "/landing";
   return (
-    <footer className="bg-white px-5 text-sm font-medium text-black md:px-12 md:text-base">
-      <div className="mx-auto max-w-7xl border-t border-black py-6 md:py-10 [&_a]:py-2 [&_a:hover]:underline">
-        {pathname === "/landing" ? <LandingFooter /> : <StandardFooter />}
+    <footer className="bg-white px-5 text-[13px] font-normal leading-5 text-black md:px-12 [&_a:hover]:underline">
+      <div className="mx-auto max-w-7xl border-t border-black/20 pt-8 pb-5 md:pt-10">
+        <div className="flex flex-col items-start gap-8 lg:flex-row lg:justify-between">
+          {!landing && <Logo showText size="sm" />}
+          <nav
+            aria-label="Footer"
+            className="grid w-full grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 lg:max-w-[72%] lg:only:max-w-none [&_a]:py-2 md:[&_a]:py-1.5"
+          >
+            <LinkGroup title="Explore">
+              <Link href="/">Find events</Link>
+              <Link href="/docs/players">Player guide</Link>
+              <Link href="/blogs">Blog</Link>
+            </LinkGroup>
+            <LinkGroup title="Organise">
+              <Link href="/event/create">Create an event</Link>
+              <Link href="/organiser/v2/dashboard">Organiser Hub</Link>
+              <Link href="/docs/organisers">Organiser guide</Link>
+            </LinkGroup>
+            <LinkGroup title="Resources">
+              <Link href="/docs">Help centre</Link>
+              <Link href="/docs/getting-started">Getting started</Link>
+              <Link href="/contact">Contact us</Link>
+            </LinkGroup>
+            <LinkGroup title="Company">
+              <Link href="/aboutUs">About us</Link>
+              <a href="https://www.instagram.com/sportshub.net.au/">Instagram ↗</a>
+              <a href="https://www.linkedin.com/company/sportshub-au">LinkedIn ↗</a>
+            </LinkGroup>
+          </nav>
+        </div>
+
+        {landing && <LandingWordmark />}
+
+        <div className="mt-8 grid grid-cols-2 items-center gap-x-4 sm:flex sm:gap-x-5 border-t border-black/10 pt-3 text-xs [&_a]:py-2">
+          <span>© {new Date().getFullYear()} SPORTSHUB</span>
+          {!landing && <Link href="/landing" className="order-last justify-self-end sm:order-none">Platform overview</Link>}
+          <Link href="/terms-data-policy">Terms &amp; Data Policy</Link>
+          <a href="#top" className="col-start-2 row-start-1 ml-auto">Back to top ↑</a>
+        </div>
       </div>
     </footer>
   );
