@@ -10,23 +10,17 @@ function renderFooter(pathname: string) {
   return renderToStaticMarkup(<Footer />);
 }
 
-it("shows the wordmark without an icon on the landing page", () => {
+it("uses the same compact footer on the landing page and dashboard", () => {
   const html = renderFooter("/landing");
-  expect(html).toContain(">SPORTSHUB</text>");
-  expect(html).not.toContain("<img");
-  expect(html).toContain("Find events");
-});
-
-it("shows the small logo and platform overview on the dashboard", () => {
-  const html = renderFooter("/");
+  expect(html).toBe(renderFooter("/"));
   expect(html).toContain("<img");
-  expect(html).toContain('href="/landing"');
+  expect(html).not.toContain("<svg");
 });
 
-it.each(["/", "/landing"])("provides navigation and support links on %s", (path) => {
-  const html = renderFooter(path);
+it("provides navigation and support links", () => {
+  const html = renderFooter("/");
   for (const href of [
-    "/", "/event/create", "/organiser/v2/dashboard", "/blogs", "/docs", "/docs/players",
+    "/", "/landing", "/event/create", "/organiser/v2/dashboard", "/blogs", "/docs", "/docs/players",
     "/docs/organisers", "/docs/getting-started", "/aboutUs", "/contact", "/terms-data-policy",
     "https://www.instagram.com/sportshub.net.au/", "https://www.linkedin.com/company/sportshub-au", "#top",
   ]) {
