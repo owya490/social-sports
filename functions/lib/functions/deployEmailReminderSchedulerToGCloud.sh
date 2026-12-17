@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: ./deployEmailReminderSchedulerToGCloud.sh <project_id> <region> <function_url>
-# Defaults for dev if not provided
-PROJECT_ID=${1:-socialsports-44162}
-REGION=${2:-australia-southeast1}
-FUNCTION_URL=${3:-"https://australia-southeast1-socialsports-44162.cloudfunctions.net/emailReminderCron"}
-
+# Run after you disable the Firebase reminder job. Grant the scheduler service
+# account roles/run.invoker on the emailReminderCron service first.
+PROJECT_ID=${1:?Supply the project ID}
+SERVICE_ACCOUNT=${2:?Supply the scheduler service account email}
+REGION=australia-southeast1
 JOB_NAME=email-reminder-cron-job
 
-# Create or update Cloud Scheduler job to trigger email reminders daily at 12:00 Australia/Sydney
-if gcloud scheduler jobs describe "$JOB_NAME" --location="$REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
-  echo "Updating existing scheduler job: $JOB_NAME"
-  gcloud scheduler jobs update http "$JOB_NAME" \
-    --schedule="0 12 * * *" \
-    --time-zone="Australia/Sydney" \
-    --uri="$FUNCTION_URL" \
-    --http-method=GET \
-    --attempt-deadline=540s \
-    --project "$PROJECT_ID" \
-    --location="$REGION"
-else
-  echo "Creating scheduler job: $JOB_NAME"
-  gcloud scheduler jobs create http "$JOB_NAME" \
-    --schedule="0 12 * * *" \
-    --time-zone="Australia/Sydney" \
-    --uri="$FUNCTION_URL" \
-    --http-method=GET \
-    --attempt-deadline=540s \
-    --project "$PROJECT_ID" \
-    --location="$REGION"
+FUNCTION_URL=$(gcloud functions describe emailReminderCron --gen2 \
+    --region="$REGION" --project="$PROJECT_ID" --format='value(serviceConfig.uri)')
+if [[ -z "$FUNCTION_URL" ]]; then
+    echo "Cannot find the emailReminderCron URL." >&2
+    exit 1
 fi
+
+ACTION=create
+if gcloud scheduler jobs describe "$JOB_NAME" --location="$REGION" --project="$PROJECT_ID" >/dev/null 2>&1; then
+    ACTION=update
+fi
+
+# A retry after a partial run can send duplicate reminders.
+gcloud scheduler jobs "$ACTION" http "$JOB_NAME" \
+    --schedule="0 12 * * *" \
+    --time-zone="Australia/Sydney" \
+    --uri="$FUNCTION_URL" \
+    --oidc-service-account-email="$SERVICE_ACCOUNT" \
+    --oidc-token-audience="$FUNCTION_URL" \
+    --http-method=GET \
+    --max-retry-attempts=0 \
+    --attempt-deadline=540s \
+    --project="$PROJECT_ID" \
+    --location="$REGION"

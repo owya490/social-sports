@@ -122,6 +122,7 @@ fi
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
     TRIGGER_ARGS=(--gen2 --trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
 elif [ "$FUNCTION_NAME" == "emailReminderCron" ]; then
+    TRIGGER_ARGS=(--gen2 --trigger-http --no-allow-unauthenticated)
     EXTRA_DEPLOY_ARGS=(--timeout 540s)
 fi
 

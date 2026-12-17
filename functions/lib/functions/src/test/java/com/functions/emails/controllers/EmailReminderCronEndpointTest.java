@@ -15,19 +15,19 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
-import com.functions.emails.EmailService;
+import com.functions.emails.EmailReminderService;
 import com.functions.stripe.config.StripeConfig;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
 
 public class EmailReminderCronEndpointTest {
     private MockedStatic<StripeConfig> stripeConfigMock;
-    private MockedStatic<EmailService> emailServiceMock;
+    private MockedStatic<EmailReminderService> emailServiceMock;
 
     @Before
     public void setUp() {
         stripeConfigMock = mockStatic(StripeConfig.class);
-        emailServiceMock = mockStatic(EmailService.class);
+        emailServiceMock = mockStatic(EmailReminderService.class);
     }
 
     @After
@@ -50,7 +50,7 @@ public class EmailReminderCronEndpointTest {
         endpoint.service(request, response);
 
         verify(response).setStatusCode(204);
-        emailServiceMock.verify(EmailService::sendUpcomingEventReminders, times(0));
+        emailServiceMock.verify(EmailReminderService::sendUpcomingEventReminders, times(0));
     }
 
     @Test
@@ -66,7 +66,7 @@ public class EmailReminderCronEndpointTest {
 
         verify(response).setStatusCode(405);
         verify(response).appendHeader("Allow", "GET");
-        emailServiceMock.verify(EmailService::sendUpcomingEventReminders, times(0));
+        emailServiceMock.verify(EmailReminderService::sendUpcomingEventReminders, times(0));
     }
 
     @Test
@@ -83,13 +83,13 @@ public class EmailReminderCronEndpointTest {
         writer.flush();
 
         verify(response).setStatusCode(200);
-        emailServiceMock.verify(EmailService::sendUpcomingEventReminders, times(1));
-        assertEquals("Sent all reminders for upcoming events.", body.toString());
+        emailServiceMock.verify(EmailReminderService::sendUpcomingEventReminders, times(1));
+        assertEquals("Email reminder job complete.", body.toString());
     }
 
     @Test
     public void returns500WhenReminderPassThrows() throws Exception {
-        emailServiceMock.when(EmailService::sendUpcomingEventReminders)
+        emailServiceMock.when(EmailReminderService::sendUpcomingEventReminders)
                 .thenThrow(new IllegalStateException("Firestore unavailable"));
         EmailReminderCronEndpoint endpoint = new EmailReminderCronEndpoint();
         HttpRequest request = mock(HttpRequest.class);
@@ -103,6 +103,6 @@ public class EmailReminderCronEndpointTest {
         writer.flush();
 
         verify(response).setStatusCode(500);
-        assertEquals("Email reminder pass failed: Firestore unavailable", body.toString());
+        assertEquals("Email reminder job failed.", body.toString());
     }
 }

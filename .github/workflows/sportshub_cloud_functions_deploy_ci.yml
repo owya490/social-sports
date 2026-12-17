@@ -93,6 +93,21 @@ jobs:
           # Array to track process IDs of background deployments
           PIDS=()
 
+          # Keep the Java schedule off while Firebase sends reminders.
+          gcloud functions deploy emailReminderCron \
+            --gen2 \
+            --entry-point com.functions.emails.controllers.EmailReminderCronEndpoint \
+            --runtime java17 \
+            --trigger-http \
+            --no-allow-unauthenticated \
+            --region australia-southeast1 \
+            --project "$PROJECT_ID" \
+            --set-env-vars PROJECT_NAME="$PROJECT_ID" \
+            --memory 512 \
+            --timeout 540s \
+            --quiet &
+          PIDS+=($!)
+
           # Deploy recurringEventsCron in background
           echo "Starting deployment of recurringEventsCron..."
           (gcloud functions deploy recurringEventsCron \

@@ -4,24 +4,29 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.Test;
 import org.mockito.MockedStatic;
 
-import com.functions.emails.EmailService.EventReminderVariables;
-import com.functions.emails.EmailService.ReminderPurchaser;
 import com.functions.events.models.EventMetadata;
+import com.functions.events.repositories.EventsRepository;
 import com.functions.firebase.services.FirebaseService.CollectionPaths;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
@@ -37,15 +42,13 @@ import com.google.cloud.firestore.QuerySnapshot;
 public class EmailReminderTest {
 
     @Test
-    public void sendsRemindersForActivePublicAndPrivateEventsStartingTomorrow() throws Exception {
+    public void continuesWithPublicAndPrivateRemindersAfterOneSendFails() throws Exception {
         LocalDate tomorrow = LocalDate.of(2026, 12, 2);
         Timestamp tomorrowStart = timestampOf("2026-12-02T07:00:00Z"); // 18:00 AEDT
         Timestamp tomorrowEnd = timestampOf("2026-12-02T09:00:00Z"); // 20:00 AEDT
-        Timestamp todayStart = timestampOf("2026-12-01T07:00:00Z");
 
         QueryDocumentSnapshot pubTomorrow = mockEventDoc("pub-1", "Tuesday Volleyball", "Sydney Olympic Park",
                 tomorrowStart, tomorrowEnd);
-        QueryDocumentSnapshot pubToday = mockEventDoc("pub-today", "Today Event", "CBD", todayStart, tomorrowStart);
         QueryDocumentSnapshot privTomorrow = mockEventDoc("priv-1", "Private Futsal", "Alexandria",
                 tomorrowStart, tomorrowEnd);
 
@@ -53,25 +56,30 @@ public class EmailReminderTest {
                 "pub-1", mockMetadataDoc(List.of("ord-1", "ord-2", "ord-3")),
                 "priv-1", mockMetadataDoc(List.of("ord-4")));
         Map<String, DocumentSnapshot> orderDocs = Map.of(
-                "ord-1", mockOrderDoc(OrderAndTicketStatus.APPROVED, "bob@example.com", "  Charlie  ", List.of("t-1")),
+                "ord-1", mockOrderDoc(OrderAndTicketStatus.APPROVED, "bob@example.com", "  Charlie  ", List.of("t-missing", "t-1", "t-extra")),
                 "ord-2", mockOrderDoc(OrderAndTicketStatus.APPROVED, "bob@example.com", "Alice", List.of("t-2")),
                 "ord-3", mockOrderDoc(OrderAndTicketStatus.APPROVED, "amy@example.com", "   ", List.of("t-3")),
                 "ord-4", mockOrderDoc(OrderAndTicketStatus.APPROVED, "dan@example.com", "Dan", List.of("t-4")));
         Map<String, DocumentSnapshot> ticketDocs = Map.of(
+                "t-missing", missingDoc(),
                 "t-1", mockTicketDoc("pub-1", OrderAndTicketStatus.APPROVED),
                 "t-2", mockTicketDoc("pub-1", OrderAndTicketStatus.APPROVED),
                 "t-3", mockTicketDoc("pub-1", OrderAndTicketStatus.APPROVED),
                 "t-4", mockTicketDoc("priv-1", OrderAndTicketStatus.APPROVED));
 
         Firestore db = mockFirestore(
-                List.of(pubTomorrow, pubToday),
+                List.of(pubTomorrow),
                 List.of(privTomorrow),
                 metadataDocs,
                 orderDocs,
                 ticketDocs);
 
+        DocumentReference extraTicket = mock(DocumentReference.class);
+        when(db.collection(CollectionPaths.TICKETS).document("t-extra")).thenReturn(extraTicket);
+
         List<SentEmail> sentEmails = new ArrayList<>();
-        try (MockedStatic<EmailClient> emailClientMock = mockStatic(EmailClient.class)) {
+        try (MockedStatic<FirebaseService> firebase = mockStatic(FirebaseService.class);
+                MockedStatic<EmailClient> emailClientMock = mockStatic(EmailClient.class)) {
             emailClientMock.when(() -> EmailClient.sendEmailWithLoopsWithRetries(
                     any(EmailTemplateType.class), anyString(), any()))
                     .thenAnswer(invocation -> {
@@ -79,12 +87,14 @@ public class EmailReminderTest {
                                 invocation.getArgument(0),
                                 invocation.getArgument(1),
                                 invocation.getArgument(2)));
-                        return true;
+                        return sentEmails.size() > 1;
                     });
 
-            EmailService.sendUpcomingEventReminders(db, tomorrow);
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            EmailReminderService.sendRemindersFor(tomorrow);
         }
 
+        verify(extraTicket, never()).get();
         assertEquals(3, sentEmails.size());
 
         SentEmail first = sentEmails.get(0);
@@ -110,40 +120,23 @@ public class EmailReminderTest {
     }
 
     @Test
-    public void matchesSydneyTimezoneBoundariesAcrossAedtAndAest() throws Exception {
-        // Summer AEDT (+11): 2026-12-01T13:30:00Z = 2026-12-02 00:30 AEDT
-        LocalDate summerTomorrow = LocalDate.of(2026, 12, 2);
-        QueryDocumentSnapshot aedtIn = mockEventDoc("aedt-in", "AEDT Event", "Beach",
-                timestampOf("2026-12-01T13:30:00Z"), timestampOf("2026-12-01T15:30:00Z"));
-        QueryDocumentSnapshot aedtOut = mockEventDoc("aedt-out", "Previous Day", "Beach",
-                timestampOf("2026-12-01T12:30:00Z"), timestampOf("2026-12-01T14:30:00Z"));
+    public void queriesBothCollectionsBetweenSydneyMidnightsOnDaylightSavingChanges() throws Exception {
+        Firestore db = mockFirestore(List.of(), List.of(), Map.of(), Map.of(), Map.of());
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            ZoneId sydney = ZoneId.of("Australia/Sydney");
+            EventsRepository.getActiveEventsStartingOn(LocalDate.of(2026, 4, 5), sydney);
+            EventsRepository.getActiveEventsStartingOn(LocalDate.of(2026, 10, 4), sydney);
+        }
 
-        Firestore summerDb = mockFirestore(
-                List.of(aedtIn, aedtOut), List.of(), Map.of("aedt-in", missingDoc()), Map.of(), Map.of());
-        List<EventReminderVariables> summerEvents = EmailService.getActiveEventsStartingTomorrow(
-                summerDb, summerTomorrow, CollectionPaths.PUBLIC);
-
-        assertEquals(1, summerEvents.size());
-        assertEquals("aedt-in", summerEvents.get(0).eventId());
-        assertEquals("12/02/2026, 00:30", summerEvents.get(0).startDate());
-        assertEquals("12/02/2026, 02:30", summerEvents.get(0).endDate());
-
-        // Winter AEST (+10): 2026-07-01T14:15:00Z = 2026-07-02 00:15 AEST
-        LocalDate winterTomorrow = LocalDate.of(2026, 7, 2);
-        QueryDocumentSnapshot aestIn = mockEventDoc("aest-in", "AEST Event", "Court",
-                timestampOf("2026-07-01T14:15:00Z"), timestampOf("2026-07-01T16:15:00Z"));
-        QueryDocumentSnapshot aestOut = mockEventDoc("aest-out", "Previous Day", "Court",
-                timestampOf("2026-07-01T13:45:00Z"), timestampOf("2026-07-01T15:45:00Z"));
-
-        Firestore winterDb = mockFirestore(
-                List.of(aestIn, aestOut), List.of(), Map.of("aest-in", missingDoc()), Map.of(), Map.of());
-        List<EventReminderVariables> winterEvents = EmailService.getActiveEventsStartingTomorrow(
-                winterDb, winterTomorrow, CollectionPaths.PUBLIC);
-
-        assertEquals(1, winterEvents.size());
-        assertEquals("aest-in", winterEvents.get(0).eventId());
-        assertEquals("07/02/2026, 00:15", winterEvents.get(0).startDate());
-        assertEquals("07/02/2026, 02:15", winterEvents.get(0).endDate());
+        DocumentReference active = db.collection(CollectionPaths.EVENTS).document(CollectionPaths.ACTIVE);
+        for (String visibility : List.of(CollectionPaths.PUBLIC, CollectionPaths.PRIVATE)) {
+            CollectionReference events = active.collection(visibility);
+            verify(events).whereGreaterThanOrEqualTo("startDate", timestampOf("2026-04-04T13:00:00Z"));
+            verify(events).whereLessThan("startDate", timestampOf("2026-04-05T14:00:00Z"));
+            verify(events).whereGreaterThanOrEqualTo("startDate", timestampOf("2026-10-03T14:00:00Z"));
+            verify(events).whereLessThan("startDate", timestampOf("2026-10-04T13:00:00Z"));
+        }
     }
 
     @Test
@@ -155,7 +148,7 @@ public class EmailReminderTest {
         QueryDocumentSnapshot missingStart = mockEventDoc("missing-start", "No Start", "Park", null, tomorrowEnd);
         QueryDocumentSnapshot invalidStart = mock(QueryDocumentSnapshot.class);
         when(invalidStart.getId()).thenReturn("invalid-start");
-        when(invalidStart.getTimestamp("startDate")).thenThrow(new RuntimeException("not a timestamp"));
+        when(invalidStart.get("startDate")).thenReturn("not a timestamp");
         QueryDocumentSnapshot missingEnd = mockEventDoc("missing-end", "No End", "Park", tomorrowStart, null);
         QueryDocumentSnapshot minimalValid = mockEventDoc("minimal-valid", null, null, tomorrowStart, tomorrowEnd);
 
@@ -166,13 +159,12 @@ public class EmailReminderTest {
                 Map.of(),
                 Map.of());
 
-        List<EventReminderVariables> events = EmailService.getActiveEventsStartingTomorrow(
-                db, tomorrow, CollectionPaths.PUBLIC);
-
-        assertEquals(1, events.size());
-        assertEquals("minimal-valid", events.get(0).eventId());
-        assertEquals("", events.get(0).eventName());
-        assertEquals("", events.get(0).location());
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            var events = EventsRepository.getActiveEventsStartingOn(tomorrow, ZoneId.of("Australia/Sydney"));
+            assertEquals(List.of(new EventsRepository.ReminderEvent(
+                    "minimal-valid", "", "", tomorrowStart, tomorrowEnd)), events);
+        }
     }
 
     @Test
@@ -209,25 +201,25 @@ public class EmailReminderTest {
                 "t-missing", missingDoc());
 
         Firestore db = mockFirestore(List.of(), List.of(), metadataDocs, orderDocs, ticketDocs);
-        List<ReminderPurchaser> purchasers = EmailService.getPurchasers(db, "ev-1");
-
-        assertEquals(2, purchasers.size());
-        assertEquals("noname@example.com", purchasers.get(0).email());
-        assertEquals(List.of("noname@example.com"), purchasers.get(0).names());
-        assertEquals("same@example.com", purchasers.get(1).email());
-        assertEquals(List.of("Sam"), purchasers.get(1).names());
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            assertEquals(Map.of(
+                    "noname@example.com", Set.of("noname@example.com"),
+                    "same@example.com", Set.of("Sam")), EmailReminderService.getPurchasers("ev-1"));
+        }
     }
 
     @Test
-    public void getPurchasersReturnsEmptyListWhenMetadataReadThrows() {
+    public void getPurchasersReturnsEmptyMapWhenMetadataReadFails() {
         Firestore db = mock(Firestore.class);
-        CollectionReference metadataCol = mock(CollectionReference.class);
         DocumentReference docRef = mock(DocumentReference.class);
-        when(db.collection(CollectionPaths.EVENTS_METADATA)).thenReturn(metadataCol);
-        when(metadataCol.document("ev-err")).thenReturn(docRef);
+        when(db.document(CollectionPaths.EVENTS_METADATA + "/ev-err")).thenReturn(docRef);
         when(docRef.get()).thenReturn(ApiFutures.immediateFailedFuture(new RuntimeException("boom")));
 
-        assertTrue(EmailService.getPurchasers(db, "ev-err").isEmpty());
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            assertTrue(EmailReminderService.getPurchasers("ev-err").isEmpty());
+        }
     }
 
     private static Timestamp timestampOf(String isoInstant) {
@@ -240,10 +232,10 @@ public class EmailReminderTest {
         QueryDocumentSnapshot doc = mock(QueryDocumentSnapshot.class);
         when(doc.getId()).thenReturn(id);
         when(doc.exists()).thenReturn(true);
-        when(doc.getString("name")).thenReturn(name);
-        when(doc.getString("location")).thenReturn(location);
-        when(doc.getTimestamp("startDate")).thenReturn(startDate);
-        when(doc.getTimestamp("endDate")).thenReturn(endDate);
+        when(doc.get("name")).thenReturn(name);
+        when(doc.get("location")).thenReturn(location);
+        when(doc.get("startDate")).thenReturn(startDate);
+        when(doc.get("endDate")).thenReturn(endDate);
         return doc;
     }
 
@@ -304,12 +296,23 @@ public class EmailReminderTest {
         when(eventsCol.document(CollectionPaths.ACTIVE)).thenReturn(activeDoc);
         when(activeDoc.collection(CollectionPaths.PUBLIC)).thenReturn(publicCol);
         when(activeDoc.collection(CollectionPaths.PRIVATE)).thenReturn(privateCol);
+        for (CollectionReference events : List.of(publicCol, privateCol)) {
+            when(events.whereGreaterThanOrEqualTo(eq("startDate"), any(Timestamp.class)))
+                    .thenReturn(events);
+            when(events.whereLessThan(eq("startDate"), any(Timestamp.class)))
+                    .thenReturn(events);
+            when(events.select("name", "location", "startDate", "endDate")).thenReturn(events);
+        }
         when(publicCol.get()).thenReturn(ApiFutures.immediateFuture(publicQuery));
         when(privateCol.get()).thenReturn(ApiFutures.immediateFuture(privateQuery));
         when(publicQuery.getDocuments()).thenReturn(publicEvents);
         when(privateQuery.getDocuments()).thenReturn(privateEvents);
 
-        stubRootCollection(db, CollectionPaths.EVENTS_METADATA, metadataDocs);
+        metadataDocs.forEach((id, doc) -> {
+            DocumentReference ref = mock(DocumentReference.class);
+            when(db.document(CollectionPaths.EVENTS_METADATA + "/" + id)).thenReturn(ref);
+            when(ref.get()).thenReturn(ApiFutures.immediateFuture(doc));
+        });
         stubRootCollection(db, CollectionPaths.ORDERS, orderDocs);
         stubRootCollection(db, CollectionPaths.TICKETS, ticketDocs);
 

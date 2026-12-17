@@ -3,7 +3,7 @@ package com.functions.emails.controllers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.functions.emails.EmailService;
+import com.functions.emails.EmailReminderService;
 import com.functions.global.controllers.AbstractConfiguredHttpFunction;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
@@ -23,7 +23,6 @@ public class EmailReminderCronEndpoint extends AbstractConfiguredHttpFunction {
         response.appendHeader("Access-Control-Max-Age", "3600");
 
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
-            logger.info("Handling OPTIONS request: {}", request);
             response.setStatusCode(204);
             return;
         }
@@ -37,15 +36,15 @@ public class EmailReminderCronEndpoint extends AbstractConfiguredHttpFunction {
         }
 
         try {
-            EmailService.sendUpcomingEventReminders();
+            EmailReminderService.sendUpcomingEventReminders();
         } catch (Exception e) {
             logger.error("Error during email reminder pass", e);
             response.setStatusCode(500);
-            response.getWriter().write("Email reminder pass failed: " + e.getMessage());
+            response.getWriter().write("Email reminder job failed.");
             return;
         }
 
         response.setStatusCode(200);
-        response.getWriter().write("Sent all reminders for upcoming events.");
+        response.getWriter().write("Email reminder job complete.");
     }
 }
