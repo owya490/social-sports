@@ -20,7 +20,10 @@ public enum EmailTemplateType {
     BOOKING_REJECTED("cml0rm3t21e8s0ixa21rvcfnx"),
 
     /** Same Loops transactional as {@link #BOOKING_PENDING} — organiser copy at pending checkout. */
-    BOOKING_APPROVAL_ORGANISER(BOOKING_PENDING.templateId);
+    BOOKING_APPROVAL_ORGANISER(BOOKING_PENDING.templateId),
+
+    /** Sent daily for active events starting tomorrow in Australia/Sydney. */
+    EVENT_REMINDER("cm5dwlbsj034sasyzg1w6sg39");
 
     public final String templateId;
 

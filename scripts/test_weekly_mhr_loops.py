@@ -142,6 +142,11 @@ class BackendLogCountTest(unittest.TestCase):
         self.assertEqual(rows["Loops Event"], (3, 1))
         self.assertEqual(rows["Loops Reminder"], (4, 1))
 
+    def test_reminder_counts_include_both_services(self) -> None:
+        for key in ("reminder_ok", "reminder_fail"):
+            self.assertIn('"email-reminder"', mhr.LOG_QUERIES[key])
+            self.assertIn('"emailremindercron"', mhr.LOG_QUERIES[key])
+
     def test_reminder_counts_explicit_successes(self) -> None:
         self.assertIn("Successfully sent event reminder for eventId=", mhr.LOG_QUERIES["reminder_ok"])
         self.assertNotIn("Sending Loops transactional email", mhr.LOG_QUERIES["reminder_ok"])

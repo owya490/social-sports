@@ -1,5 +1,7 @@
 package com.functions.events.repositories;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +14,10 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.EventMetadata;
 import com.functions.events.utils.EventsUtils;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.firebase.services.FirebaseService.CollectionPaths;
+import com.functions.utils.TimeUtils;
 import com.google.api.core.ApiFuture;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
@@ -23,6 +28,38 @@ import com.google.cloud.firestore.Transaction;
 
 public class EventsRepository {
     private static final Logger logger = LoggerFactory.getLogger(EventsRepository.class);
+
+    public record ReminderEvent(String id, String name, String location, Timestamp start, Timestamp end) {
+    }
+
+    public static List<ReminderEvent> getActiveEventsStartingOn(LocalDate date, ZoneId zone)
+            throws ExecutionException, InterruptedException {
+        Timestamp start = TimeUtils.convertZonedDateTimeToTimestamp(date.atStartOfDay(zone));
+        Timestamp end = TimeUtils.convertZonedDateTimeToTimestamp(date.plusDays(1).atStartOfDay(zone));
+        DocumentReference active = FirebaseService.getFirestore()
+                .collection(CollectionPaths.EVENTS).document(CollectionPaths.ACTIVE);
+
+        List<ReminderEvent> events = new ArrayList<>();
+        for (String visibility : List.of(CollectionPaths.PUBLIC, CollectionPaths.PRIVATE)) {
+            QuerySnapshot result = active.collection(visibility)
+                    .whereGreaterThanOrEqualTo("startDate", start)
+                    .whereLessThan("startDate", end)
+                    .select("name", "location", "startDate", "endDate")
+                    .get().get();
+
+            for (QueryDocumentSnapshot doc : result.getDocuments()) {
+                if (!(doc.get("startDate") instanceof Timestamp startDate)
+                        || !(doc.get("endDate") instanceof Timestamp endDate)) {
+                    logger.warn("Skipping event with invalid dates. eventId={}", doc.getId());
+                    continue;
+                }
+                String name = doc.get("name") instanceof String value ? value : "";
+                String location = doc.get("location") instanceof String value ? value : "";
+                events.add(new ReminderEvent(doc.getId(), name, location, startDate, endDate));
+            }
+        }
+        return events;
+    }
 
     public static Optional<EventData> getEventById(String eventId) {
         return getEventById(eventId, Optional.empty());
