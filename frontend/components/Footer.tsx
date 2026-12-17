@@ -1,76 +1,64 @@
 "use client";
 
-import { LightBulbIcon } from "@heroicons/react/24/outline";
+import Logo from "@/components/navbar/Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode } from "react";
 
-// Routes where the footer should be hidden (as regex patterns)
-export const HIDDEN_FOOTER_ROUTES = [
-  /^\/login$/,
-  /^\/register$/,
-  /^\/organiser\/wrapped/, // Organiser wrapped page
-  /^\/user\/[^/]+\/wrapped/, // Public wrapped page (/user/*/wrapped)
-];
-
-export function shouldHideFooter(pathname: string | null): boolean {
-  if (!pathname) {
-    return false;
-  }
-  return HIDDEN_FOOTER_ROUTES.some((pattern) => pattern.test(pathname));
-}
-
-/** Omit footer padding on hidden-footer routes so (footer)/layout.tsx can remain a server component. */
-export function FooterContentWrapper({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-
-  return <div className={shouldHideFooter(pathname) ? undefined : "pb-[var(--footer-height)]"}>{children}</div>;
+function LinkGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-start">
+      <h2 className="mb-2 font-semibold">{title}</h2>
+      {children}
+    </div>
+  );
 }
 
 export default function Footer() {
   const pathname = usePathname();
-
-  // Hide footer on specific routes
-  if (shouldHideFooter(pathname)) {
+  if (/^\/user\/[^/]+\/wrapped(?:\/|$)/.test(pathname)) {
     return null;
   }
 
   return (
-    <footer className="w-full bg-white border-t-[1px] border-gray-400 bottom-0 h-[var(--footer-height)] flex justify-center items-center fixed z-50">
-      <div className="screen-width-dashboard text-xs flex">
-        <Link href="/aboutUs" className="mr-2">
-          © 2025 SPORTSHUB
-        </Link>
-        <ol className="hidden sm:block">
-          <Link href="/" className="mx-2">
-            Dashboard
+    <footer className="bg-white px-5 text-[13px] font-normal leading-5 text-black md:px-12 [&_a:hover]:underline">
+      <div className="mx-auto max-w-7xl border-t border-black/20 pt-8 pb-5 md:pt-10">
+        <div className="flex flex-col items-start gap-8 lg:flex-row lg:justify-between">
+          <Logo showText size="sm" />
+          <nav
+            aria-label="Footer"
+            className="grid w-full grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4 lg:max-w-[72%] [&_a]:py-2 md:[&_a]:py-1.5"
+          >
+            <LinkGroup title="Explore">
+              <Link href="/">Find events</Link>
+              <Link href="/docs/players">Player guide</Link>
+              <Link href="/blogs">Blog</Link>
+            </LinkGroup>
+            <LinkGroup title="Organise">
+              <Link href="/event/create">Create an event</Link>
+              <Link href="/organiser/v2/dashboard">Organiser Hub</Link>
+              <Link href="/docs/organisers">Organiser guide</Link>
+            </LinkGroup>
+            <LinkGroup title="Resources">
+              <Link href="/docs">Help centre</Link>
+              <Link href="/docs/getting-started">Getting started</Link>
+              <Link href="/contact">Contact us</Link>
+            </LinkGroup>
+            <LinkGroup title="Company">
+              <Link href="/aboutUs">About us</Link>
+              <a href="https://www.instagram.com/sportshub.net.au/">Instagram ↗</a>
+              <a href="https://www.linkedin.com/company/sportshub-au">LinkedIn ↗</a>
+            </LinkGroup>
+          </nav>
+        </div>
+
+        <div className="mt-8 grid grid-cols-2 items-center gap-x-4 sm:flex sm:gap-x-5 border-t border-black/10 pt-3 text-xs [&_a]:py-2">
+          <span>© {new Date().getFullYear()} SPORTSHUB</span>
+          <Link href="/landing" className="order-last justify-self-end sm:order-none">
+            Platform overview
           </Link>
-          <Link href="/organiser/v2/dashboard" className="mx-2">
-            Organiser Hub
-          </Link>
-          <Link href="/landing" className="mx-2">
-            Landing
-          </Link>
-          <Link href="/event/create" className="mx-2">
-            Create Event
-          </Link>
-          <Link href="/blogs" className="mx-2">
-            Blogs
-          </Link>
-          <Link href="/docs" className="mx-2">
-            Docs
-          </Link>
-          <Link href="/terms-data-policy" className="mx-2">
-            Terms & Data Policy
-          </Link>
-        </ol>
-        <Link href="/contact" className="ml-auto flex justify-center items-center mr-4">
-          <LightBulbIcon className="h-4 mr-1" />
-          <p className="font-bold">Contact Us</p>
-        </Link>
-        {/* <Link href="/contact" className="">
-          <p className="font-bold">Contact Us</p>
-        </Link> */}
+          <Link href="/terms-data-policy">Terms &amp; Data Policy</Link>
+          <a href="#top" className="col-start-2 row-start-1 ml-auto">Back to top ↑</a>
+        </div>
       </div>
     </footer>
   );

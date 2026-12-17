@@ -1,4 +1,4 @@
-import Footer, { FooterContentWrapper } from "@/components/Footer";
+import Footer from "@/components/Footer";
 import type { Metadata, Viewport } from "next";
 
 export const viewport: Viewport = {
@@ -96,7 +96,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         }}
       />
 
-      <FooterContentWrapper>{children}</FooterContentWrapper>
+      {children}
 
       <Footer />
     </>
