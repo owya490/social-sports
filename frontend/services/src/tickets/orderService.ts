@@ -2,8 +2,7 @@ import { OrderId } from "@/interfaces/EventTypes";
 import { EMPTY_ORDER_DEFAULTS, Order, OrdersCollectionPath } from "@/interfaces/OrderTypes";
 import { Logger } from "@/observability/logger";
 import { db } from "@/services/src/firebase";
-import { chunkForInQuery } from "@/services/src/firebase/firestoreQueryUtils";
-import { collection, doc, documentId, getDoc, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 
 const orderServiceLogger = new Logger("orderServiceLogger");
 
@@ -27,23 +26,16 @@ export async function getOrderById(orderId: OrderId): Promise<Order> {
 }
 
 async function queryOrdersByIds(orderIds: OrderId[]): Promise<Order[]> {
-  const chunks = chunkForInQuery(orderIds);
-  if (chunks.length === 0) {
-    return [];
-  }
-
+  const uniqueIds = [...new Set(orderIds)];
   const snapshots = await Promise.all(
-    chunks.map((chunk) =>
-      getDocs(query(collection(db, OrdersCollectionPath), where(documentId(), "in", chunk)))
-    )
+    uniqueIds.map((orderId) => getDoc(doc(db, OrdersCollectionPath, orderId)))
   );
-
   const orders: Order[] = [];
-  for (const snapshot of snapshots) {
-    snapshot.forEach((orderDoc) => {
-      orders.push(orderFromDoc(orderDoc.id as OrderId, orderDoc.data() as Order));
-    });
-  }
+  snapshots.forEach((snapshot) => {
+    if (snapshot.exists()) {
+      orders.push(orderFromDoc(snapshot.id as OrderId, snapshot.data() as Order));
+    }
+  });
   return orders;
 }
 
