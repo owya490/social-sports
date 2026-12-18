@@ -129,7 +129,7 @@ public class EmailService {
             boolean attendeeEmailSent = EmailClient.sendEmailWithLoopsWithRetries(
                     EmailTemplateType.PURCHASE,
                     email,
-                    WalletLinks.forPurchaser(variables, eventSnapshot, orderId, variables.get("orderLink")));
+                    WalletLinks.forPurchaser(variables, orderId, variables.get("orderLink")));
             if (!attendeeEmailSent) {
                 logger.warn("Failed to send purchase email for order {} to {}", orderId, email);
                 return false;
@@ -339,7 +339,7 @@ public class EmailService {
                 "name", defaultString(firstName),
                 "eventName", defaultString(event.getString("name")),
                 "orderId", defaultString(orderId),
-                "ticketCount", ticketCount), event, orderId, buildOrderLink(orderId));
+                "ticketCount", ticketCount), orderId, buildOrderLink(orderId));
     }
 
     private static Timestamp getTimestampField(DocumentSnapshot snapshot, String fieldName) {

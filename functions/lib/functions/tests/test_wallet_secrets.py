@@ -8,7 +8,7 @@ import wallet_secrets as wallet
 
 
 class WalletSecretsTest(unittest.TestCase):
-    def test_only_endpoint_receives_password_and_outputs_contain_no_values(self):
+    def test_only_endpoint_receives_apple_secrets_and_outputs_contain_no_values(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "output"
             env = {
@@ -24,7 +24,7 @@ class WalletSecretsTest(unittest.TestCase):
             self.assertEqual(output.read_text().splitlines(), [
                 f"endpoint={wallet.CERT}={wallet.CERT}:1,{wallet.SIGNING}={wallet.SIGNING}:2,"
                 f"{wallet.PASSWORD}={wallet.PASSWORD}:3",
-                f"email={wallet.CERT}={wallet.CERT}:1,{wallet.SIGNING}={wallet.SIGNING}:2",
+                f"email={wallet.SIGNING}={wallet.SIGNING}:2",
             ])
             for call in sync.call_args_list:
                 self.assertEqual(call.args[0], "socialsports-44162")

@@ -52,7 +52,7 @@ def configure(environment):
 
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print("endpoint=" + ",".join(bindings.values()), file=output)
-        print("email=" + bindings[CERT] + "," + bindings[SIGNING], file=output)
+        print("email=" + bindings[SIGNING], file=output)
 
 
 if __name__ == "__main__":

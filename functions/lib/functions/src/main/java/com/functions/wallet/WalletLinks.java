@@ -1,12 +1,9 @@
 package com.functions.wallet;
 
 import com.functions.global.handlers.Global;
-import com.google.cloud.Timestamp;
-import com.google.cloud.firestore.DocumentSnapshot;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,29 +22,17 @@ public final class WalletLinks {
         return true;
     }
 
-    private static String providers() {
-        String apple = configured("APPLE_WALLET_CERT_P12_BASE64") ? "a" : "";
-        String google = configured("GOOGLE_WALLET_ISSUER_ID") ? "g" : "";
-        return apple + google;
-    }
-
-    public static Map<String, String> forPurchaser(Map<String, String> original, DocumentSnapshot event,
-            String orderId, String orderLink) {
+    public static Map<String, String> forPurchaser(Map<String, String> original, String orderId, String orderLink) {
         try {
-            String enabled = providers();
-            if (enabled.isEmpty() || !configured("PROJECT_NAME", SECRET)
-                    || Global.getEnv(SECRET).length() < 32) return original;
+            if (!configured("PROJECT_NAME", SECRET) || Global.getEnv(SECRET).length() < 32) return original;
             String endpoint = "https://australia-southeast1-" + Global.getEnv("PROJECT_NAME")
                     + ".cloudfunctions.net/walletPassEndpoint";
-            Timestamp end = event.getTimestamp("endDate");
-            long expiry = WalletOrder.expiry(end != null ? end : event.getTimestamp("startDate")).getEpochSecond();
-            if (expiry <= Instant.now().getEpochSecond()) return original;
-            String token = sign(orderId, expiry + "." + enabled);
+            String token = sign(orderId);
             String url = endpoint + "?orderId=" + orderId + "&token=" + token;
             Map<String, String> variables = new HashMap<>(original);
             variables.put("orderLink", orderLink + "#wallet=" + token);
-            if (enabled.contains("a")) variables.put("appleWalletUrl", url + "&platform=apple");
-            if (enabled.contains("g")) variables.put("googleWalletUrl", url + "&platform=google");
+            variables.put("appleWalletUrl", url + "&platform=apple");
+            variables.put("googleWalletUrl", url + "&platform=google");
             return variables;
         } catch (RuntimeException e) {
             LoggerFactory.getLogger(WalletLinks.class).warn("Skipped wallet links for order {}", orderId);
@@ -55,12 +40,12 @@ public final class WalletLinks {
         }
     }
 
-    private static String sign(String orderId, String payload) {
+    private static String sign(String orderId) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(Global.getEnv(SECRET).getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] signature = mac.doFinal((orderId + "." + payload).getBytes(StandardCharsets.UTF_8));
-            return payload + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
+            byte[] signature = mac.doFinal(orderId.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(signature);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -68,17 +53,9 @@ public final class WalletLinks {
 
     static boolean valid(String orderId, String platform, String token) {
         if (!orderId.matches("[A-Za-z0-9_-]{10,128}") || !configured("PROJECT_NAME", SECRET)
-                || Global.getEnv(SECRET).length() < 32
-                || !token.matches("[0-9]{10,11}\\.(a|g|ag)\\.[A-Za-z0-9_-]{43}")) return false;
-        String[] parts = token.split("\\.");
-        String provider = switch (platform) {
-            case "apple" -> configured("APPLE_WALLET_CERT_PASSWORD") ? "a" : "-";
-            case "google" -> "g";
-            default -> "-";
-        };
-        return Long.parseLong(parts[0]) > Instant.now().getEpochSecond()
-                && parts[1].contains(provider) && providers().contains(provider)
-                && MessageDigest.isEqual(sign(orderId, parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII),
-                        token.getBytes(StandardCharsets.US_ASCII));
+                || Global.getEnv(SECRET).length() < 32 || !token.matches("[A-Za-z0-9_-]{43}")
+                || !("apple".equals(platform) || "google".equals(platform))) return false;
+        return MessageDigest.isEqual(sign(orderId).getBytes(StandardCharsets.US_ASCII),
+                token.getBytes(StandardCharsets.US_ASCII));
     }
 }

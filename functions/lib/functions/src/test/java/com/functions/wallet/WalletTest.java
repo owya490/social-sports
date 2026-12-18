@@ -16,7 +16,6 @@ import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.ImpersonatedCredentials;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.Timestamp;
-import com.google.cloud.firestore.DocumentSnapshot;
 import java.io.ByteArrayInputStream;
 import java.math.BigInteger;
 import java.net.http.HttpClient;
@@ -60,36 +59,27 @@ public class WalletTest {
     }
 
     @Test
-    public void emailProofIsBoundToOrderAndProviderAndDoesNotChangeOrganiserCopy() {
+    public void emailProofWorksForBothWalletsAndOnlyForTheSignedOrder() {
         var original = Map.of("orderLink", "https://example.org/order/" + ID);
-        DocumentSnapshot event = mock(DocumentSnapshot.class);
-        when(event.getTimestamp("endDate")).thenReturn(DATE);
         try (var env = mockStatic(Global.class)) {
-            assertSame(original, WalletLinks.forPurchaser(original, event, ID, original.get("orderLink")));
+            assertSame(original, WalletLinks.forPurchaser(original, ID, original.get("orderLink")));
             env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn(UUID.randomUUID().toString());
             env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsports-44162");
-            env.when(() -> Global.getEnv("GOOGLE_WALLET_ISSUER_ID")).thenReturn("issuer");
-            var links = WalletLinks.forPurchaser(original, event, ID, original.get("orderLink"));
+            var links = WalletLinks.forPurchaser(original, ID, original.get("orderLink"));
             assertTrue(links.get("googleWalletUrl").startsWith(
                     "https://australia-southeast1-socialsports-44162.cloudfunctions.net/walletPassEndpoint?"));
             String token = links.get("orderLink").split("#wallet=")[1];
             assertTrue(links.get("googleWalletUrl").endsWith("token=" + token + "&platform=google"));
-            assertFalse(links.containsKey("appleWalletUrl"));
+            assertTrue(token.matches("[A-Za-z0-9_-]{43}"));
+            assertTrue(links.get("appleWalletUrl").endsWith("token=" + token + "&platform=apple"));
             assertFalse(original.get("orderLink").contains("#"));
             assertTrue(WalletLinks.valid(ID, "google", token));
+            assertTrue(WalletLinks.valid(ID, "apple", token));
             assertFalse(WalletLinks.valid(ID + "x", "google", token));
+            assertFalse(WalletLinks.valid(ID, "unknown", token));
+            assertFalse(WalletLinks.valid(ID, "apple", "4102444800.ag." + token));
+            env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn(UUID.randomUUID().toString());
             assertFalse(WalletLinks.valid(ID, "apple", token));
-            assertFalse(WalletLinks.valid(ID, "google", token.replace(".g.", ".ag.")));
-            env.when(() -> Global.getEnv("APPLE_WALLET_CERT_P12_BASE64")).thenReturn("encrypted");
-            var both = WalletLinks.forPurchaser(original, event, ID, original.get("orderLink"));
-            String bothToken = both.get("orderLink").split("#wallet=")[1];
-            assertTrue(both.containsKey("appleWalletUrl"));
-            assertFalse(WalletLinks.valid(ID, "apple", bothToken));
-            env.when(() -> Global.getEnv("APPLE_WALLET_CERT_PASSWORD")).thenReturn("endpoint-only");
-            assertTrue(WalletLinks.valid(ID, "apple", bothToken));
-            assertTrue(WalletLinks.valid(ID, "google", bothToken));
-            when(event.getTimestamp("endDate")).thenReturn(Timestamp.ofTimeSecondsAndNanos(0, 0));
-            assertSame(original, WalletLinks.forPurchaser(original, event, ID, original.get("orderLink")));
         }
     }
 
@@ -110,6 +100,9 @@ public class WalletTest {
             orders.when(() -> OrdersRepository.getOrderById(ID)).thenReturn(Optional.of(data.order()));
             tickets.when(() -> TicketsRepository.getTicketsByIds(data.order().getTickets())).thenReturn(data.tickets());
             events.when(() -> EventsRepository.getActiveEventById("event")).thenReturn(Optional.of(data.event()));
+            data.event().setStartDate(Timestamp.ofTimeSecondsAndNanos(0, 0));
+            assertTrue(WalletOrder.load(ID).isEmpty());
+            data.event().setStartDate(DATE);
             assertEquals(2, WalletOrder.load(ID).orElseThrow().tickets().size());
             data.tickets().get(1).setStatus(OrderAndTicketStatus.REJECTED);
             assertEquals(1, WalletOrder.load(ID).orElseThrow().tickets().size());
