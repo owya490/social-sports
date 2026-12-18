@@ -1,8 +1,11 @@
 package com.functions.emails;
 
+import com.functions.wallet.WalletLinks;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,10 +127,12 @@ public class EmailService {
 
             Map<String, String> variables = buildEmailVariables(db, eventSnapshot, orderSnapshot, firstName, orderId);
 
+            var purchaserVariables = new HashMap<>(variables);
+            purchaserVariables.putAll(buildWalletVariables(orderId, variables.get("orderLink")));
             boolean attendeeEmailSent = EmailClient.sendEmailWithLoopsWithRetries(
                     EmailTemplateType.PURCHASE,
                     email,
-                    variables);
+                    purchaserVariables);
             if (!attendeeEmailSent) {
                 logger.warn("Failed to send purchase email for order {} to {}", orderId, email);
                 return false;
@@ -324,20 +329,27 @@ public class EmailService {
                 "location", defaultString(event.getString("location")));
     }
 
-    /**
-     * Variables for {@link EmailTemplateType#BOOKING_APPROVED}.
-     * Must match the Loops template: name, eventName, orderId, ticketCount.
-     */
+    static Map<String, String> buildWalletVariables(String orderId, String orderLink) {
+        return WalletLinks.forOrder(orderId, orderLink)
+                .map(links -> Map.of(
+                        "orderLink", links.orderLink(),
+                        "appleWalletLink", links.appleWalletLink(),
+                        "googleWalletLink", links.googleWalletLink()))
+                .orElseGet(Map::of);
+    }
+
     private static Map<String, String> buildBookingApprovedEmailVariables(
             Firestore db, DocumentSnapshot event, DocumentSnapshot order, String firstName, String orderId) {
         List<?> tickets = (List<?>) order.get("tickets");
         String ticketCount = tickets != null ? String.valueOf(tickets.size()) : "0";
 
-        return Map.of(
+        var variables = new HashMap<>(Map.of(
                 "name", defaultString(firstName),
                 "eventName", defaultString(event.getString("name")),
                 "orderId", defaultString(orderId),
-                "ticketCount", ticketCount);
+                "ticketCount", ticketCount));
+        variables.putAll(buildWalletVariables(orderId, buildOrderLink(orderId)));
+        return variables;
     }
 
     private static Timestamp getTimestampField(DocumentSnapshot snapshot, String fieldName) {

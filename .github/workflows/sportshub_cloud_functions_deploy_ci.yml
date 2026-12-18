@@ -77,6 +77,12 @@ jobs:
           echo "PYNG_PROD_USERNAME=\"${{ secrets.PYNG_PROD_USERNAME }}\"" >> .env
           echo "PYNG_PROD_PASSWORD=\"${{ secrets.PYNG_PROD_PASSWORD }}\"" >> .env
           echo "PYNG_PROD_SIGNING_SECRET=\"${{ secrets.PYNG_PROD_SIGNING_SECRET }}\"" >> .env
+          cat >> .env <<'WALLET_SETTINGS'
+          APPLE_WALLET_CERT_P12_BASE64="${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}"
+          APPLE_WALLET_CERT_PASSWORD="${{ secrets.APPLE_WALLET_CERT_PASSWORD }}"
+          WALLET_LINK_SIGNING_SECRET="${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}"
+          GOOGLE_WALLET_ISSUER_ID="${{ vars[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}"
+          WALLET_SETTINGS
 
       - name: Create process fulfilment session topic
         working-directory: functions/lib/functions
@@ -92,6 +98,20 @@ jobs:
 
           # Array to track process IDs of background deployments
           PIDS=()
+
+          # Deploy walletPassEndpoint in background
+          echo "Starting deployment of walletPassEndpoint..."
+          (gcloud functions deploy walletPassEndpoint \
+            --entry-point com.functions.wallet.WalletPassEndpoint \
+            --runtime java17 \
+            --trigger-http \
+            --allow-unauthenticated \
+            --region australia-southeast1 \
+            --project $PROJECT_ID \
+            --set-env-vars PROJECT_NAME=$PROJECT_ID \
+            --memory 512 \
+            --quiet 2>&1 | sed 's/^/[walletPassEndpoint] /') &
+          PIDS+=($!)  # Capture PID of last background process ($!)
 
           # Deploy recurringEventsCron in background
           echo "Starting deployment of recurringEventsCron..."

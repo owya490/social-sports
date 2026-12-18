@@ -1,5 +1,7 @@
 "use client";
 
+import { walletLinks } from "./walletLinks";
+import WalletBadges from "./WalletBadges";
 import Loading from "@/components/loading/Loading";
 import { SportshubHomeLink } from "@/components/navbar/SportshubHomeLink";
 import { EventData, EventId, OrderId } from "@/interfaces/EventTypes";
@@ -203,6 +205,12 @@ export default function PurchaserOrderPage() {
     );
   }
 
+  const passes =
+    order.status === OrderAndTicketStatus.APPROVED &&
+    tickets.some((ticket) => ticket.status === OrderAndTicketStatus.APPROVED)
+      ? walletLinks(order.orderId, window.location.hash)
+      : [];
+
   const eventHref = `/event/${event.eventId}`;
   const orderTypeLabel =
     order.type === OrderAndTicketType.MANUAL
@@ -235,6 +243,7 @@ export default function PurchaserOrderPage() {
                 {orderTypeLabel}
               </span>
             </div>
+            {passes.length > 0 && <WalletBadges passes={passes} />}
             <dl className="mt-6 space-y-3 border-t border-core-outline pt-6 text-sm font-light text-gray-800">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <dt className="text-xs text-gray-500">Name</dt>
