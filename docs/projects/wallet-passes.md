@@ -25,7 +25,7 @@ The backend uses four wallet settings. It derives the function URL from the exis
 | `APPLE_WALLET_CERT_P12_BASE64` | Set the encrypted RSA pass certificate export on the wallet endpoint. |
 | `APPLE_WALLET_CERT_PASSWORD` | Set a strong export password only on the wallet endpoint. Keep it out of the shared environment file. |
 
-Keep secrets in Secret Manager. Configure the endpoint before enabling links in email. Email functions generate both links even if a provider is not ready. Replace any test links that used the old token format. The certificate subject supplies the Pass Type ID (UID) and Team ID (OU). Check that Apple WWDR G4 issued the certificate. Monitor both expiry dates. The bundled [Apple intermediate](https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer) expires on 10 December 2030.
+Configure the endpoint before enabling links in email. Email functions generate both links even if a provider is not ready. Replace any test links that used the old token format. The certificate subject supplies the Pass Type ID (UID) and Team ID (OU). Check that Apple WWDR G4 issued the certificate. Monitor both expiry dates. The bundled [Apple intermediate](https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer) expires on 10 December 2030.
 
 ### Set up Google Wallet with Firebase Admin
 
@@ -46,11 +46,7 @@ Create an issuer in the [Google Pay & Wallet Console](https://pay.google.com/bus
 
 Use the repository secrets `APPLE_WALLET_CERT_P12_BASE64` and `APPLE_WALLET_CERT_PASSWORD` for both projects. The workflow maps `WALLET_LINK_DEV_SIGNING_SECRET` in development and `WALLET_LINK_PROD_SIGNING_SECRET` in production to `WALLET_LINK_SIGNING_SECRET`. Keep the two signing secrets different.
 
-Enable Secret Manager in each target project. The deploy identity needs permission to list and create secrets, list versions, read current values and add versions. The workflow creates missing secrets, reuses unchanged versions and binds numeric versions. It does not grant IAM roles. Give the wallet runtime identity Secret Manager Secret Accessor on the three secrets. Email functions need access only to the signing secret. Use separate runtime identities to enforce that boundary. If you grant permissions per secret, create the secrets and grant access before the first deployment.
-
-After merge and operator approval, open **Actions → Deploy cloud functions to Cloud Run and Firebase → Run workflow** on `master`. A manual run deploys only the development wallet endpoint. It skips the email functions, payment handlers, schedulers, Firebase and production. If email links are already live, rotate the signing secret in a full release so the senders and endpoint use the same version.
-
-Each deployment triggered by a push to `master` releases the wallet endpoint in both projects before the email functions. Configure Secret Manager permissions and all four GitHub secrets before merging. A failed wallet deployment stops subsequent Java deployment steps for that environment.
+On a release from `master`, GitHub Actions deploys the wallet endpoint in both projects before the email functions. The workflow passes the wallet credentials directly as runtime environment variables. Only the wallet endpoint receives the Apple certificate and password. The email functions receive the signing secret. Keep access to Cloud Run configuration restricted because users who can view it can read these values.
 
 ### Rollout
 
