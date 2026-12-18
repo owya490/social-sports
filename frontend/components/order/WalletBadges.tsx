@@ -93,23 +93,34 @@ export default function WalletBadges({ passes }: { passes: ReturnType<typeof wal
         <p role="alert" className="mt-3 text-sm">We couldn’t load your passes. Select a Wallet button to try again.</p>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        {passes.map(({ label, href, badge, width }) => (
-          <a
-            key={label}
-            href={href}
-            referrerPolicy="no-referrer"
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              setSeconds(0);
-              setStatus("idle");
-              setPending(href);
-            }}
-            className="inline-flex min-h-11 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <Image src={badge} alt={label} width={width} height={40} className="h-10 w-auto" unoptimized />
-          </a>
-        ))}
+        {passes.map(({ label, href, badge, width }) => {
+          const image = <Image src={badge} alt={label} width={width} height={40} className="h-10 w-auto" unoptimized />;
+          // Keep the badge visible until Google Wallet is ready.
+          if (new URL(href).searchParams.get("platform") === "google") {
+            return (
+              <button key={label} type="button" disabled className="inline-flex min-h-11 items-center">
+                {image}
+              </button>
+            );
+          }
+          return (
+            <a
+              key={label}
+              href={href}
+              referrerPolicy="no-referrer"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                setSeconds(0);
+                setStatus("idle");
+                setPending(href);
+              }}
+              className="inline-flex min-h-11 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {image}
+            </a>
+          );
+        })}
       </div>
       {inAppBrowser(userAgent) && (
         <p className="mt-2 text-xs text-gray-500">
