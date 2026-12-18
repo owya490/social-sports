@@ -23,7 +23,7 @@ The backend uses four wallet settings. It derives the function URL from the exis
 | `WALLET_LINK_SIGNING_SECRET` | Use the same secret for email and wallet functions. Generate 32 random bytes and encode them in base64. Use a different secret in each environment. Rotation invalidates existing links. |
 | `GOOGLE_WALLET_ISSUER_ID` | Set the numeric issuer ID on the wallet endpoint after granting issuer access. |
 | `APPLE_WALLET_CERT_P12_BASE64` | Set the encrypted RSA pass certificate export on the wallet endpoint. |
-| `APPLE_WALLET_CERT_PASSWORD` | Set a strong export password only on the wallet endpoint. Keep it out of the shared environment file. |
+| `APPLE_WALLET_CERT_PASSWORD` | Use the password you chose when you exported the certificate. |
 
 Configure the endpoint before enabling links in email. Email functions generate both links even if a provider is not ready. Replace any test links that used the old token format. The certificate subject supplies the Pass Type ID (UID) and Team ID (OU). Check that Apple WWDR G4 issued the certificate. Monitor both expiry dates. The bundled [Apple intermediate](https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer) expires on 10 December 2030.
 
@@ -46,7 +46,7 @@ Create an issuer in the [Google Pay & Wallet Console](https://pay.google.com/bus
 
 Use the repository secrets `APPLE_WALLET_CERT_P12_BASE64` and `APPLE_WALLET_CERT_PASSWORD` for both projects. The workflow maps `WALLET_LINK_DEV_SIGNING_SECRET` in development and `WALLET_LINK_PROD_SIGNING_SECRET` in production to `WALLET_LINK_SIGNING_SECRET`. Keep the two signing secrets different.
 
-On a release from `master`, GitHub Actions deploys the wallet endpoint in both projects before the email functions. The workflow passes the wallet credentials directly as runtime environment variables. Only the wallet endpoint receives the Apple certificate and password. The email functions receive the signing secret. Keep access to Cloud Run configuration restricted because users who can view it can read these values.
+On a release from `master`, GitHub Actions writes the wallet settings to the shared Java `.env` and deploys the wallet endpoint alongside the other Java functions. All Java functions in each environment can read the wallet credentials.
 
 ### Rollout
 

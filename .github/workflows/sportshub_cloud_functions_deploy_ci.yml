@@ -60,27 +60,13 @@ jobs:
         run: |
           echo '${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_FUNCTIONS_KEY_JSON_BASE64_ENCODED' || 'SOCIALSPORTSDEV_FUNCTIONS_KEY_JSON_BASE64_ENCODED'] }}' | base64 -d > functions_key.json
 
-      - name: Deploy walletPassEndpoint
+      - name: Set .env variables
         working-directory: functions/lib/functions
         env:
-          PROJECT_NAME: ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}
           APPLE_WALLET_CERT_P12_BASE64: ${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}
           APPLE_WALLET_CERT_PASSWORD: ${{ secrets.APPLE_WALLET_CERT_PASSWORD }}
           WALLET_LINK_SIGNING_SECRET: ${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}
           GOOGLE_WALLET_ISSUER_ID: ${{ vars[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}
-          POSTHOG_API_KEY: ${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_POSTHOG_API_KEY' || 'SOCIALSPORTSDEV_POSTHOG_API_KEY'] }}
-        run: |
-          umask 077
-          jq -n '$ENV | {PROJECT_NAME, WALLET_LINK_SIGNING_SECRET}' > "$RUNNER_TEMP/email.yaml"
-          jq -n '$ENV | {PROJECT_NAME, WALLET_LINK_SIGNING_SECRET, APPLE_WALLET_CERT_P12_BASE64, APPLE_WALLET_CERT_PASSWORD, GOOGLE_WALLET_ISSUER_ID, POSTHOG_API_KEY}' > "$RUNNER_TEMP/wallet.yaml"
-          gcloud functions deploy walletPassEndpoint \
-            --entry-point com.functions.wallet.WalletPassEndpoint \
-            --runtime java17 --gen2 --trigger-http --allow-unauthenticated \
-            --region australia-southeast1 --project "$PROJECT_NAME" \
-            --env-vars-file "$RUNNER_TEMP/wallet.yaml" --memory 512 --quiet
-
-      - name: Set .env variables
-        working-directory: functions/lib/functions
         run: |
           echo "STRIPE_API_KEY=\"${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_STRIPE_API_KEY' || 'SOCIALSPORTSDEV_STRIPE_API_KEY'] }}\"" >> .env
           echo "STRIPE_WEBHOOK_ENDPOINT_SECRET=\"${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_STRIPE_WEBHOOK_ENDPOINT_SECRET' || 'SOCIALSPORTSDEV_STRIPE_WEBHOOK_ENDPOINT_SECRET'] }}\"" >> .env
@@ -96,6 +82,10 @@ jobs:
           echo "PYNG_PROD_USERNAME=\"${{ secrets.PYNG_PROD_USERNAME }}\"" >> .env
           echo "PYNG_PROD_PASSWORD=\"${{ secrets.PYNG_PROD_PASSWORD }}\"" >> .env
           echo "PYNG_PROD_SIGNING_SECRET=\"${{ secrets.PYNG_PROD_SIGNING_SECRET }}\"" >> .env
+          echo "APPLE_WALLET_CERT_P12_BASE64=\"$APPLE_WALLET_CERT_P12_BASE64\"" >> .env
+          echo "APPLE_WALLET_CERT_PASSWORD=\"$APPLE_WALLET_CERT_PASSWORD\"" >> .env
+          echo "WALLET_LINK_SIGNING_SECRET=\"$WALLET_LINK_SIGNING_SECRET\"" >> .env
+          echo "GOOGLE_WALLET_ISSUER_ID=\"$GOOGLE_WALLET_ISSUER_ID\"" >> .env
 
       - name: Create process fulfilment session topic
         working-directory: functions/lib/functions
@@ -111,6 +101,20 @@ jobs:
 
           # Array to track process IDs of background deployments
           PIDS=()
+
+          # Deploy walletPassEndpoint in background
+          echo "Starting deployment of walletPassEndpoint..."
+          (gcloud functions deploy walletPassEndpoint \
+            --entry-point com.functions.wallet.WalletPassEndpoint \
+            --runtime java17 \
+            --trigger-http \
+            --allow-unauthenticated \
+            --region australia-southeast1 \
+            --project $PROJECT_ID \
+            --set-env-vars PROJECT_NAME=$PROJECT_ID \
+            --memory 512 \
+            --quiet 2>&1 | sed 's/^/[walletPassEndpoint] /') &
+          PIDS+=($!)  # Capture PID of last background process ($!)
 
           # Deploy recurringEventsCron in background
           echo "Starting deployment of recurringEventsCron..."
@@ -193,7 +197,7 @@ jobs:
             --no-allow-unauthenticated \
             --region australia-southeast1 \
             --project $PROJECT_ID \
-            --env-vars-file "$RUNNER_TEMP/email.yaml" \
+            --set-env-vars PROJECT_NAME=$PROJECT_ID \
             --memory 512 \
             --quiet 2>&1 | sed 's/^/[processFulfilmentSession] /') &
           PIDS+=($!)  # Capture PID of last background process ($!)
@@ -208,7 +212,7 @@ jobs:
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \
-              --env-vars-file "$RUNNER_TEMP/email.yaml" \
+              --set-env-vars PROJECT_NAME=$PROJECT_ID \
               --memory 512 \
               --concurrency 80 \
               --min-instances 1 \
@@ -223,7 +227,7 @@ jobs:
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \
-              --env-vars-file "$RUNNER_TEMP/email.yaml" \
+              --set-env-vars PROJECT_NAME=$PROJECT_ID \
               --memory 512 \
               --quiet 2>&1 | sed 's/^/[globalAppController] /') &
           fi
@@ -239,7 +243,7 @@ jobs:
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \
-              --env-vars-file "$RUNNER_TEMP/email.yaml" \
+              --set-env-vars PROJECT_NAME=$PROJECT_ID \
               --memory 512 \
               --concurrency 1 \
               --min-instances 0 \
@@ -254,7 +258,7 @@ jobs:
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \
-              --env-vars-file "$RUNNER_TEMP/email.yaml" \
+              --set-env-vars PROJECT_NAME=$PROJECT_ID \
               --memory 512 \
               --quiet 2>&1 | sed 's/^/[stripeWebhookEndpoint] /') &
           fi
