@@ -26,21 +26,19 @@ public final class WalletLinks {
     }
 
     private static String providers() {
-        String apple = configured("APPLE_WALLET_PASS_TYPE_ID", "APPLE_WALLET_TEAM_ID",
-                "APPLE_WALLET_CERT_P12_BASE64", "APPLE_WALLET_CERT_PASSWORD", "APPLE_WALLET_WWDR_CERT_BASE64")
-                ? "a" : "";
-        String google = configured("GOOGLE_WALLET_ISSUER_ID", "GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64") ? "g" : "";
+        String apple = configured("APPLE_WALLET_CERT_P12_BASE64") ? "a" : "";
+        String google = configured("GOOGLE_WALLET_ISSUER_ID") ? "g" : "";
         return apple + google;
     }
 
     public static Map<String, String> forPurchaser(Map<String, String> original, DocumentSnapshot event,
             String orderId, String orderLink) {
         try {
-            String endpoint = Global.getEnv("WALLET_PASS_ENDPOINT_URL");
-            String enabled = (Boolean.parseBoolean(Global.getEnv("APPLE_WALLET_ENABLED")) ? "a" : "")
-                    + (Boolean.parseBoolean(Global.getEnv("GOOGLE_WALLET_ENABLED")) ? "g" : "");
-            if (enabled.isEmpty() || endpoint == null || !endpoint.startsWith("https://")
-                    || !configured(SECRET) || Global.getEnv(SECRET).length() < 32) return original;
+            String enabled = providers();
+            if (enabled.isEmpty() || !configured("PROJECT_NAME", SECRET)
+                    || Global.getEnv(SECRET).length() < 32) return original;
+            String endpoint = "https://australia-southeast1-" + Global.getEnv("PROJECT_NAME")
+                    + ".cloudfunctions.net/walletPassEndpoint";
             Timestamp end = event.getTimestamp("endDate");
             long expiry = WalletOrder.expiry(end != null ? end : event.getTimestamp("startDate")).getEpochSecond();
             if (expiry <= Instant.now().getEpochSecond()) return original;
@@ -69,12 +67,12 @@ public final class WalletLinks {
     }
 
     static boolean valid(String orderId, String platform, String token) {
-        if (!orderId.matches("[A-Za-z0-9_-]{10,128}") || !configured(SECRET)
+        if (!orderId.matches("[A-Za-z0-9_-]{10,128}") || !configured("PROJECT_NAME", SECRET)
                 || Global.getEnv(SECRET).length() < 32
                 || !token.matches("[0-9]{10,11}\\.(a|g|ag)\\.[A-Za-z0-9_-]{43}")) return false;
         String[] parts = token.split("\\.");
         String provider = switch (platform) {
-            case "apple" -> "a";
+            case "apple" -> configured("APPLE_WALLET_CERT_PASSWORD") ? "a" : "-";
             case "google" -> "g";
             default -> "-";
         };

@@ -21,6 +21,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.bouncycastle.cert.jcajce.JcaCertStore;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedDataGenerator;
@@ -39,13 +42,27 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
             if (!store.isKeyEntry(alias)) continue;
             X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
             certificate.checkValidity();
-            X509Certificate intermediate = (X509Certificate) CertificateFactory.getInstance("X.509")
-                    .generateCertificate(decoded("APPLE_WALLET_WWDR_CERT_BASE64"));
+            X509Certificate intermediate = loadIntermediate();
             intermediate.checkValidity();
             certificate.verify(intermediate.getPublicKey());
             return new ApplePasses((PrivateKey) store.getKey(alias, password), certificate, intermediate);
         }
         throw new IllegalStateException("Missing pass certificate");
+    }
+
+    static X509Certificate loadIntermediate() throws Exception {
+        try (var pem = ApplePasses.class.getResourceAsStream("/wallet/AppleWWDRG4.pem")) {
+            return (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(pem);
+        }
+    }
+
+    private String subjectAttribute(ASN1ObjectIdentifier type) {
+        var subject = X500Name.getInstance(certificate.getSubjectX500Principal().getEncoded());
+        var fields = subject.getRDNs(type);
+        if (fields.length != 1 || fields[0].isMultiValued()) {
+            throw new IllegalStateException("Missing or ambiguous Apple certificate field " + type);
+        }
+        return fields[0].getFirst().getValue().toString();
     }
 
     private static ByteArrayInputStream decoded(String name) {
@@ -93,14 +110,14 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         return zip(files);
     }
 
-    private static Map<String, Object> description(WalletOrder data, Ticket ticket, int number) {
+    private Map<String, Object> description(WalletOrder data, Ticket ticket, int number) {
         var event = data.event();
         var date = DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a", Locale.ENGLISH);
         String time = date.format(data.start()) + (data.end() == null ? "" : " – " + date.format(data.end()));
         Map<String, Object> pass = new LinkedHashMap<>();
         pass.put("formatVersion", 1);
-        pass.put("passTypeIdentifier", Global.getEnv("APPLE_WALLET_PASS_TYPE_ID"));
-        pass.put("teamIdentifier", Global.getEnv("APPLE_WALLET_TEAM_ID"));
+        pass.put("passTypeIdentifier", subjectAttribute(BCStyle.UID));
+        pass.put("teamIdentifier", subjectAttribute(BCStyle.OU));
         pass.put("serialNumber", ticket.getTicketId());
         pass.put("organizationName", "SPORTSHUB");
         pass.put("description", event.getName());

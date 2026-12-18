@@ -13,7 +13,8 @@ import com.functions.tickets.models.Ticket;
 import com.functions.tickets.repositories.OrdersRepository;
 import com.functions.tickets.repositories.TicketsRepository;
 import com.google.auth.oauth2.AccessToken;
-import com.google.auth.oauth2.ServiceAccountCredentials;
+import com.google.auth.oauth2.ImpersonatedCredentials;
+import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import java.io.ByteArrayInputStream;
@@ -66,11 +67,11 @@ public class WalletTest {
         try (var env = mockStatic(Global.class)) {
             assertSame(original, WalletLinks.forPurchaser(original, event, ID, original.get("orderLink")));
             env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn(UUID.randomUUID().toString());
-            env.when(() -> Global.getEnv("WALLET_PASS_ENDPOINT_URL")).thenReturn("https://example.org/wallet");
-            env.when(() -> Global.getEnv("GOOGLE_WALLET_ENABLED")).thenReturn("true");
+            env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsports-44162");
             env.when(() -> Global.getEnv("GOOGLE_WALLET_ISSUER_ID")).thenReturn("issuer");
-            env.when(() -> Global.getEnv("GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64")).thenReturn("enabled");
             var links = WalletLinks.forPurchaser(original, event, ID, original.get("orderLink"));
+            assertTrue(links.get("googleWalletUrl").startsWith(
+                    "https://australia-southeast1-socialsports-44162.cloudfunctions.net/walletPassEndpoint?"));
             String token = links.get("orderLink").split("#wallet=")[1];
             assertTrue(links.get("googleWalletUrl").endsWith("token=" + token + "&platform=google"));
             assertFalse(links.containsKey("appleWalletUrl"));
@@ -79,6 +80,14 @@ public class WalletTest {
             assertFalse(WalletLinks.valid(ID + "x", "google", token));
             assertFalse(WalletLinks.valid(ID, "apple", token));
             assertFalse(WalletLinks.valid(ID, "google", token.replace(".g.", ".ag.")));
+            env.when(() -> Global.getEnv("APPLE_WALLET_CERT_P12_BASE64")).thenReturn("encrypted");
+            var both = WalletLinks.forPurchaser(original, event, ID, original.get("orderLink"));
+            String bothToken = both.get("orderLink").split("#wallet=")[1];
+            assertTrue(both.containsKey("appleWalletUrl"));
+            assertFalse(WalletLinks.valid(ID, "apple", bothToken));
+            env.when(() -> Global.getEnv("APPLE_WALLET_CERT_PASSWORD")).thenReturn("endpoint-only");
+            assertTrue(WalletLinks.valid(ID, "apple", bothToken));
+            assertTrue(WalletLinks.valid(ID, "google", bothToken));
             when(event.getTimestamp("endDate")).thenReturn(Timestamp.ofTimeSecondsAndNanos(0, 0));
             assertSame(original, WalletLinks.forPurchaser(original, event, ID, original.get("orderLink")));
         }
@@ -127,7 +136,7 @@ public class WalletTest {
     @Test
     public void appleBundleContainsIndividuallySignedPasses() throws Exception {
         var pair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
-        var name = new X500Principal("CN=Test");
+        var name = new X500Principal("CN=Test,UID=pass.example.test,OU=TEAM123456");
         var cert = new JcaX509CertificateConverter().getCertificate(new JcaX509v3CertificateBuilder(
                 name, BigInteger.ONE, new Date(0), DATE.toDate(), name, pair.getPublic())
                 .build(new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
@@ -137,12 +146,28 @@ public class WalletTest {
         assertEquals(2, bundle.size());
         var pass = unzip(bundle.get("ticket-2.pkpass"));
         assertEquals("second", JSON.readTree(pass.get("pass.json")).at("/barcodes/0/message").asText());
+        var description = JSON.readTree(pass.get("pass.json"));
+        assertEquals("pass.example.test", description.get("passTypeIdentifier").asText());
+        assertEquals("TEAM123456", description.get("teamIdentifier").asText());
+        assertTrue(ApplePasses.loadIntermediate().getSubjectX500Principal().getName().contains("OU=G4"));
         var cms = new CMSSignedData(new CMSProcessableByteArray(pass.get("manifest.json")), pass.get("signature"));
         assertTrue(cms.getSignerInfos().getSigners().iterator().next()
                 .verify(new JcaSimpleSignerInfoVerifierBuilder().build(cert)));
         var single = unzip(apple.download(new WalletOrder(data.order(), data.event(), data.tickets().subList(0, 1))));
         assertTrue(single.containsKey("icon.png"));
         assertEquals("first", JSON.readTree(single.get("pass.json")).get("serialNumber").asText());
+    }
+
+    @Test
+    public void googleUsesRuntimeIdentityToImpersonateProjectSigner() throws Exception {
+        var runtime = mock(GoogleCredentials.class);
+        try (var env = mockStatic(Global.class); var adc = mockStatic(GoogleCredentials.class)) {
+            env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsportsprod");
+            adc.when(GoogleCredentials::getApplicationDefault).thenReturn(runtime);
+            var account = GooglePasses.configured().account();
+            assertEquals("sportshub-wallet@socialsportsprod.iam.gserviceaccount.com", account.getAccount());
+            assertSame(runtime, account.getSourceCredentials());
+        }
     }
 
     @Test
@@ -156,10 +181,9 @@ public class WalletTest {
 
     @Test
     public void googleReusesExistingResourcesAndSignsReferences() throws Exception {
-        var account = mock(ServiceAccountCredentials.class);
-        when(account.createScoped(anyList())).thenReturn(account);
+        var account = mock(ImpersonatedCredentials.class);
         when(account.refreshAccessToken()).thenReturn(new AccessToken("test", DATE.toDate()));
-        when(account.getClientEmail()).thenReturn("test@example.org");
+        when(account.getAccount()).thenReturn("test@example.org");
         when(account.sign(any())).thenReturn(new byte[256]);
         var client = mock(HttpClient.class);
         var response = mock(HttpResponse.class);
@@ -169,6 +193,8 @@ public class WalletTest {
         String url = google.saveUrl(sample());
         String[] jwt = url.substring(url.lastIndexOf('/') + 1).split("\\.");
         var claims = JSON.readTree(Base64.getUrlDecoder().decode(jwt[1]));
+        assertEquals("test@example.org", claims.get("iss").asText());
+        verify(account).sign(any());
         assertEquals("savetowallet", claims.get("typ").asText());
         var objects = claims.at("/payload/eventTicketObjects");
         assertEquals(2, objects.size());

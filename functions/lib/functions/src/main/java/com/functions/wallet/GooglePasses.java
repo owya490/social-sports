@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.global.handlers.Global;
 import com.functions.tickets.models.Ticket;
 import com.functions.utils.UrlUtils;
-import com.google.auth.oauth2.ServiceAccountCredentials;
-import java.io.ByteArrayInputStream;
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.auth.oauth2.ImpersonatedCredentials;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,20 +21,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient client) {
+record GooglePasses(ImpersonatedCredentials account, String issuer, HttpClient client) {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private static final String API = "https://walletobjects.googleapis.com/walletobjects/v1/";
 
     static GooglePasses configured() throws IOException {
-        byte[] json = Base64.getDecoder().decode(Global.getEnv("GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64"));
-        var credentials = ServiceAccountCredentials.fromStream(new ByteArrayInputStream(json));
+        String signer = "sportshub-wallet@" + Global.getEnv("PROJECT_NAME") + ".iam.gserviceaccount.com";
+        var credentials = ImpersonatedCredentials.create(GoogleCredentials.getApplicationDefault(), signer,
+                List.of(), List.of("https://www.googleapis.com/auth/wallet_object.issuer"), 600);
         return new GooglePasses(credentials, Global.getEnv("GOOGLE_WALLET_ISSUER_ID"), CLIENT);
     }
 
     String saveUrl(WalletOrder data) throws IOException, InterruptedException {
-        String access = account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))
-                .refreshAccessToken().getTokenValue();
+        String access = account.refreshAccessToken().getTokenValue();
         String classId = issuer + ".event_" + data.event().getEventId();
         create("eventTicketClass", eventClass(data, classId), access);
         var references = new ArrayList<Map<String, String>>();
@@ -45,7 +45,7 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
         }
         String header = encode(JSON.writeValueAsBytes(Map.of("alg", "RS256", "typ", "JWT")));
         String claims = encode(JSON.writeValueAsBytes(Map.of(
-                "iss", account.getClientEmail(), "aud", "google", "typ", "savetowallet",
+                "iss", account.getAccount(), "aud", "google", "typ", "savetowallet",
                 "iat", Instant.now().getEpochSecond(), "origins", List.of(UrlUtils.SPORTSHUB_URL),
                 "payload", Map.of("eventTicketObjects", references))));
         String body = header + "." + claims;

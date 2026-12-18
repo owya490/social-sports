@@ -16,10 +16,27 @@ Add checkout success buttons only after testing order lookup with delayed paymen
 
 ## Enable the first release
 
-- Set `WALLET_LINK_SIGNING_SECRET` to at least 32 random bytes encoded as base64. Use a separate secret in each environment. Rotation invalidates all outstanding links. Set `WALLET_PASS_ENDPOINT_URL` to the HTTPS function URL without a query or trailing slash. Set `NEXT_PUBLIC_WALLET_PASS_ENDPOINT_URL` to the same URL at frontend build time.
-- For Apple, register a Pass Type ID. Set `APPLE_WALLET_PASS_TYPE_ID`, `APPLE_WALLET_TEAM_ID`, `APPLE_WALLET_CERT_P12_BASE64`, `APPLE_WALLET_CERT_PASSWORD` and `APPLE_WALLET_WWDR_CERT_BASE64`. Use an RSA pass certificate and its matching Apple intermediate. Monitor certificate expiry.
-- For Google, enable the Wallet API and grant the service account issuer access. Set `GOOGLE_WALLET_ISSUER_ID` and `GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64` (base64 of the service account JSON). Get publishing access before public use. Use separate issuers for test and production. Existing Google records retain their original details when a customer saves again.
-- Keep credentials out of Git. The Java services use the existing environment configuration. Give the provider credentials only to the wallet endpoint. The email service needs the shared link secret, endpoint URL and provider flags. Set `APPLE_WALLET_ENABLED` or `GOOGLE_WALLET_ENABLED` to `true` only after you verify the corresponding provider. Both flags default to off.
+The backend uses four wallet settings. It derives the function URL from the existing `PROJECT_NAME` and the region `australia-southeast1`. The order page uses the existing Cloud Functions host for its environment. Check that the function URL works before sending links.
+
+| Setting | Where to set it |
+| --- | --- |
+| `WALLET_LINK_SIGNING_SECRET` | Use the same secret for email and wallet functions. Generate 32 random bytes and encode them in base64. Use a different secret in each environment. Rotation invalidates existing links. |
+| `GOOGLE_WALLET_ISSUER_ID` | Set the numeric issuer ID on email and wallet functions after configuring IAM. Omit it to disable Google. |
+| `APPLE_WALLET_CERT_P12_BASE64` | Set the encrypted RSA pass certificate export on email and wallet functions. Omit it to disable Apple. |
+| `APPLE_WALLET_CERT_PASSWORD` | Set a strong export password only on the wallet endpoint. Keep it out of the shared environment file. |
+
+Keep secrets in Secret Manager. Configure the endpoint before enabling links in email. Email functions use the presence of the encrypted export to show Apple links. Only the endpoint needs to decrypt it. The certificate subject supplies the Pass Type ID (UID) and Team ID (OU). Check that Apple WWDR G4 issued the certificate. Monitor both expiry dates. The bundled [Apple intermediate](https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer) expires on 10 December 2030.
+
+### Set up keyless Google Wallet signing
+
+1. Enable the Google Wallet API and IAM Service Account Credentials API in each project.
+2. Create `sportshub-wallet@PROJECT_ID.iam.gserviceaccount.com` with the actual project ID. Grant it Developer access in the Google Wallet issuer console. Use separate test and production issuers.
+3. Grant the wallet endpoint's Cloud Run runtime service account `roles/iam.serviceAccountTokenCreator` on that signer account only. Use a dedicated runtime identity to keep the permission separate from other functions.
+4. Cloud Run supplies Application Default Credentials. The endpoint impersonates the signer for a ten-minute Wallet API token and uses IAM to sign the save link. No Google private key file is needed.
+5. Verify saves with an authorised test user and request publishing access before public use. Repeat saves reuse existing Google records and retain their original details.
+
+### Rollout
+
 - After operator approval, deploy `walletPassEndpoint` separately with the Java deployment script. Keep it out of automatic deployment until rollout approval. Disable query logging or redact signed URLs at the proxy and in analytics. Limit request rates before public use.
 - Configure Loops PURCHASE and BOOKING_APPROVED templates to show a button only when its variable (`appleWalletUrl` or `googleWalletUrl`) exists. Link to `orderLink` without stripping the fragment. Disable click tracking on these links. Check that organiser copies still show the plain order link and no wallet buttons. Use approved badge assets for release.
 - Verify real saves and QR values with one ticket, a mixed-status order and the largest supported order. The endpoint rejects more than 25 tickets. Check Google save link length and Apple bundle limits before enabling larger orders. Confirm old links, expired orders and disabled providers do not affect order viewing.
