@@ -5,13 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.LoggerFactory;
 
-public final class WalletLinks {
+public record WalletLinks(String orderLink, String appleWalletLink, String googleWalletLink) {
     private static final String SECRET = "WALLET_LINK_SIGNING_SECRET";
 
     private static boolean configured(String... keys) {
@@ -22,21 +21,18 @@ public final class WalletLinks {
         return true;
     }
 
-    public static Map<String, String> forPurchaser(Map<String, String> original, String orderId, String orderLink) {
+    public static Optional<WalletLinks> forOrder(String orderId, String orderLink) {
         try {
-            if (!configured("PROJECT_NAME", SECRET) || Global.getEnv(SECRET).length() < 32) return original;
+            if (!configured("PROJECT_NAME", SECRET) || Global.getEnv(SECRET).length() < 32) return Optional.empty();
             String endpoint = "https://australia-southeast1-" + Global.getEnv("PROJECT_NAME")
                     + ".cloudfunctions.net/walletPassEndpoint";
             String token = sign(orderId);
             String url = endpoint + "?orderId=" + orderId + "&token=" + token;
-            Map<String, String> variables = new HashMap<>(original);
-            variables.put("orderLink", orderLink + "#wallet=" + token);
-            variables.put("appleWalletUrl", url + "&platform=apple");
-            variables.put("googleWalletUrl", url + "&platform=google");
-            return variables;
+            return Optional.of(new WalletLinks(orderLink + "#wallet=" + token,
+                    url + "&platform=apple", url + "&platform=google"));
         } catch (RuntimeException e) {
             LoggerFactory.getLogger(WalletLinks.class).warn("Skipped wallet links for order {}", orderId);
-            return original;
+            return Optional.empty();
         }
     }
 

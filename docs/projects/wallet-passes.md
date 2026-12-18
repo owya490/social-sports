@@ -51,5 +51,5 @@ On a release from `master`, GitHub Actions writes the wallet settings to the sha
 ### Rollout
 
 - Disable query logging or redact signed URLs at the proxy and in analytics. Limit request rates before public use.
-- Configure Loops PURCHASE and BOOKING_APPROVED templates to show a button only when its variable (`appleWalletUrl` or `googleWalletUrl`) exists. Link to `orderLink` without stripping the fragment. Disable click tracking on these links. Check that organiser copies still show the plain order link and no wallet buttons. Use approved badge assets for release.
+- Configure Loops PURCHASE and BOOKING_APPROVED templates to show a button only when its variable (`appleWalletLink` or `googleWalletLink`) exists. Link to `orderLink` without stripping the fragment. Disable click tracking on these links. Check that organiser copies still show the plain order link and no wallet buttons. Use approved badge assets for release.
 - Verify real saves and QR values with one ticket, a mixed-status order and the largest supported order. The endpoint rejects more than 25 tickets. Check Google save link length and Apple bundle limits before enabling larger orders. Confirm old links, expired orders and provider errors do not affect order viewing.

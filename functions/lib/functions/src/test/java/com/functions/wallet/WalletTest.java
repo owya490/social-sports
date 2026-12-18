@@ -63,19 +63,19 @@ public class WalletTest {
 
     @Test
     public void emailProofWorksForBothWalletsAndOnlyForTheSignedOrder() {
-        var original = Map.of("orderLink", "https://example.org/order/" + ID);
+        String orderLink = "https://example.org/order/" + ID;
         try (var env = mockStatic(Global.class)) {
-            assertSame(original, WalletLinks.forPurchaser(original, ID, original.get("orderLink")));
+            assertTrue(WalletLinks.forOrder(ID, orderLink).isEmpty());
             env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn(UUID.randomUUID().toString());
             env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsports-44162");
-            var links = WalletLinks.forPurchaser(original, ID, original.get("orderLink"));
-            assertTrue(links.get("googleWalletUrl").startsWith(
+            var links = WalletLinks.forOrder(ID, orderLink).orElseThrow();
+            assertTrue(links.googleWalletLink().startsWith(
                     "https://australia-southeast1-socialsports-44162.cloudfunctions.net/walletPassEndpoint?"));
-            String token = links.get("orderLink").split("#wallet=")[1];
-            assertTrue(links.get("googleWalletUrl").endsWith("token=" + token + "&platform=google"));
+            String token = links.orderLink().split("#wallet=")[1];
+            assertTrue(links.googleWalletLink().endsWith("token=" + token + "&platform=google"));
             assertTrue(token.matches("[A-Za-z0-9_-]{43}"));
-            assertTrue(links.get("appleWalletUrl").endsWith("token=" + token + "&platform=apple"));
-            assertFalse(original.get("orderLink").contains("#"));
+            assertTrue(links.appleWalletLink().endsWith("token=" + token + "&platform=apple"));
+            assertEquals(orderLink + "#wallet=" + token, links.orderLink());
             assertTrue(WalletLinks.valid(ID, "google", token));
             assertTrue(WalletLinks.valid(ID, "apple", token));
             assertFalse(WalletLinks.valid(ID + "x", "google", token));
