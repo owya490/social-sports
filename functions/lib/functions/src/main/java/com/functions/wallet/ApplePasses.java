@@ -3,6 +3,7 @@ package com.functions.wallet;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.global.handlers.Global;
 import com.functions.tickets.models.Ticket;
+import com.functions.users.services.Users;
 import com.functions.utils.UrlUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -77,19 +78,32 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
     }
 
     byte[] download(WalletOrder data) throws Exception {
-        if (data.tickets().size() == 1) return pass(data, data.tickets().get(0));
-
+        String firstName = organiserFirstName(data.event().getOrganiserId());
         Map<String, byte[]> bundle = new LinkedHashMap<>();
-        for (Ticket ticket : data.tickets()) {
-            int number = bundle.size() + 1;
-            bundle.put("ticket-" + number + ".pkpass", pass(data, ticket));
+        for (int index = 0; index < data.tickets().size(); index++) {
+            byte[] pass = pass(data, index, firstName);
+            if (data.tickets().size() == 1) return pass;
+            bundle.put("ticket-" + (index + 1) + ".pkpass", pass);
         }
         return zip(bundle);
     }
 
-    private byte[] pass(WalletOrder data, Ticket ticket) throws Exception {
+    private static String organiserFirstName(String id) throws InterruptedException {
+        if (id == null || id.isBlank()) return "";
+        try {
+            var profile = Users.getPublicUserDataById(id);
+            return profile == null || profile.getFirstName() == null ? "" : profile.getFirstName().strip();
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            // A profile lookup failure must not prevent ticket downloads.
+            return "";
+        }
+    }
+
+    private byte[] pass(WalletOrder data, int index, String firstName) throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("pass.json", JSON.writeValueAsBytes(description(data, ticket)));
+        files.put("pass.json", JSON.writeValueAsBytes(description(data, index, firstName)));
         for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
             try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
                 files.put(file, resource.readAllBytes());
@@ -109,8 +123,9 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         return zip(files);
     }
 
-    private Map<String, Object> description(WalletOrder data, Ticket ticket) {
+    private Map<String, Object> description(WalletOrder data, int index, String firstName) {
         var event = data.event();
+        var ticket = data.tickets().get(index);
         var start = data.start();
         Map<String, Object> pass = new LinkedHashMap<>();
         pass.put("formatVersion", 1);
@@ -126,16 +141,35 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         pass.put("expirationDate", data.expires().toString());
         pass.put("barcodes", List.of(Map.of("format", "PKBarcodeFormatQR", "message", ticket.getTicketId(),
                 "messageEncoding", "iso-8859-1")));
+        String profileUrl = null;
+        if (event.getOrganiserId() != null && !event.getOrganiserId().isBlank()) {
+            profileUrl = UrlUtils.SPORTSHUB_URL + "/user/" + URLEncoder.encode(event.getOrganiserId(), StandardCharsets.UTF_8);
+            pass.put("featuredActions", List.of(Map.of(
+                    "identifier", "organiser-schedule", "type", "viewSchedule", "url", profileUrl)));
+        }
+        var eventField = field("event", event.getName());
+        var auxiliary = new ArrayList<Map<String, ?>>();
+        if (event.getLocation() != null && !event.getLocation().isBlank()) {
+            auxiliary.add(field("venue", event.getLocation()));
+        }
+        int row = auxiliary.isEmpty() ? 0 : 1;
+        auxiliary.add(Map.of("key", "time", "label", "TIME", "value", TIME.format(start),
+                "row", row, "textAlignment", "PKTextAlignmentLeft"));
+        if (data.tickets().size() > 1) {
+            auxiliary.add(Map.of("key", "ticketNumber", "label", "TICKET",
+                    "value", (index + 1) + " of " + data.tickets().size(),
+                    "row", row, "textAlignment", "PKTextAlignmentRight"));
+        }
         pass.put("eventTicket", Map.of(
                 "headerFields", List.of(field("date", DATE.format(start))),
-                "primaryFields", List.of(field("event", event.getName())),
-                "secondaryFields", List.of(field("venue", event.getLocation())),
-                "auxiliaryFields", List.of(field("time", TIME.format(start))),
-                "backFields", details(data, ticket)));
+                "primaryFields", List.of(firstName.isEmpty() ? eventField : field("organiser", firstName)),
+                "secondaryFields", firstName.isEmpty() ? List.of() : List.of(eventField),
+                "auxiliaryFields", auxiliary,
+                "backFields", details(data, ticket, profileUrl)));
         return pass;
     }
 
-    private static List<Map<String, String>> details(WalletOrder data, Ticket ticket) {
+    private static List<Map<String, String>> details(WalletOrder data, Ticket ticket, String profileUrl) {
         var event = data.event();
         var end = data.end();
         String schedule = SCHEDULE.format(data.start()) + (end == null ? "" : " – " + SCHEDULE.format(end));
@@ -147,9 +181,8 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
             details.add(link("directions", "Open in Apple Maps", "https://maps.apple.com/?q="
                     + URLEncoder.encode(event.getLocation(), StandardCharsets.UTF_8)));
         }
-        if (event.getOrganiserId() != null && !event.getOrganiserId().isBlank()) {
-            details.add(link("organiser", "View organiser profile", UrlUtils.SPORTSHUB_URL + "/user/"
-                    + URLEncoder.encode(event.getOrganiserId(), StandardCharsets.UTF_8)));
+        if (profileUrl != null) {
+            details.add(link("organiser profile", "View organiser profile", profileUrl));
         }
         details.add(field("ticket", WalletOrder.ticketType(ticket)));
         details.add(field("sport", event.getSport()));

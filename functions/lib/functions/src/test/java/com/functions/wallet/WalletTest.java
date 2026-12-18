@@ -13,12 +13,17 @@ import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
 import com.functions.tickets.repositories.OrdersRepository;
 import com.functions.tickets.repositories.TicketsRepository;
+import com.functions.users.models.PublicUserData;
+import com.functions.users.services.Users;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.ServiceAccountCredentials;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.functions.HttpRequest;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.Timestamp;
+import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
 import java.math.BigInteger;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
@@ -140,7 +145,15 @@ public class WalletTest {
         var data = sample();
         data.event().setThumbnail("https://example.org/photo.jpg");
         data.event().setOrganiserId("organiser123");
-        var bundle = unzip(apple.download(data));
+        var organiser = new PublicUserData();
+        organiser.setFirstName("Maya");
+        organiser.setSurname("Johnson");
+        Map<String, byte[]> bundle;
+        try (var users = mockStatic(Users.class)) {
+            users.when(() -> Users.getPublicUserDataById("organiser123")).thenReturn(organiser);
+            bundle = unzip(apple.download(data));
+            users.verify(() -> Users.getPublicUserDataById("organiser123"), times(1));
+        }
         assertEquals(2, bundle.size());
         var pass = unzip(bundle.get("ticket-2.pkpass"));
         var description = JSON.readTree(pass.get("pass.json"));
@@ -155,20 +168,33 @@ public class WalletTest {
         assertEquals(Set.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png"),
                 pass.keySet().stream().filter(file -> file.endsWith(".png")).collect(java.util.stream.Collectors.toSet()));
         var fields = description.get("eventTicket");
-        for (String group : List.of("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields")) {
+        for (String group : List.of("headerFields", "primaryFields", "secondaryFields")) {
             assertEquals(1, fields.path(group).size());
         }
         assertEquals("DATE", fields.at("/headerFields/0/label").asText());
         assertEquals("1 Jan 2099", fields.at("/headerFields/0/value").asText());
-        assertEquals("Volleyball", fields.at("/primaryFields/0/value").asText());
-        assertEquals(data.event().getLocation(), fields.at("/secondaryFields/0/value").asText());
-        assertEquals("TIME", fields.at("/auxiliaryFields/0/label").asText());
-        assertEquals("7:00 PM", fields.at("/auxiliaryFields/0/value").asText());
+        assertEquals("ORGANISER", fields.at("/primaryFields/0/label").asText());
+        assertEquals("Maya", fields.at("/primaryFields/0/value").asText());
+        assertEquals("EVENT", fields.at("/secondaryFields/0/label").asText());
+        assertEquals("Volleyball", fields.at("/secondaryFields/0/value").asText());
+        assertEquals("VENUE", fields.at("/auxiliaryFields/0/label").asText());
+        assertEquals(data.event().getLocation(), fields.at("/auxiliaryFields/0/value").asText());
+        assertEquals("TIME", fields.at("/auxiliaryFields/1/label").asText());
+        assertEquals("7:00 PM", fields.at("/auxiliaryFields/1/value").asText());
+        assertEquals(1, fields.at("/auxiliaryFields/1/row").asInt());
+        assertEquals(1, fields.at("/auxiliaryFields/2/row").asInt());
+        assertEquals("PKTextAlignmentRight", fields.at("/auxiliaryFields/2/textAlignment").asText());
+        assertEquals("2 of 2", fields.at("/auxiliaryFields/2/value").asText());
+        var first = JSON.readTree(unzip(bundle.get("ticket-1.pkpass")).get("pass.json"));
+        assertEquals("1 of 2", first.at("/eventTicket/auxiliaryFields/2/value").asText());
+        assertEquals(1, description.path("featuredActions").size());
+        assertEquals("viewSchedule", description.at("/featuredActions/0/type").asText());
+        assertEquals("https://www.sportshub.net.au/user/organiser123", description.at("/featuredActions/0/url").asText());
         var details = new HashMap<String, String>();
         fields.get("backFields").forEach(item -> details.put(item.get("key").asText(), item.get("value").asText()));
         assertEquals(data.event().getLocation(), details.get("location"));
         assertEquals("https://maps.apple.com/?q=15a+Day+Road%2C+Cheltenham", details.get("directions"));
-        assertEquals("https://www.sportshub.net.au/user/organiser123", details.get("organiser"));
+        assertEquals("https://www.sportshub.net.au/user/organiser123", details.get("organiser profile"));
         assertEquals("General Admission", details.get("ticket"));
         assertEquals("Thu 1 Jan 2099, 7:00 PM", details.get("schedule"));
         assertTrue(ApplePasses.loadIntermediate().getSubjectX500Principal().getName().contains("OU=G4"));
@@ -176,10 +202,54 @@ public class WalletTest {
         assertTrue(cms.getSignerInfos().getSigners().iterator().next()
                 .verify(new JcaSimpleSignerInfoVerifierBuilder().build(cert)));
         data.event().setOrganiserId(null);
+        data.event().setLocation(" ");
         var single = unzip(apple.download(new WalletOrder(data.order(), data.event(), data.tickets().subList(0, 1))));
         var singlePass = JSON.readTree(single.get("pass.json"));
-        assertFalse(singlePass.at("/eventTicket/backFields").findValuesAsText("key").contains("organiser"));
+        assertEquals("Volleyball", singlePass.at("/eventTicket/primaryFields/0/value").asText());
+        assertTrue(singlePass.at("/eventTicket/secondaryFields").isEmpty());
+        assertFalse(singlePass.has("featuredActions"));
+        assertEquals(1, singlePass.at("/eventTicket/auxiliaryFields").size());
+        assertEquals("TIME", singlePass.at("/eventTicket/auxiliaryFields/0/label").asText());
+        assertFalse(singlePass.at("/eventTicket/backFields").findValuesAsText("key").contains("organiser profile"));
         assertEquals("first", singlePass.path("serialNumber").asText());
+    }
+
+    @Test
+    public void googleReturnsJsonForTheOrderPageAndRedirectsEmailLinks() throws Exception {
+        var request = mock(HttpRequest.class);
+        var response = mock(com.google.cloud.functions.HttpResponse.class);
+        var data = sample();
+        var google = mock(GooglePasses.class);
+        String saveUrl = "https://pay.google.com/gp/v/save/test";
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getFirstQueryParameter("orderId")).thenReturn(Optional.of(ID));
+        when(request.getFirstQueryParameter("platform")).thenReturn(Optional.of("google"));
+        when(request.getFirstQueryParameter("token")).thenReturn(Optional.of("proof"));
+        when(google.saveUrl(data)).thenReturn(saveUrl);
+        var endpoint = new WalletPassEndpoint();
+        try (var links = mockStatic(WalletLinks.class);
+             var orders = mockStatic(WalletOrder.class);
+             var provider = mockStatic(GooglePasses.class)) {
+            links.when(() -> WalletLinks.valid(ID, "google", "proof")).thenReturn(true);
+            orders.when(() -> WalletOrder.load(ID)).thenReturn(Optional.of(data));
+            provider.when(GooglePasses::configured).thenReturn(google);
+
+            endpoint.service(request, response);
+            verify(response).appendHeader("Location", saveUrl);
+            verify(response).setStatusCode(302);
+
+            var page = mock(com.google.cloud.functions.HttpResponse.class);
+            var body = new StringWriter();
+            var writer = new BufferedWriter(body);
+            when(page.getWriter()).thenReturn(writer);
+            when(request.getFirstQueryParameter("format")).thenReturn(Optional.of("json"));
+            endpoint.service(request, page);
+            writer.flush();
+            verify(page).appendHeader("Access-Control-Allow-Origin", "*");
+            verify(page).setContentType("application/json");
+            verify(page, never()).setStatusCode(302);
+            assertEquals(saveUrl, JSON.readTree(body.toString()).get("saveUrl").asText());
+        }
     }
 
     @Test
