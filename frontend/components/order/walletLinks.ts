@@ -9,6 +9,8 @@ export function walletLinks(orderId: OrderId, fragment: string, environment = ge
   const endpoint = new URL("/walletPassEndpoint", GLOBAL_APP_CONTROLLER_URL[environment]).href;
   return ["apple", "google"].map((platform) => ({
     label: platform === "apple" ? "Add to Apple Wallet" : "Add to Google Wallet",
+    badge: `/images/wallet/add-to-${platform}-wallet.svg`,
+    width: platform === "apple" ? 127 : 145,
     href: endpoint + "?" + new URLSearchParams({ orderId, token, platform }),
   }));
 }

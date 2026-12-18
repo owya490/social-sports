@@ -8,8 +8,18 @@ const token = "a".repeat(43);
 
 test("builds both provider links from the purchaser email fragment", () => {
   expect(walletLinks(order, "#wallet=" + token, Environment.PRODUCTION)).toEqual([
-    { label: "Add to Apple Wallet", href: `${endpoint}?orderId=${order}&token=${token}&platform=apple` },
-    { label: "Add to Google Wallet", href: `${endpoint}?orderId=${order}&token=${token}&platform=google` },
+    {
+      label: "Add to Apple Wallet",
+      badge: "/images/wallet/add-to-apple-wallet.svg",
+      width: 127,
+      href: `${endpoint}?orderId=${order}&token=${token}&platform=apple`,
+    },
+    {
+      label: "Add to Google Wallet",
+      badge: "/images/wallet/add-to-google-wallet.svg",
+      width: 145,
+      href: `${endpoint}?orderId=${order}&token=${token}&platform=google`,
+    },
   ]);
 });
 
