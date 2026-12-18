@@ -83,17 +83,9 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
     private byte[] pass(WalletOrder data, Ticket ticket, int number) throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("pass.json", JSON.writeValueAsBytes(description(data, ticket, number)));
-        for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png")) {
+        for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
             try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
                 files.put(file, resource.readAllBytes());
-            }
-        }
-        String sport = data.event().getSport();
-        if (sport != null && sport.matches("[a-z-]+")) {
-            for (String suffix : List.of(".png", "@2x.png")) {
-                try (var icon = ApplePasses.class.getResourceAsStream("/wallet/" + sport + suffix)) {
-                    if (icon != null) files.put("thumbnail" + suffix, icon.readAllBytes());
-                }
             }
         }
         Map<String, String> hashes = new LinkedHashMap<>();
@@ -121,18 +113,22 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         pass.put("serialNumber", ticket.getTicketId());
         pass.put("organizationName", "SPORTSHUB");
         pass.put("description", event.getName());
-        pass.put("backgroundColor", "rgb(17, 24, 39)");
+        pass.put("backgroundColor", "rgb(9, 9, 9)");
         pass.put("foregroundColor", "rgb(255, 255, 255)");
+        pass.put("labelColor", "rgb(170, 170, 170)");
         pass.put("relevantDate", data.start().toInstant().toString());
         pass.put("expirationDate", data.expires().toString());
         pass.put("barcodes", List.of(Map.of("format", "PKBarcodeFormatQR", "message", ticket.getTicketId(),
                 "messageEncoding", "iso-8859-1")));
         pass.put("eventTicket", Map.of(
-                "headerFields", List.of(field("pass", number + " of " + data.tickets().size())),
-                "primaryFields", List.of(field("event", event.getName())),
-                "secondaryFields", List.of(field("time", time), field("venue", event.getLocation())),
-                "auxiliaryFields", List.of(field("ticket", WalletOrder.ticketType(ticket)),
-                        field("purchaser", data.order().getFullName())),
+                "headerFields", List.of(Map.of("key", "pass", "value", number + " of " + data.tickets().size())),
+                "primaryFields", List.of(Map.of("key", "event", "value", event.getName())),
+                "secondaryFields", List.of(
+                        field("date", data.start().format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.ENGLISH))),
+                        field("start time", data.start().format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)))),
+                "auxiliaryFields", List.of(field("venue", event.getLocation()),
+                        secondRow("ticket", WalletOrder.ticketType(ticket)),
+                        secondRow("purchaser", data.order().getFullName())),
                 "backFields", List.of(field("order ID", data.order().getOrderId()), field("ticket ID", ticket.getTicketId()),
                         field("sport", event.getSport()), field("schedule", time), field("location", event.getLocation()))));
         return pass;
@@ -140,6 +136,12 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
 
     private static Map<String, String> field(String key, String value) {
         return Map.of("key", key, "label", key.toUpperCase(Locale.ROOT), "value", value == null ? "" : value);
+    }
+
+    private static Map<String, Object> secondRow(String key, String value) {
+        Map<String, Object> field = new LinkedHashMap<>(field(key, value));
+        field.put("row", 1);
+        return field;
     }
 
     private static byte[] zip(Map<String, byte[]> files) throws IOException {

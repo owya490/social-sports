@@ -72,7 +72,7 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
         }
     }
 
-    private static Map<String, Object> eventClass(WalletOrder data, String id) {
+    static Map<String, Object> eventClass(WalletOrder data, String id) {
         var event = data.event();
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("id", id);
@@ -80,7 +80,9 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
         value.put("reviewStatus", "UNDER_REVIEW");
         value.put("eventName", local(event.getName()));
         value.put("logo", Map.of("sourceUri", Map.of("uri", UrlUtils.SPORTSHUB_URL + "/images/logo.png")));
-        value.put("hexBackgroundColor", "#111827");
+        value.put("wideLogo", Map.of("sourceUri", Map.of("uri",
+                UrlUtils.SPORTSHUB_URL + "/images/wallet/sportshub-wide.png")));
+        value.put("hexBackgroundColor", "#090909");
         if (event.getLocation() != null && !event.getLocation().isBlank()) {
             value.put("venue", Map.of("name", local(event.getLocation()), "address", local(event.getLocation())));
         }
