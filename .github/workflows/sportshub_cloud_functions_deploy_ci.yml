@@ -62,11 +62,6 @@ jobs:
 
       - name: Set .env variables
         working-directory: functions/lib/functions
-        env:
-          APPLE_WALLET_CERT_P12_BASE64: ${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}
-          APPLE_WALLET_CERT_PASSWORD: ${{ secrets.APPLE_WALLET_CERT_PASSWORD }}
-          WALLET_LINK_SIGNING_SECRET: ${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}
-          GOOGLE_WALLET_ISSUER_ID: ${{ vars[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}
         run: |
           echo "STRIPE_API_KEY=\"${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_STRIPE_API_KEY' || 'SOCIALSPORTSDEV_STRIPE_API_KEY'] }}\"" >> .env
           echo "STRIPE_WEBHOOK_ENDPOINT_SECRET=\"${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_STRIPE_WEBHOOK_ENDPOINT_SECRET' || 'SOCIALSPORTSDEV_STRIPE_WEBHOOK_ENDPOINT_SECRET'] }}\"" >> .env
@@ -82,10 +77,12 @@ jobs:
           echo "PYNG_PROD_USERNAME=\"${{ secrets.PYNG_PROD_USERNAME }}\"" >> .env
           echo "PYNG_PROD_PASSWORD=\"${{ secrets.PYNG_PROD_PASSWORD }}\"" >> .env
           echo "PYNG_PROD_SIGNING_SECRET=\"${{ secrets.PYNG_PROD_SIGNING_SECRET }}\"" >> .env
-          echo "APPLE_WALLET_CERT_P12_BASE64=\"$APPLE_WALLET_CERT_P12_BASE64\"" >> .env
-          echo "APPLE_WALLET_CERT_PASSWORD=\"$APPLE_WALLET_CERT_PASSWORD\"" >> .env
-          echo "WALLET_LINK_SIGNING_SECRET=\"$WALLET_LINK_SIGNING_SECRET\"" >> .env
-          echo "GOOGLE_WALLET_ISSUER_ID=\"$GOOGLE_WALLET_ISSUER_ID\"" >> .env
+          cat >> .env <<'WALLET_SETTINGS'
+          APPLE_WALLET_CERT_P12_BASE64="${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}"
+          APPLE_WALLET_CERT_PASSWORD="${{ secrets.APPLE_WALLET_CERT_PASSWORD }}"
+          WALLET_LINK_SIGNING_SECRET="${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}"
+          GOOGLE_WALLET_ISSUER_ID="${{ vars[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}"
+          WALLET_SETTINGS
 
       - name: Create process fulfilment session topic
         working-directory: functions/lib/functions
