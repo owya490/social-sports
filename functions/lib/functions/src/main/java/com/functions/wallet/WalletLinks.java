@@ -47,11 +47,28 @@ public record WalletLinks(String orderLink, String appleWalletLink, String googl
         }
     }
 
+    enum Validation {
+        VALID, INVALID_ORDER_ID, INVALID_PLATFORM, INVALID_TOKEN_FORMAT,
+        MISSING_PROJECT_NAME, MISSING_SIGNING_SECRET, SHORT_SIGNING_SECRET,
+        SIGNATURE_MISMATCH, SIGNING_ERROR
+    }
+
+    static Validation validate(String orderId, String platform, String token) {
+        if (orderId == null || !orderId.matches("[A-Za-z0-9_-]{10,128}")) return Validation.INVALID_ORDER_ID;
+        if (!("apple".equals(platform) || "google".equals(platform))) return Validation.INVALID_PLATFORM;
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) return Validation.INVALID_TOKEN_FORMAT;
+        if (!configured("PROJECT_NAME")) return Validation.MISSING_PROJECT_NAME;
+        if (!configured(SECRET)) return Validation.MISSING_SIGNING_SECRET;
+        if (Global.getEnv(SECRET).length() < 32) return Validation.SHORT_SIGNING_SECRET;
+        try {
+            return MessageDigest.isEqual(sign(orderId).getBytes(StandardCharsets.US_ASCII),
+                    token.getBytes(StandardCharsets.US_ASCII)) ? Validation.VALID : Validation.SIGNATURE_MISMATCH;
+        } catch (RuntimeException e) {
+            return Validation.SIGNING_ERROR;
+        }
+    }
+
     static boolean valid(String orderId, String platform, String token) {
-        if (!orderId.matches("[A-Za-z0-9_-]{10,128}") || !configured("PROJECT_NAME", SECRET)
-                || Global.getEnv(SECRET).length() < 32 || !token.matches("[A-Za-z0-9_-]{43}")
-                || !("apple".equals(platform) || "google".equals(platform))) return false;
-        return MessageDigest.isEqual(sign(orderId).getBytes(StandardCharsets.US_ASCII),
-                token.getBytes(StandardCharsets.US_ASCII));
+        return validate(orderId, platform, token) == Validation.VALID;
     }
 }

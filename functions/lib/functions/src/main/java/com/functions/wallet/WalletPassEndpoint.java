@@ -26,24 +26,36 @@ public final class WalletPassEndpoint implements HttpFunction {
         String id = request.getFirstQueryParameter("orderId").orElse("");
         String platform = request.getFirstQueryParameter("platform").orElse("");
         String token = request.getFirstQueryParameter("token").orElse("");
-        if (!WalletLinks.valid(id, platform, token)) {
+        WalletLinks.Validation validation = WalletLinks.validate(id, platform, token);
+        if (validation != WalletLinks.Validation.VALID) {
+            logger.warn("Wallet request rejected reason={}", validation);
             unavailable(response, 403);
             return;
         }
+        long started = System.nanoTime();
+        String stage = "order_lookup";
+        logger.info("Wallet request validated orderId={} platform={}", id, platform);
         try {
             WalletOrder data = WalletOrder.load(id).orElse(null);
             if (data == null) {
+                logger.warn("Wallet order unavailable orderId={} platform={} elapsedMs={}", id, platform, elapsedMillis(started));
                 unavailable(response, 404);
                 return;
             }
+            logger.info("Wallet order loaded orderId={} platform={} ticketCount={} elapsedMs={}",
+                    id, platform, data.tickets().size(), elapsedMillis(started));
             if ("apple".equals(platform)) {
+                stage = "apple_generation";
                 byte[] bytes = ApplePasses.configured().download(data);
+                stage = "response_write";
                 String extension = data.tickets().size() == 1 ? "pkpass" : "pkpasses";
                 response.setContentType("application/vnd.apple." + extension);
                 response.appendHeader("Content-Disposition", "attachment; filename=\"sportshub-" + id + "." + extension + "\"");
                 response.getOutputStream().write(bytes);
             } else {
+                stage = "google_generation";
                 String saveUrl = GooglePasses.configured().saveUrl(data);
+                stage = "response_write";
                 if ("json".equals(request.getFirstQueryParameter("format").orElse(""))) {
                     response.setContentType("application/json");
                     response.getWriter().write(JSON.writeValueAsString(Map.of("saveUrl", saveUrl)));
@@ -52,12 +64,18 @@ public final class WalletPassEndpoint implements HttpFunction {
                     response.setStatusCode(302);
                 }
             }
-            logger.info("Issued {} wallet passes orderId={} count={}", platform, id, data.tickets().size());
+            logger.info("Issued {} wallet passes orderId={} count={} elapsedMs={}",
+                    platform, id, data.tickets().size(), elapsedMillis(started));
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            logger.error("Wallet failed orderId={} platform={} error={}", id, platform, e.getClass().getSimpleName());
+            logger.error("Wallet failed orderId={} platform={} stage={} error={} elapsedMs={}",
+                    id, platform, stage, e.getClass().getSimpleName(), elapsedMillis(started));
             unavailable(response, 503);
         }
+    }
+
+    private static long elapsedMillis(long started) {
+        return (System.nanoTime() - started) / 1_000_000;
     }
 
     private static void unavailable(HttpResponse response, int status) throws java.io.IOException {
