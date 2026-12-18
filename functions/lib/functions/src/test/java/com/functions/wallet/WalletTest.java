@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.models.EventData;
 import com.functions.events.repositories.EventsRepository;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.global.handlers.Global;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
@@ -13,7 +14,8 @@ import com.functions.tickets.models.Ticket;
 import com.functions.tickets.repositories.OrdersRepository;
 import com.functions.tickets.repositories.TicketsRepository;
 import com.google.auth.oauth2.AccessToken;
-import com.google.auth.oauth2.ImpersonatedCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
+import com.google.cloud.firestore.Firestore;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.Timestamp;
 import java.io.ByteArrayInputStream;
@@ -152,23 +154,22 @@ public class WalletTest {
     }
 
     @Test
-    public void googleUsesRuntimeIdentityToImpersonateProjectSigner() throws Exception {
-        var runtime = mock(GoogleCredentials.class);
-        try (var env = mockStatic(Global.class); var adc = mockStatic(GoogleCredentials.class)) {
-            env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsportsprod");
-            adc.when(GoogleCredentials::getApplicationDefault).thenReturn(runtime);
+    public void googleUsesFirebaseAdminAccountAndRequiresAnIssuer() throws Exception {
+        var firestore = mock(Firestore.class, RETURNS_DEEP_STUBS);
+        var admin = mock(ServiceAccountCredentials.class);
+        when(firestore.getOptions().getCredentialsProvider().getCredentials()).thenReturn(admin);
+        try (var env = mockStatic(Global.class); var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(firestore);
             try {
                 GooglePasses.configured();
                 fail("Missing issuer should stop the request before authentication");
             } catch (IllegalStateException expected) {
-                adc.verifyNoInteractions();
+                firebase.verifyNoInteractions();
             }
             env.when(() -> Global.getEnv("GOOGLE_WALLET_ISSUER_ID")).thenReturn("123456789");
             var google = GooglePasses.configured();
             assertEquals("123456789", google.issuer());
-            var account = google.account();
-            assertEquals("sportshub-wallet@socialsportsprod.iam.gserviceaccount.com", account.getAccount());
-            assertSame(runtime, account.getSourceCredentials());
+            assertSame(admin, google.account());
         }
     }
 
@@ -183,9 +184,11 @@ public class WalletTest {
 
     @Test
     public void googleReusesExistingResourcesAndSignsReferences() throws Exception {
-        var account = mock(ImpersonatedCredentials.class);
-        when(account.refreshAccessToken()).thenReturn(new AccessToken("test", DATE.toDate()));
-        when(account.getAccount()).thenReturn("test@example.org");
+        var account = mock(ServiceAccountCredentials.class);
+        var scoped = mock(GoogleCredentials.class);
+        when(account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))).thenReturn(scoped);
+        when(scoped.refreshAccessToken()).thenReturn(new AccessToken("test", DATE.toDate()));
+        when(account.getClientEmail()).thenReturn("test@example.org");
         when(account.sign(any())).thenReturn(new byte[256]);
         var client = mock(HttpClient.class);
         var response = mock(HttpResponse.class);

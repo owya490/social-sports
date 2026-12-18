@@ -21,13 +21,13 @@ The backend uses four wallet settings. It derives the function URL from the exis
 | Setting | Where to set it |
 | --- | --- |
 | `WALLET_LINK_SIGNING_SECRET` | Use the same secret for email and wallet functions. Generate 32 random bytes and encode them in base64. Use a different secret in each environment. Rotation invalidates existing links. |
-| `GOOGLE_WALLET_ISSUER_ID` | Set the numeric issuer ID on the wallet endpoint after configuring IAM. |
+| `GOOGLE_WALLET_ISSUER_ID` | Set the numeric issuer ID on the wallet endpoint after granting issuer access. |
 | `APPLE_WALLET_CERT_P12_BASE64` | Set the encrypted RSA pass certificate export on the wallet endpoint. |
 | `APPLE_WALLET_CERT_PASSWORD` | Set a strong export password only on the wallet endpoint. Keep it out of the shared environment file. |
 
 Keep secrets in Secret Manager. Configure the endpoint before enabling links in email. Email functions generate both links even if a provider is not ready. Replace any test links that used the old token format. The certificate subject supplies the Pass Type ID (UID) and Team ID (OU). Check that Apple WWDR G4 issued the certificate. Monitor both expiry dates. The bundled [Apple intermediate](https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer) expires on 10 December 2030.
 
-### Set up keyless Google Wallet signing
+### Set up Google Wallet with Firebase Admin
 
 Create an issuer in the [Google Pay & Wallet Console](https://pay.google.com/business/console/). Use separate issuers for test and production. For each environment, use the following project and [GitHub Actions repository variable](https://github.com/owya490/social-sports/settings/variables/actions).
 
@@ -36,26 +36,10 @@ Create an issuer in the [Google Pay & Wallet Console](https://pay.google.com/bus
 | `socialsports-44162` | `GOOGLE_WALLET_DEV_ISSUER_ID` |
 | `socialsportsprod` | `GOOGLE_WALLET_PROD_ISSUER_ID` |
 
-1. Enable the APIs and create the signing account once per project. Change the project for production.
-
-   ```bash
-   PROJECT=socialsports-44162
-   SIGNER="sportshub-wallet@${PROJECT}.iam.gserviceaccount.com"
-   gcloud services enable walletobjects.googleapis.com iamcredentials.googleapis.com --project "$PROJECT"
-   gcloud iam service-accounts create sportshub-wallet --project "$PROJECT"
-   ```
-
-2. In the issuer console, invite the signing account email as a Developer. Add demo test accounts. Request publishing access before public use.
-3. Grant the wallet endpoint's runtime identity permission to impersonate the signer. Use a dedicated runtime identity where possible. The lookup below requires an existing endpoint. Before first deployment, use the intended runtime account email instead.
-
-   ```bash
-   RUNTIME=$(gcloud functions describe walletPassEndpoint --gen2 --region australia-southeast1 \
-     --project "$PROJECT" --format='value(serviceConfig.serviceAccountEmail)')
-   gcloud iam service-accounts add-iam-policy-binding "$SIGNER" --project "$PROJECT" \
-     --member="serviceAccount:${RUNTIME}" --role=roles/iam.serviceAccountTokenCreator
-   ```
-
-4. Set the numeric issuer ID variable and deploy again. Actions passes it to the wallet endpoint as `GOOGLE_WALLET_ISSUER_ID`. Cloud Run uses its runtime credentials for short-lived tokens and IAM signing. No Google private key file is needed.
+1. Enable the Google Wallet API (`walletobjects.googleapis.com`) in the Firebase Admin account's project.
+2. Find the `client_email` of the existing Firebase Admin credential in `functions_key.json` for that environment. Keep the private key confidential.
+3. Invite that email as a Developer in the issuer console. This gives every workload with that credential access to the issuer. Add your demo test accounts and request publishing access before public use.
+4. Set the numeric issuer ID variable above and deploy again. Actions passes it to the endpoint as `GOOGLE_WALLET_ISSUER_ID`. The endpoint uses the existing Firebase Admin credentials to obtain a Wallet API token and sign the save link.
 5. Test with an approved order. Repeat saves reuse existing Google records. An absent issuer ID allows Apple deployment but Google links will return an unavailable response. Configure Google before sending those links to customers.
 
 ### GitHub Actions and Apple Wallet

@@ -1,11 +1,11 @@
 package com.functions.wallet;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.global.handlers.Global;
 import com.functions.tickets.models.Ticket;
 import com.functions.utils.UrlUtils;
-import com.google.auth.oauth2.GoogleCredentials;
-import com.google.auth.oauth2.ImpersonatedCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-record GooglePasses(ImpersonatedCredentials account, String issuer, HttpClient client) {
+record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient client) {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private static final String API = "https://walletobjects.googleapis.com/walletobjects/v1/";
@@ -31,14 +31,16 @@ record GooglePasses(ImpersonatedCredentials account, String issuer, HttpClient c
         if (issuer == null || !issuer.matches("[0-9]+")) {
             throw new IllegalStateException("Missing or invalid Google Wallet issuer ID");
         }
-        String signer = "sportshub-wallet@" + Global.getEnv("PROJECT_NAME") + ".iam.gserviceaccount.com";
-        var credentials = ImpersonatedCredentials.create(GoogleCredentials.getApplicationDefault(), signer,
-                List.of(), List.of("https://www.googleapis.com/auth/wallet_object.issuer"), 600);
+        var firebase = FirebaseService.getFirestore().getOptions().getCredentialsProvider();
+        if (!(firebase.getCredentials() instanceof ServiceAccountCredentials credentials)) {
+            throw new IllegalStateException("Firebase Admin credentials cannot sign Google Wallet passes");
+        }
         return new GooglePasses(credentials, issuer, CLIENT);
     }
 
     String saveUrl(WalletOrder data) throws IOException, InterruptedException {
-        String access = account.refreshAccessToken().getTokenValue();
+        String access = account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))
+                .refreshAccessToken().getTokenValue();
         String classId = issuer + ".event_" + data.event().getEventId();
         create("eventTicketClass", eventClass(data, classId), access);
         var references = new ArrayList<Map<String, String>>();
@@ -49,7 +51,7 @@ record GooglePasses(ImpersonatedCredentials account, String issuer, HttpClient c
         }
         String header = encode(JSON.writeValueAsBytes(Map.of("alg", "RS256", "typ", "JWT")));
         String claims = encode(JSON.writeValueAsBytes(Map.of(
-                "iss", account.getAccount(), "aud", "google", "typ", "savetowallet",
+                "iss", account.getClientEmail(), "aud", "google", "typ", "savetowallet",
                 "iat", Instant.now().getEpochSecond(), "origins", List.of(UrlUtils.SPORTSHUB_URL),
                 "payload", Map.of("eventTicketObjects", references))));
         String body = header + "." + claims;
