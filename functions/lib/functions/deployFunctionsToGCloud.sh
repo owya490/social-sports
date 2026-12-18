@@ -73,7 +73,7 @@ fi
 TRIGGER_ARGS=(--trigger-http --allow-unauthenticated)
 EXTRA_DEPLOY_ARGS=()
 if [ "$FUNCTION_NAME" == "explainErrorAlert" ]; then
-    TRIGGER_ARGS=(--gen2 --trigger-topic "$ERROR_LOG_ALERTS_TOPIC" --no-allow-unauthenticated)
+    TRIGGER_ARGS=(--trigger-topic "$ERROR_LOG_ALERTS_TOPIC" --no-allow-unauthenticated)
     EXTRA_DEPLOY_ARGS=(--retry --timeout 120s --max-instances 2 --quiet)
 else
     if [ "$ENVIRONMENT" == "dev" ]; then
@@ -119,12 +119,13 @@ elif [ "$ENVIRONMENT" == "prod" ] && [ "$FUNCTION_NAME" == "stripeWebhookEndpoin
 fi
 
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
-    TRIGGER_ARGS=(--gen2 --trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
+    TRIGGER_ARGS=(--trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
 fi
 
 echo "Deploying $FUNCTION_NAME (Entry point: $ENDPOINT_CLASS_NAME) to $ENVIRONMENT under project $PROJECT_NAME"
 
 gcloud functions deploy $FUNCTION_NAME \
+    --gen2 \
     --entry-point $ENDPOINT_CLASS_NAME \
     --runtime java17 \
     "${TRIGGER_ARGS[@]}" \
