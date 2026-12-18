@@ -1,12 +1,12 @@
 package com.functions.wallet;
 
-import com.functions.global.controllers.AbstractConfiguredHttpFunction;
+import com.google.cloud.functions.HttpFunction;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class WalletPassEndpoint extends AbstractConfiguredHttpFunction {
+public final class WalletPassEndpoint implements HttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(WalletPassEndpoint.class);
 
     @Override

@@ -8,6 +8,8 @@
 name: Deploy cloud functions to Cloud Run and Firebase
 
 on:
+  # Manual runs deploy only the development wallet endpoint.
+  workflow_dispatch:
   push:
     branches:
       - master
@@ -26,32 +28,34 @@ concurrency:
 
 jobs:
   deploy-java-cloud-run-functions:
+    if: github.ref == 'refs/heads/master'
     name: Deploy Cloud Functions to ${{ matrix.env }}
     runs-on: ubuntu-latest
     strategy:
       # A failure in one environment must not cancel the other part-way through its deploy.
       fail-fast: false
       matrix:
-        env: [dev, prod]
+        env: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["dev"]' || '["dev","prod"]') }}
     steps:
       # Checkout the repository
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v6
 
       # Authenticate Google Cloud
       - name: Authenticate Google Cloud
-        uses: google-github-actions/auth@v1
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_GCLOUD_CREDENTIALS' || 'SOCIALSPORTSDEV_GCLOUD_CREDENTIALS'] }}
 
       # Set up Google Cloud SDK
       - name: Set up Google Cloud SDK
-        uses: google-github-actions/setup-gcloud@v1
+        uses: google-github-actions/setup-gcloud@v3
         with:
           project_id: ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}
 
       # Authenticate Docker with Google Container Registry
       - name: Authenticate Docker
+        if: github.event_name == 'push'
         run: |
           gcloud auth configure-docker
 
@@ -60,7 +64,38 @@ jobs:
         run: |
           echo '${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_FUNCTIONS_KEY_JSON_BASE64_ENCODED' || 'SOCIALSPORTSDEV_FUNCTIONS_KEY_JSON_BASE64_ENCODED'] }}' | base64 -d > functions_key.json
 
+      - name: Sync Apple Wallet secrets
+        id: wallet
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          vars.WALLET_ROLLOUT == 'all' ||
+          (vars.WALLET_ROLLOUT == 'dev' && matrix.env == 'dev')
+        working-directory: functions/lib/functions
+        env:
+          APPLE_WALLET_CERT_P12_BASE64: ${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}
+          APPLE_WALLET_CERT_PASSWORD: ${{ secrets.APPLE_WALLET_CERT_PASSWORD }}
+          WALLET_LINK_SIGNING_SECRET: ${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}
+        run: python3 wallet_secrets.py "${{ matrix.env }}"
+
+      - name: Deploy wallet endpoint before enabling email links
+        if: steps.wallet.outcome == 'success'
+        working-directory: functions/lib/functions
+        env:
+          PROJECT_ID: ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}
+          WALLET_SECRETS: ${{ steps.wallet.outputs.endpoint }}
+          POSTHOG_API_KEY: ${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_POSTHOG_API_KEY' || 'SOCIALSPORTSDEV_POSTHOG_API_KEY'] }}
+        run: |
+          printf 'POSTHOG_API_KEY="%s"\n' "$POSTHOG_API_KEY" > .env
+          gcloud functions deploy walletPassEndpoint \
+            --entry-point com.functions.wallet.WalletPassEndpoint \
+            --runtime java17 --gen2 --trigger-http --allow-unauthenticated \
+            --region australia-southeast1 --project "$PROJECT_ID" \
+            --set-env-vars "PROJECT_NAME=$PROJECT_ID" \
+            --update-secrets "$WALLET_SECRETS" --memory 512 --quiet
+          : > .env
+
       - name: Set .env variables
+        if: github.event_name == 'push'
         working-directory: functions/lib/functions
         run: |
           echo "STRIPE_API_KEY=\"${{ secrets[matrix.env == 'prod' && 'SOCIALSPORTSPROD_STRIPE_API_KEY' || 'SOCIALSPORTSDEV_STRIPE_API_KEY'] }}\"" >> .env
@@ -79,16 +114,23 @@ jobs:
           echo "PYNG_PROD_SIGNING_SECRET=\"${{ secrets.PYNG_PROD_SIGNING_SECRET }}\"" >> .env
 
       - name: Create process fulfilment session topic
+        if: github.event_name == 'push'
         working-directory: functions/lib/functions
         run: bash ./setupProcessFulfilmentSessionTopic.sh ${{ matrix.env }}
 
       # Deploy Java Cloud Run functions in parallel
       # All functions deploy simultaneously using & to run commands in the background in a non-blocking way
       - name: Deploy all Java Cloud Run functions in parallel
+        if: github.event_name == 'push'
         working-directory: functions/lib/functions
         run: |
           # Set variables for reuse
           PROJECT_ID="${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}"
+
+          EMAIL_SECRETS=()
+          if [[ -n "${{ steps.wallet.outputs.email }}" ]]; then
+            EMAIL_SECRETS=(--update-secrets "${{ steps.wallet.outputs.email }}")
+          fi
 
           # Array to track process IDs of background deployments
           PIDS=()
@@ -166,6 +208,7 @@ jobs:
           # Deploy processFulfilmentSession after its topic exists. Scales to zero, no instance cap.
           echo "Starting deployment of processFulfilmentSession..."
           (gcloud functions deploy processFulfilmentSession \
+            "${EMAIL_SECRETS[@]}" \
             --entry-point com.functions.fulfilment.controllers.ProcessFulfilmentSessionEndpoint \
             --runtime java17 \
             --gen2 \
@@ -183,6 +226,7 @@ jobs:
           echo "Starting deployment of globalAppController..."
           if [ "${{ matrix.env }}" == "prod" ]; then
             (gcloud functions deploy globalAppController \
+              "${EMAIL_SECRETS[@]}" \
               --entry-point com.functions.global.controllers.GlobalAppController \
               --runtime java17 \
               --trigger-http \
@@ -198,6 +242,7 @@ jobs:
               --quiet 2>&1 | sed 's/^/[globalAppController] /') &
           else
             (gcloud functions deploy globalAppController \
+              "${EMAIL_SECRETS[@]}" \
               --entry-point com.functions.global.controllers.GlobalAppController \
               --runtime java17 \
               --trigger-http \
@@ -214,6 +259,7 @@ jobs:
           echo "Starting deployment of stripeWebhookEndpoint..."
           if [ "${{ matrix.env }}" == "prod" ]; then
             (gcloud functions deploy stripeWebhookEndpoint \
+              "${EMAIL_SECRETS[@]}" \
               --entry-point com.functions.stripe.controllers.StripeWebhookEndpoint \
               --runtime java17 \
               --trigger-http \
@@ -229,6 +275,7 @@ jobs:
               --quiet 2>&1 | sed 's/^/[stripeWebhookEndpoint] /') &
           else
             (gcloud functions deploy stripeWebhookEndpoint \
+              "${EMAIL_SECRETS[@]}" \
               --entry-point com.functions.stripe.controllers.StripeWebhookEndpoint \
               --runtime java17 \
               --trigger-http \
@@ -268,10 +315,12 @@ jobs:
           fi
 
       - name: Attach process fulfilment session dead letter
+        if: github.event_name == 'push'
         working-directory: functions/lib/functions
         run: bash ./setupProcessFulfilmentSessionTopic.sh ${{ matrix.env }} attach-dead-letter
 
       - name: Deploy Cloud Scheduler jobs
+        if: github.event_name == 'push'
         working-directory: functions/lib/functions
         run: |
           bash ./deploySchedulerToGCloud.sh ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }} australia-southeast1 ${{ matrix.env == 'prod' && 'https://australia-southeast1-socialsportsprod.cloudfunctions.net/recurringEventsCron' || 'https://australia-southeast1-socialsports-44162.cloudfunctions.net/recurringEventsCron' }}
@@ -280,6 +329,7 @@ jobs:
           bash ./deployPollPendingPyngCheckoutsSchedulerToGCloud.sh ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }} australia-southeast1 ${{ matrix.env == 'prod' && 'https://australia-southeast1-socialsportsprod.cloudfunctions.net/pollPendingPyngCheckoutsCron' || 'https://australia-southeast1-socialsports-44162.cloudfunctions.net/pollPendingPyngCheckoutsCron' }}
 
   deploy-python-firebase-functions:
+    if: github.event_name == 'push'
     name: Deploy Python Firebase Functions to ${{ matrix.env }}
     # To avoid hitting concurrent cloud/firebase function deployment limits to GCP, we must have python firebase
     # functions deploy sequentially after java cloud run functions. We started consistently erroring out after
@@ -341,6 +391,7 @@ jobs:
           firebase deploy --only functions:move_inactive_events,functions:create_stripe_standard_account,functions:send_email_on_delete_event,functions:send_email_on_create_event,functions:email_reminder,functions:send_email_on_create_event_v2,functions:send_email_on_delete_event_v2 --force
 
   deploy-firestore-rules:
+    if: github.event_name == 'push'
     name: Deploy Firestore rules to ${{ matrix.env }}
     # Independent of the function jobs: rules deploys are not subject to Cloud Functions' concurrent-update limits.
     runs-on: ubuntu-latest
@@ -363,6 +414,7 @@ jobs:
         run: firebase deploy --only firestore:rules --project ${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}
 
   deploy-ai-error-alerts:
+    if: github.event_name == 'push'
     name: Deploy AI error alerts through dev to prod
     needs: deploy-python-firebase-functions
     runs-on: ubuntu-latest

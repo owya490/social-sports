@@ -35,8 +35,18 @@ Keep secrets in Secret Manager. Configure the endpoint before enabling links in 
 4. Cloud Run supplies Application Default Credentials. The endpoint impersonates the signer for a ten-minute Wallet API token and uses IAM to sign the save link. No Google private key file is needed.
 5. Verify saves with an authorised test user and request publishing access before public use. Repeat saves reuse existing Google records and retain their original details.
 
+### GitHub Actions and Apple Wallet
+
+Use the repository secrets `APPLE_WALLET_CERT_P12_BASE64` and `APPLE_WALLET_CERT_PASSWORD` for both projects. The workflow maps `WALLET_LINK_DEV_SIGNING_SECRET` in development and `WALLET_LINK_PROD_SIGNING_SECRET` in production to `WALLET_LINK_SIGNING_SECRET`. Keep the two signing secrets different.
+
+Enable Secret Manager in each target project. The deploy identity needs permission to list and create secrets, list versions, read current values and add versions. The workflow creates missing secrets, reuses unchanged versions and binds numeric versions. It does not grant IAM roles. Give the wallet runtime identity Secret Manager Secret Accessor on the three secrets. Email functions need access only to the encrypted export and signing secret. Use separate runtime identities to enforce that boundary. If you grant permissions per secret, create the secrets and grant access before the first deployment.
+
+After merge and operator approval, open **Actions → Deploy cloud functions to Cloud Run and Firebase → Run workflow** on `master`. A manual run deploys only the development wallet endpoint. It skips the email functions, payment handlers, schedulers, Firebase and production. If email links are already live, rotate the signing secret in a full release so the senders and endpoint use the same version.
+
+For automatic releases on pushes to `master`, set the repository variable `WALLET_ROLLOUT` to `dev` for development only or `all` for both projects. This deploys the endpoint first and binds the email secrets to the existing email senders. Leaving it unset skips wallet updates and preserves any existing bindings. Removing this variable does not revoke credentials or disable existing links.
+
 ### Rollout
 
-- After operator approval, deploy `walletPassEndpoint` separately with the Java deployment script. Keep it out of automatic deployment until rollout approval. Disable query logging or redact signed URLs at the proxy and in analytics. Limit request rates before public use.
+- Disable query logging or redact signed URLs at the proxy and in analytics. Limit request rates before public use.
 - Configure Loops PURCHASE and BOOKING_APPROVED templates to show a button only when its variable (`appleWalletUrl` or `googleWalletUrl`) exists. Link to `orderLink` without stripping the fragment. Disable click tracking on these links. Check that organiser copies still show the plain order link and no wallet buttons. Use approved badge assets for release.
 - Verify real saves and QR values with one ticket, a mixed-status order and the largest supported order. The endpoint rejects more than 25 tickets. Check Google save link length and Apple bundle limits before enabling larger orders. Confirm old links, expired orders and disabled providers do not affect order viewing.
