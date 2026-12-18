@@ -138,34 +138,48 @@ public class WalletTest {
                 .build(new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
         var apple = new ApplePasses(pair.getPrivate(), cert, cert);
         var data = sample();
+        data.event().setThumbnail("https://example.org/photo.jpg");
+        data.event().setOrganiserId("organiser123");
         var bundle = unzip(apple.download(data));
         assertEquals(2, bundle.size());
         var pass = unzip(bundle.get("ticket-2.pkpass"));
-        assertEquals("second", JSON.readTree(pass.get("pass.json")).at("/barcodes/0/message").asText());
         var description = JSON.readTree(pass.get("pass.json"));
+        assertEquals("second", description.at("/barcodes/0/message").asText());
         assertEquals("pass.example.test", description.get("passTypeIdentifier").asText());
         assertEquals("TEAM123456", description.get("teamIdentifier").asText());
-        assertEquals("rgb(9, 9, 9)", description.path("backgroundColor").asText());
+        assertEquals("rgb(0, 0, 0)", description.path("backgroundColor").asText());
         assertEquals("rgb(255, 255, 255)", description.path("foregroundColor").asText());
         assertEquals("rgb(170, 170, 170)", description.path("labelColor").asText());
-        assertFalse(pass.keySet().stream().anyMatch(file -> file.startsWith("thumbnail")));
-        assertTrue(pass.containsKey("logo@3x.png"));
+        assertFalse(description.has("posterGeneric"));
+        assertFalse(description.toString().contains("Buyer"));
+        assertEquals(Set.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png"),
+                pass.keySet().stream().filter(file -> file.endsWith(".png")).collect(java.util.stream.Collectors.toSet()));
         var fields = description.get("eventTicket");
-        assertEquals("2 of 2", fields.at("/headerFields/0/value").asText());
+        for (String group : List.of("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields")) {
+            assertEquals(1, fields.path(group).size());
+        }
+        assertEquals("DATE", fields.at("/headerFields/0/label").asText());
+        assertEquals("1 Jan 2099", fields.at("/headerFields/0/value").asText());
         assertEquals("Volleyball", fields.at("/primaryFields/0/value").asText());
-        assertEquals("Thu, 1 Jan 2099", fields.at("/secondaryFields/0/value").asText());
-        assertEquals("7:00 PM", fields.at("/secondaryFields/1/value").asText());
-        assertEquals(data.event().getLocation(), fields.at("/auxiliaryFields/0/value").asText());
-        assertEquals(1, fields.at("/auxiliaryFields/1/row").asInt());
-        assertEquals(1, fields.at("/auxiliaryFields/2/row").asInt());
+        assertEquals(data.event().getLocation(), fields.at("/secondaryFields/0/value").asText());
+        assertEquals("TIME", fields.at("/auxiliaryFields/0/label").asText());
+        assertEquals("7:00 PM", fields.at("/auxiliaryFields/0/value").asText());
+        var details = new HashMap<String, String>();
+        fields.get("backFields").forEach(item -> details.put(item.get("key").asText(), item.get("value").asText()));
+        assertEquals(data.event().getLocation(), details.get("location"));
+        assertEquals("https://maps.apple.com/?q=15a+Day+Road%2C+Cheltenham", details.get("directions"));
+        assertEquals("https://www.sportshub.net.au/user/organiser123", details.get("organiser"));
+        assertEquals("General Admission", details.get("ticket"));
+        assertEquals("Thu 1 Jan 2099, 7:00 PM", details.get("schedule"));
         assertTrue(ApplePasses.loadIntermediate().getSubjectX500Principal().getName().contains("OU=G4"));
         var cms = new CMSSignedData(new CMSProcessableByteArray(pass.get("manifest.json")), pass.get("signature"));
         assertTrue(cms.getSignerInfos().getSigners().iterator().next()
                 .verify(new JcaSimpleSignerInfoVerifierBuilder().build(cert)));
+        data.event().setOrganiserId(null);
         var single = unzip(apple.download(new WalletOrder(data.order(), data.event(), data.tickets().subList(0, 1))));
-        assertTrue(single.containsKey("icon.png"));
-        assertEquals("1 of 1", JSON.readTree(single.get("pass.json")).at("/eventTicket/headerFields/0/value").asText());
-        assertEquals("first", JSON.readTree(single.get("pass.json")).get("serialNumber").asText());
+        var singlePass = JSON.readTree(single.get("pass.json"));
+        assertFalse(singlePass.at("/eventTicket/backFields").findValuesAsText("key").contains("organiser"));
+        assertEquals("first", singlePass.path("serialNumber").asText());
     }
 
     @Test
