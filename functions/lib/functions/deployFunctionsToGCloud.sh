@@ -9,6 +9,7 @@
 # globalAppController
 # stripeWebhookEndpoint
 # explainErrorAlert
+# emailReminderCron
 # processFulfilmentSession
 
 # Check if the function name is valid and it should be a list of function name and another list of endpoint class name
@@ -22,6 +23,7 @@ VALID_FUNCTIONS=(
     "globalAppController"
     "stripeWebhookEndpoint"
     "explainErrorAlert"
+    "emailReminderCron"
     "processFulfilmentSession"
 )
 
@@ -34,6 +36,7 @@ VALID_ENDPOINTS=(
     "com.functions.global.controllers.GlobalAppController"
     "com.functions.stripe.controllers.StripeWebhookEndpoint"
     "com.functions.alerts.controllers.ExplainErrorAlertEndpoint"
+    "com.functions.emails.controllers.EmailReminderCronEndpoint"
     "com.functions.fulfilment.controllers.ProcessFulfilmentSessionEndpoint"
 )
 
@@ -116,6 +119,13 @@ elif [ "$ENVIRONMENT" == "prod" ] && [ "$FUNCTION_NAME" == "stripeWebhookEndpoin
     )
 fi
 
+# Matches the Python email_reminder timeout_sec=540.
+# Only the scheduler service account may call this function.
+if [ "$FUNCTION_NAME" == "emailReminderCron" ]; then
+    TRIGGER_ARGS=(--trigger-http --no-allow-unauthenticated)
+    EXTRA_DEPLOY_ARGS=(--timeout 540s)
+fi
+
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
     TRIGGER_ARGS=(--gen2 --trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
 fi
@@ -131,3 +141,22 @@ gcloud functions deploy $FUNCTION_NAME \
     --set-env-vars PROJECT_NAME=$PROJECT_NAME \
     --memory 512 \
     "${EXTRA_DEPLOY_ARGS[@]}" # uses 512 MiB of memory, which is greater than the the lower tier of 256
+deploy_status=$?
+
+# A previous public deploy leaves the allUsers invoker binding in place.
+if [ "$FUNCTION_NAME" == "emailReminderCron" ] && [ "$deploy_status" -eq 0 ]; then
+    if gcloud functions get-iam-policy "$FUNCTION_NAME" \
+        --region australia-southeast1 \
+        --project "$PROJECT_NAME" \
+        --format=json | grep -q '"allUsers"'; then
+        gcloud functions remove-iam-policy-binding "$FUNCTION_NAME" \
+            --region australia-southeast1 \
+            --project "$PROJECT_NAME" \
+            --member=allUsers \
+            --role=roles/cloudfunctions.invoker \
+            --quiet
+        deploy_status=$?
+    fi
+fi
+
+exit "$deploy_status"
