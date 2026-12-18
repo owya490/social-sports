@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function TermsDataPolicyPage() {
   return (
-    <main className="min-h-[calc(100vh-var(--navbar-height)-var(--footer-height))] bg-white px-4 py-10 sm:px-8 sm:py-14">
+    <main className="min-h-[calc(100vh-var(--navbar-height))] bg-white px-4 py-10 sm:px-8 sm:py-14">
       <div className="mx-auto w-full max-w-4xl rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-10">
         <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
           Terms of Service &amp; Data Policy

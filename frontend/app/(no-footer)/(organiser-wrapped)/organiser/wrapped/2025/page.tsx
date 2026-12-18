@@ -17,52 +17,69 @@ const MIN_LOADING_TIME_MS = 10000;
 
 const wrappedPageLogger = new Logger("wrappedPageLogger");
 
-export default function WrappedPage() {
+export default function Wrapped2025Page() {
   const { user } = useUser();
   const [isLoading, setIsLoading] = useState(true);
   const [data, setData] = useState<SportshubWrapped | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchWrappedData = async () => {
-      if (!user.userId) {
-        return;
-      }
+    if (!user.userId) {
+      return;
+    }
 
+    let cancelled = false;
+    let loadingTimeout: ReturnType<typeof setTimeout> | undefined;
+
+    const fetchWrappedData = async () => {
       const startTime = Date.now();
 
       try {
-        wrappedPageLogger.info(`Fetching wrapped data for user: ${user.userId}`);
+        wrappedPageLogger.info(`Fetching wrapped data for user: ${user.userId}, year: ${WRAPPED_YEAR}`);
         const wrappedData = await getWrappedData(user.userId, WRAPPED_YEAR);
-        setData(wrappedData);
-        wrappedPageLogger.info(`Successfully fetched wrapped data for user: ${user.userId}`);
+        if (!cancelled) {
+          setData(wrappedData);
+          wrappedPageLogger.info(`Successfully fetched wrapped data for user: ${user.userId}, year: ${WRAPPED_YEAR}`);
+        }
       } catch (err) {
-        wrappedPageLogger.error(`Failed to fetch wrapped data: ${err}`);
-        setError("Failed to load your wrapped data. Please try again later.");
+        if (!cancelled) {
+          wrappedPageLogger.error(`Failed to fetch wrapped data: ${err}`);
+          setError("2025 Wrapped is not available for your account.");
+        }
       } finally {
-        const elapsed = Date.now() - startTime;
-        const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
+        if (!cancelled) {
+          const elapsed = Date.now() - startTime;
+          const remainingTime = Math.max(0, MIN_LOADING_TIME_MS - elapsed);
 
-        setTimeout(() => {
-          setIsLoading(false);
-        }, remainingTime);
+          loadingTimeout = setTimeout(() => {
+            if (!cancelled) {
+              setIsLoading(false);
+            }
+          }, remainingTime);
+        }
       }
     };
 
     fetchWrappedData();
-  }, []);
 
-  if (isLoading || !data) {
-    return <WrappedLoading />;
+    return () => {
+      cancelled = true;
+      if (loadingTimeout) {
+        clearTimeout(loadingTimeout);
+      }
+    };
+  }, [user.userId]);
+
+  if (isLoading) {
+    return <WrappedLoading year={WRAPPED_YEAR} />;
   }
 
-  if (error) {
+  if (error || !data) {
     return (
       <WrappedError
-        message={error}
+        message={error || "2025 Wrapped is not available for your account."}
         linkHref="/organiser/v2/dashboard"
         linkText="Return to Dashboard"
-        className="-mt-[var(--navbar-height)]"
       />
     );
   }
@@ -70,7 +87,7 @@ export default function WrappedPage() {
   return (
     <WrappedContent
       data={data}
-      className="-mt-[var(--navbar-height)]"
+      year={WRAPPED_YEAR}
       headerElements={
         <>
           <BackButton />

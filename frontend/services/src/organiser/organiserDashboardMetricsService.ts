@@ -1,4 +1,4 @@
-import { EventData, EventId, OrderId } from "@/interfaces/EventTypes";
+import { EventData, EventId } from "@/interfaces/EventTypes";
 import { Order, OrderAndTicketStatus, OrderAndTicketType } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { UserId } from "@/interfaces/UserTypes";
@@ -13,8 +13,7 @@ import {
   tryGetOrganiserEventsFromCache,
 } from "@/services/src/organiser/organiserEventsService";
 import { filterEventsStartingOnOrAfter } from "@/services/src/organiser/organiserLookback";
-import { getOrdersByIdsIfPresent } from "@/services/src/tickets/orderService";
-import { getTicketsPurchasedOnOrAfter } from "@/services/src/tickets/ticketService";
+import { getOrganiserRecentTicketsAndOrders } from "@/services/src/tickets/ticketService";
 import { calculateNetSales } from "@/services/src/tickets/ticketUtils/ticketUtils";
 import { Timestamp } from "firebase/firestore";
 
@@ -318,11 +317,11 @@ async function loadOrganiserDashboardMetrics(userId: UserId): Promise<OrganiserD
   const { events, hasAnyEvents } = await loadDashboardEvents(userId, since);
 
   const eventIds = events.map((event) => event.eventId);
-  const tickets = eventIds.length > 0 ? await getTicketsPurchasedOnOrAfter(eventIds, since) : [];
+  const { tickets, orders } =
+    eventIds.length > 0
+      ? await getOrganiserRecentTicketsAndOrders(eventIds, since)
+      : { tickets: [], orders: [] };
   const approvedTickets = tickets.filter(isApprovedTicket);
-
-  const orderIds = [...new Set(approvedTickets.map((ticket) => ticket.orderId))] as OrderId[];
-  const orders = orderIds.length > 0 ? await getOrdersByIdsIfPresent(orderIds) : [];
   const approvedOrders = orders.filter(isApprovedOrder);
 
   const recentOrderTicketsMap = buildOrderTicketsMap(approvedOrders, approvedTickets);

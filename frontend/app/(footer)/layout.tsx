@@ -96,7 +96,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         }}
       />
 
-      <div className="pb-[var(--footer-height)]">{children}</div>
+      {children}
 
       <Footer />
     </>

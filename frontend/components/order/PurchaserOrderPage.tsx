@@ -155,7 +155,7 @@ export default function PurchaserOrderPage() {
 
   if (error && !order) {
     return (
-      <div className="min-h-[calc(100vh-var(--footer-height)-4rem)] w-full bg-core-hover/30 px-4 py-16">
+      <div className="min-h-[calc(100vh-4rem)] w-full bg-core-hover/30 px-4 py-16">
         <div className="mx-auto max-w-2xl">
           <div className="mb-10 flex justify-center">
             <SportshubHomeLink priority imageClassName="h-9 w-auto" />
@@ -175,7 +175,7 @@ export default function PurchaserOrderPage() {
 
   if (!event) {
     return (
-      <div className="min-h-[calc(100vh-var(--footer-height)-4rem)] w-full bg-core-hover/30 px-4 py-10 sm:py-14">
+      <div className="min-h-[calc(100vh-4rem)] w-full bg-core-hover/30 px-4 py-10 sm:py-14">
         <div className="mx-auto max-w-2xl space-y-8">
           <div className="flex justify-center">
             <SportshubHomeLink priority imageClassName="h-10 w-auto" />
@@ -219,7 +219,7 @@ export default function PurchaserOrderPage() {
         : String(order.type);
 
   return (
-    <div className="min-h-[calc(100vh-var(--footer-height)-4rem)] w-full bg-core-hover/30 px-4 py-10 sm:py-14">
+    <div className="min-h-[calc(100vh-4rem)] w-full bg-core-hover/30 px-4 py-10 sm:py-14">
       <div className="mx-auto max-w-2xl space-y-8">
         <div className="flex flex-col items-center gap-6 text-center">
           <SportshubHomeLink priority imageClassName="h-10 w-auto" />

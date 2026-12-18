@@ -8,12 +8,8 @@ jest.mock("@/services/src/organiser/organiserEventsService", () => ({
   getOrganiserEventsStartingOnOrAfter: jest.fn(),
 }));
 
-jest.mock("@/services/src/tickets/orderService", () => ({
-  getOrdersByIdsIfPresent: jest.fn(),
-}));
-
 jest.mock("@/services/src/tickets/ticketService", () => ({
-  getTicketsPurchasedOnOrAfter: jest.fn(),
+  getOrganiserRecentTicketsAndOrders: jest.fn(),
 }));
 
 function eventWith(eventId: EventId, name: string): EventData {

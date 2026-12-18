@@ -22,7 +22,7 @@ export default function PublicFormResponsePreviewPage() {
   const responseId = paramString(params.responseId) as FormResponseId;
 
   return (
-    <div className="min-h-[calc(100vh-var(--footer-height))] bg-surface">
+    <div className="min-h-screen bg-surface">
       <FormResponder formId={formId} eventId={eventId} formResponseId={responseId} variant="compact" />
     </div>
   );

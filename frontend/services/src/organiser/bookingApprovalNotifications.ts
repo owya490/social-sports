@@ -4,8 +4,7 @@ import { Ticket } from "@/interfaces/TicketTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { DASHBOARD_LOOKBACK_SECONDS } from "@/services/src/organiser/organiserConstants";
 import { getOrganiserEventsStartingOnOrAfter } from "@/services/src/organiser/organiserEventsService";
-import { getOrdersByIdsIfPresent } from "@/services/src/tickets/orderService";
-import { getTicketsPurchasedOnOrAfter } from "@/services/src/tickets/ticketService";
+import { getOrganiserRecentTicketsAndOrders } from "@/services/src/tickets/ticketService";
 import { Timestamp } from "firebase/firestore";
 
 /** One booking still waiting for the organiser to accept or decline. */
@@ -55,18 +54,11 @@ export async function fetchBookingApprovalNotifications(userId: UserId): Promise
     return [];
   }
 
-  const tickets = await getTicketsPurchasedOnOrAfter(eventIds, since);
-  const orderIds = [
-    ...new Set(
-      tickets
-        .filter((ticket) => ticket.status === OrderAndTicketStatus.PENDING)
-        .map((ticket) => ticket.orderId)
-    ),
-  ];
-  if (orderIds.length === 0) {
+  const { tickets, orders } = await getOrganiserRecentTicketsAndOrders(eventIds, since);
+  const hasPendingTicket = tickets.some((ticket) => ticket.status === OrderAndTicketStatus.PENDING);
+  if (!hasPendingTicket) {
     return [];
   }
 
-  const orders = await getOrdersByIdsIfPresent(orderIds);
   return buildBookingApprovalNotifications(tickets, orders, events);
 }
