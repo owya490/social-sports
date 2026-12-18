@@ -27,10 +27,14 @@ record GooglePasses(ImpersonatedCredentials account, String issuer, HttpClient c
     private static final String API = "https://walletobjects.googleapis.com/walletobjects/v1/";
 
     static GooglePasses configured() throws IOException {
+        String issuer = Global.getEnv("GOOGLE_WALLET_ISSUER_ID");
+        if (issuer == null || !issuer.matches("[0-9]+")) {
+            throw new IllegalStateException("Missing or invalid Google Wallet issuer ID");
+        }
         String signer = "sportshub-wallet@" + Global.getEnv("PROJECT_NAME") + ".iam.gserviceaccount.com";
         var credentials = ImpersonatedCredentials.create(GoogleCredentials.getApplicationDefault(), signer,
                 List.of(), List.of("https://www.googleapis.com/auth/wallet_object.issuer"), 600);
-        return new GooglePasses(credentials, Global.getEnv("GOOGLE_WALLET_ISSUER_ID"), CLIENT);
+        return new GooglePasses(credentials, issuer, CLIENT);
     }
 
     String saveUrl(WalletOrder data) throws IOException, InterruptedException {

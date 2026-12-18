@@ -29,11 +29,34 @@ Keep secrets in Secret Manager. Configure the endpoint before enabling links in 
 
 ### Set up keyless Google Wallet signing
 
-1. Enable the Google Wallet API and IAM Service Account Credentials API in each project.
-2. Create `sportshub-wallet@PROJECT_ID.iam.gserviceaccount.com` with the actual project ID. Grant it Developer access in the Google Wallet issuer console. Use separate test and production issuers.
-3. Grant the wallet endpoint's Cloud Run runtime service account `roles/iam.serviceAccountTokenCreator` on that signer account only. Use a dedicated runtime identity to keep the permission separate from other functions.
-4. Cloud Run supplies Application Default Credentials. The endpoint impersonates the signer for a ten-minute Wallet API token and uses IAM to sign the save link. No Google private key file is needed.
-5. Verify saves with an authorised test user and request publishing access before public use. Repeat saves reuse existing Google records and retain their original details.
+Create an issuer in the [Google Pay & Wallet Console](https://pay.google.com/business/console/). Use separate issuers for test and production. For each environment, use the following project and [GitHub Actions repository variable](https://github.com/owya490/social-sports/settings/variables/actions).
+
+| Project | Numeric issuer ID variable |
+| --- | --- |
+| `socialsports-44162` | `GOOGLE_WALLET_DEV_ISSUER_ID` |
+| `socialsportsprod` | `GOOGLE_WALLET_PROD_ISSUER_ID` |
+
+1. Enable the APIs and create the signing account once per project. Change the project for production.
+
+   ```bash
+   PROJECT=socialsports-44162
+   SIGNER="sportshub-wallet@${PROJECT}.iam.gserviceaccount.com"
+   gcloud services enable walletobjects.googleapis.com iamcredentials.googleapis.com --project "$PROJECT"
+   gcloud iam service-accounts create sportshub-wallet --project "$PROJECT"
+   ```
+
+2. In the issuer console, invite the signing account email as a Developer. Add demo test accounts. Request publishing access before public use.
+3. Grant the wallet endpoint's runtime identity permission to impersonate the signer. Use a dedicated runtime identity where possible. The lookup below requires an existing endpoint. Before first deployment, use the intended runtime account email instead.
+
+   ```bash
+   RUNTIME=$(gcloud functions describe walletPassEndpoint --gen2 --region australia-southeast1 \
+     --project "$PROJECT" --format='value(serviceConfig.serviceAccountEmail)')
+   gcloud iam service-accounts add-iam-policy-binding "$SIGNER" --project "$PROJECT" \
+     --member="serviceAccount:${RUNTIME}" --role=roles/iam.serviceAccountTokenCreator
+   ```
+
+4. Set the numeric issuer ID variable and deploy again. Actions passes it to the wallet endpoint as `GOOGLE_WALLET_ISSUER_ID`. Cloud Run uses its runtime credentials for short-lived tokens and IAM signing. No Google private key file is needed.
+5. Test with an approved order. Repeat saves reuse existing Google records. An absent issuer ID allows Apple deployment but Google links will return an unavailable response. Configure Google before sending those links to customers.
 
 ### GitHub Actions and Apple Wallet
 
@@ -43,7 +66,7 @@ Enable Secret Manager in each target project. The deploy identity needs permissi
 
 After merge and operator approval, open **Actions → Deploy cloud functions to Cloud Run and Firebase → Run workflow** on `master`. A manual run deploys only the development wallet endpoint. It skips the email functions, payment handlers, schedulers, Firebase and production. If email links are already live, rotate the signing secret in a full release so the senders and endpoint use the same version.
 
-For automatic releases on pushes to `master`, set the repository variable `WALLET_ROLLOUT` to `dev` for development only or `all` for both projects. This deploys the endpoint first and binds the email secrets to the existing email senders. Leaving it unset skips wallet updates and preserves any existing bindings. Removing this variable does not revoke credentials or disable existing links.
+Each deployment triggered by a push to `master` releases the wallet endpoint in both projects before the email functions. Configure Secret Manager permissions and all four GitHub secrets before merging. A failed wallet deployment stops subsequent Java deployment steps for that environment.
 
 ### Rollout
 

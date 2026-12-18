@@ -157,7 +157,16 @@ public class WalletTest {
         try (var env = mockStatic(Global.class); var adc = mockStatic(GoogleCredentials.class)) {
             env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsportsprod");
             adc.when(GoogleCredentials::getApplicationDefault).thenReturn(runtime);
-            var account = GooglePasses.configured().account();
+            try {
+                GooglePasses.configured();
+                fail("Missing issuer should stop the request before authentication");
+            } catch (IllegalStateException expected) {
+                adc.verifyNoInteractions();
+            }
+            env.when(() -> Global.getEnv("GOOGLE_WALLET_ISSUER_ID")).thenReturn("123456789");
+            var google = GooglePasses.configured();
+            assertEquals("123456789", google.issuer());
+            var account = google.account();
             assertEquals("sportshub-wallet@socialsportsprod.iam.gserviceaccount.com", account.getAccount());
             assertSame(runtime, account.getSourceCredentials());
         }
