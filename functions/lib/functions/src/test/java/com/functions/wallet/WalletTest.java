@@ -135,6 +135,22 @@ public class WalletTest {
     }
 
     @Test
+    public void appleUsesThePlaceNameWhenTheAddressFollowsIt() {
+        assertEquals("Blacktown Sports Centre", ApplePasses.shortVenue(
+                "Blacktown Sports Centre, 10 Main St, Blacktown NSW 2148, Australia"));
+        assertEquals("Court 2 West", ApplePasses.shortVenue(" Court 2 West "));
+    }
+
+    @Test
+    public void appleShortensCityAndPostcodeSuffixes() {
+        assertEquals("15a Day Road Cheltenham", ApplePasses.shortVenue("15a Day Road Cheltenham Sydney NSW 2119"));
+        assertEquals("Court 2", ApplePasses.shortVenue("Court 2 Sydney"));
+        assertEquals("Blacktown", ApplePasses.shortVenue("Blacktown 2148, Australia"));
+        assertEquals("Sydney Olympic Park", ApplePasses.shortVenue("Sydney Olympic Park 2127"));
+        assertEquals("North Sydney", ApplePasses.shortVenue("North Sydney 2060"));
+    }
+
+    @Test
     public void appleBundleContainsIndividuallySignedPasses() throws Exception {
         var pair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
         var name = new X500Principal("CN=Test,UID=pass.example.test,OU=TEAM123456");
@@ -178,7 +194,7 @@ public class WalletTest {
         assertEquals("EVENT", fields.at("/secondaryFields/0/label").asText());
         assertEquals("Volleyball", fields.at("/secondaryFields/0/value").asText());
         assertEquals("VENUE", fields.at("/auxiliaryFields/0/label").asText());
-        assertEquals(data.event().getLocation(), fields.at("/auxiliaryFields/0/value").asText());
+        assertEquals("15a Day Road", fields.at("/auxiliaryFields/0/value").asText());
         assertEquals("TIME", fields.at("/auxiliaryFields/1/label").asText());
         assertEquals("7:00 PM", fields.at("/auxiliaryFields/1/value").asText());
         assertEquals(1, fields.at("/auxiliaryFields/1/row").asInt());

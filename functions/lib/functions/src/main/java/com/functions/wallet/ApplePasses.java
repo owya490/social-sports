@@ -150,7 +150,7 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         var eventField = field("event", event.getName());
         var auxiliary = new ArrayList<Map<String, ?>>();
         if (event.getLocation() != null && !event.getLocation().isBlank()) {
-            auxiliary.add(field("venue", event.getLocation()));
+            auxiliary.add(field("venue", shortVenue(event.getLocation())));
         }
         int row = auxiliary.isEmpty() ? 0 : 1;
         auxiliary.add(Map.of("key", "time", "label", "TIME", "value", TIME.format(start),
@@ -167,6 +167,15 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
                 "auxiliaryFields", auxiliary,
                 "backFields", details(data, ticket, profileUrl)));
         return pass;
+    }
+
+    static String shortVenue(String location) {
+        // The event form stores the place name followed by a comma and the full address.
+        String name = location.split(",", 2)[0].strip();
+        if (name.isEmpty()) return location.strip();
+        // Older addresses can include the city and postcode without commas.
+        return name.replaceFirst("(?i)\\s+[0-9]{4}(?:\\s+Australia)?$", "")
+                .replaceFirst("(?i)(?<!\\b(?:North|South|East|West))\\s+Sydney(?:\\s+NSW)?(?:\\s+Australia)?$", "");
     }
 
     private static List<Map<String, String>> details(WalletOrder data, Ticket ticket, String profileUrl) {
