@@ -26,7 +26,9 @@ public final class WalletPassEndpoint implements HttpFunction {
         String id = request.getFirstQueryParameter("orderId").orElse("");
         String platform = request.getFirstQueryParameter("platform").orElse("");
         String token = request.getFirstQueryParameter("token").orElse("");
-        if (!WalletLinks.valid(id, platform, token)) {
+        WalletLinks.Validation validation = WalletLinks.validate(id, platform, token);
+        if (validation != WalletLinks.Validation.VALID) {
+            logger.warn("Wallet request rejected reason={}", validation);
             unavailable(response, 403);
             return;
         }

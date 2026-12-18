@@ -67,6 +67,25 @@ public class WalletTest {
     }
 
     @Test
+    public void validationReportsSafeFailureReasons() {
+        String token = "a".repeat(43);
+        try (var env = mockStatic(Global.class)) {
+            assertEquals(WalletLinks.Validation.INVALID_ORDER_ID, WalletLinks.validate("", "apple", token));
+            assertEquals(WalletLinks.Validation.INVALID_PLATFORM, WalletLinks.validate(ID, "other", token));
+            assertEquals(WalletLinks.Validation.INVALID_TOKEN_FORMAT, WalletLinks.validate(ID, "apple", "bad"));
+            assertEquals(WalletLinks.Validation.MISSING_PROJECT_NAME, WalletLinks.validate(ID, "apple", token));
+            env.when(() -> Global.getEnv("PROJECT_NAME")).thenReturn("socialsports-44162");
+            assertEquals(WalletLinks.Validation.MISSING_SIGNING_SECRET, WalletLinks.validate(ID, "apple", token));
+            env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn("short");
+            assertEquals(WalletLinks.Validation.SHORT_SIGNING_SECRET, WalletLinks.validate(ID, "apple", token));
+            env.when(() -> Global.getEnv("WALLET_LINK_SIGNING_SECRET")).thenReturn("s".repeat(32));
+            assertEquals(WalletLinks.Validation.SIGNATURE_MISMATCH, WalletLinks.validate(ID, "apple", token));
+            String signed = WalletLinks.forOrder(ID, "https://example.org").orElseThrow().orderLink().split("#wallet=")[1];
+            assertEquals(WalletLinks.Validation.VALID, WalletLinks.validate(ID, "apple", signed));
+        }
+    }
+
+    @Test
     public void emailProofWorksForBothWalletsAndOnlyForTheSignedOrder() {
         String orderLink = "https://example.org/order/" + ID;
         try (var env = mockStatic(Global.class)) {
@@ -246,7 +265,7 @@ public class WalletTest {
         try (var links = mockStatic(WalletLinks.class);
              var orders = mockStatic(WalletOrder.class);
              var provider = mockStatic(GooglePasses.class)) {
-            links.when(() -> WalletLinks.valid(ID, "google", "proof")).thenReturn(true);
+            links.when(() -> WalletLinks.validate(ID, "google", "proof")).thenReturn(WalletLinks.Validation.VALID);
             orders.when(() -> WalletOrder.load(ID)).thenReturn(Optional.of(data));
             provider.when(GooglePasses::configured).thenReturn(google);
 
