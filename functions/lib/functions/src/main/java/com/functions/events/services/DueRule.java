@@ -3,6 +3,7 @@ package com.functions.events.services;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import com.functions.events.models.RecurrenceDate;
@@ -17,6 +18,8 @@ import com.functions.events.utils.RecurrenceScheduleTimes;
  * the series base event.
  */
 public final class DueRule {
+    private static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
+
     private DueRule() {
     }
 
@@ -55,12 +58,25 @@ public final class DueRule {
     }
 
     /**
-     * A missed date on the day after its create date: the one day the cron reports it.
+     * A missed date on the day after its create date: the one day the cron reports it. Report an ERROR,
+     * or a WARN when {@link #isExpiredAtCreate} is true.
      */
     public static boolean isFirstMissedDay(RecurrenceSchedule schedule, boolean recurrenceEnabled, LocalDate date,
             LocalDate today) {
         return isMissed(schedule, recurrenceEnabled, date, today)
                 && today.equals(createDate(schedule, date).plusDays(1));
+    }
+
+    /**
+     * The registration deadline had passed when the cron started on the create date, so the cron could
+     * never create this date. A first missed day of such a date is a WARN, not an ERROR, because no
+     * cron fault caused it.
+     */
+    public static boolean isExpiredAtCreate(RecurrenceSchedule schedule, LocalDate date,
+            Duration registrationDeadlineOffset) {
+        Instant createDayStart = createDate(schedule, date).atStartOfDay(CRON_ZONE).toInstant();
+        return !RecurrenceScheduleTimes.registrationDeadline(schedule, date, registrationDeadlineOffset)
+                .isAfter(createDayStart);
     }
 
     public static List<LocalDate> dueDates(RecurrenceSchedule schedule, boolean recurrenceEnabled,

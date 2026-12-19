@@ -89,6 +89,28 @@ public class DueRuleTest {
     }
 
     @Test
+    public void isExpiredAtCreateWhenDeadlineIsNotAfterCreateDayStart() {
+        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
+        // 00:00 Sydney on the create date, 15 December, is 2026-12-14T13:00:00Z.
+        Duration deadlineAtCreateDayStart = Duration.between(START, CRON_RUN);
+
+        assertFalse(DueRule.isExpiredAtCreate(schedule, DATE, Duration.ZERO));
+        assertTrue(DueRule.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart));
+        assertFalse(DueRule.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart.plusSeconds(1)));
+    }
+
+    @Test
+    public void firstMissedDayOfDateExpiredAtCreateIsAWarning() {
+        // The deadline is 7 days before the start, so the date expired before its create date.
+        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
+        Duration sevenDaysBefore = Duration.ofDays(-7);
+
+        assertFalse(DueRule.isDue(schedule, true, DATE, sevenDaysBefore, CREATE_DATE, CRON_RUN));
+        assertTrue(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
+        assertTrue(DueRule.isExpiredAtCreate(schedule, DATE, sevenDaysBefore));
+    }
+
+    @Test
     public void listsDueAndFirstMissedDatesInDateOrder() {
         RecurrenceSchedule schedule = schedule(Map.of(
                 "2026-12-28", scheduled(),
