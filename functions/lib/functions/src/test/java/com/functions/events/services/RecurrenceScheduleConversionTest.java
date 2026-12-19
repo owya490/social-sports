@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -120,6 +121,7 @@ public class RecurrenceScheduleConversionTest {
         // A save recomputes allRecurrences from one period after the first date.
         RecurrenceTemplate series = series(weekly("2026-12-28T07:00:00Z", 8),
                 Map.of("2026-12-21 18:00:00 GMT+11", "event-1"));
+        series.getEventData().setStartDate(at("2026-12-21T07:00:00Z"));
 
         RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
@@ -325,6 +327,96 @@ public class RecurrenceScheduleConversionTest {
     }
 
     @Test
+    public void holdsSeriesWhoseDriftedStartTimeCrossesMidnight() {
+        // Created at Monday 23:30 AEST; the latest session is Tuesday 00:30 AEDT, the same UTC time.
+        RecurrenceTemplate series = series(weekly("2026-09-21T13:30:00Z", 30), Map.of(
+                "2026-09-21 23:30:00 GMT+10", "event-1",
+                "2026-09-28 23:30:00 GMT+10", "event-2",
+                "2026-10-06 00:30:00 GMT+11", "event-3"));
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series),
+                Map.of("event-1", LIVE, "event-2", LIVE, "event-3", LIVE), LocalDate.of(2026, 10, 2));
+
+        assertHeld(HoldReason.DRIFT_ACROSS_MIDNIGHT, result);
+    }
+
+    @Test
+    public void holdsSeriesWithTwoKeysForOneEvent() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of(
+                "2026-12-21 19:00:00 GMT+11", "event-1",
+                "2026-12-28 19:00:00 GMT+11", "event-1"));
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of("event-1", LIVE),
+                LocalDate.of(2026, 12, 25));
+
+        assertHeld(HoldReason.INVALID_DATA, result);
+    }
+
+    @Test
+    public void holdsSeriesWithEmptyAllRecurrencesEntry() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        series = series.toBuilder().recurrenceData(series.getRecurrenceData().toBuilder()
+                .allRecurrences(Arrays.asList(at("2026-12-21T08:00:00Z"), null)).build()).build();
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of(), LocalDate.of(2026, 12, 19));
+
+        assertHeld(HoldReason.INVALID_DATA, result);
+    }
+
+    @Test
+    public void holdsSeriesWithTwoAllRecurrencesEntriesOnOneDate() {
+        RecurrenceTemplate series = series(timestamps("2026-12-21T08:00:00Z", "2026-12-21T09:00:00Z"), Map.of());
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of(), LocalDate.of(2026, 12, 19));
+
+        assertHeld(HoldReason.INVALID_DATA, result);
+    }
+
+    @Test
+    public void holdsSeriesWithMissingRequiredFields() {
+        RecurrenceTemplate valid = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        NewEventData noStartDate = new NewEventData();
+        noStartDate.setLocation(SYDNEY_LOCATION);
+        for (RecurrenceTemplate series : List.of(
+                valid.toBuilder().eventData(null).build(),
+                valid.toBuilder().eventData(noStartDate).build(),
+                valid.toBuilder().recurrenceData(null).build(),
+                valid.toBuilder().recurrenceData(valid.getRecurrenceData().toBuilder()
+                        .createDaysBefore(null).build()).build())) {
+            Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of(),
+                    LocalDate.of(2026, 12, 19));
+
+            assertHeld(HoldReason.INVALID_DATA, result);
+        }
+    }
+
+    @Test
+    public void convertsSeriesWithoutPastOrAllRecurrences() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 1), Map.of());
+        series = series.toBuilder().recurrenceData(series.getRecurrenceData().toBuilder()
+                .allRecurrences(null).pastRecurrences(null).build()).build();
+
+        RecurrenceSchedule schedule = convert(series, Map.of(), LocalDate.of(2026, 12, 19));
+
+        assertEquals(Map.of(), schedule.getDates());
+        assertEquals("19:00", schedule.getStartTime());
+        assertNull(schedule.getLastPattern().getStartDate());
+    }
+
+    @Test
+    public void keepsLaterDeletedSessionWhenTwoDeletedSessionsShareADate() {
+        RecurrenceTemplate series = series(weekly("2026-12-22T08:00:00Z", 2), Map.of(
+                "2026-12-22 18:00:00 GMT+11", "event-1",
+                "2026-12-22 19:00:00 GMT+11", "event-2"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", DELETED, "event-2", DELETED),
+                LocalDate.of(2026, 12, 25));
+
+        assertEquals(RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("event-2").build(),
+                schedule.getDates().get("2026-12-22"));
+    }
+
+    @Test
     public void holdsSeriesWithMoreThanOneCopy() {
         RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
 
@@ -357,6 +449,7 @@ public class RecurrenceScheduleConversionTest {
                 "Club, Auckland 1010, New Zealand",
                 "Club NSW, Auckland 1010, New Zealand",
                 "Some hall in Sydney",
+                "Lord Howe Island NSW 2898, Australia",
                 "")) {
             RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
             series.getEventData().setLocation(location);

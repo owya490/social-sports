@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -39,7 +40,7 @@ import com.google.cloud.Timestamp;
 public final class RecurrenceScheduleConversion {
     static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final DateTimeFormatter PAST_RECURRENCE_KEY_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss O");
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss O", Locale.ROOT);
     private static final Duration DAYLIGHT_SAVING_SHIFT = Duration.ofHours(1);
     private static final long FIRST_VERSION = 1L;
 
@@ -52,6 +53,8 @@ public final class RecurrenceScheduleConversion {
     private static final List<String> DAYLIGHT_SAVING_STATES = List.of(
             "NSW", "ACT", "VIC", "TAS", "SA",
             "New South Wales", "Australian Capital Territory", "Victoria", "Tasmania", "South Australia");
+    // Lord Howe Island is in NSW but shifts its clocks by 30 minutes, so Sydney time does not fit it.
+    private static final Pattern LORD_HOWE_ISLAND = Pattern.compile("Lord Howe Island|\\bNSW\\s+2898\\b");
 
     private RecurrenceScheduleConversion() {
     }
@@ -68,6 +71,7 @@ public final class RecurrenceScheduleConversion {
         TWO_SESSIONS_ON_ONE_DATE,
         NO_DAYLIGHT_SAVING,
         START_TIME_MISMATCH,
+        DRIFT_ACROSS_MIDNIGHT,
         MISSING_SESSION,
         INVALID_DATA
     }
@@ -113,6 +117,7 @@ public final class RecurrenceScheduleConversion {
         }
 
         List<PastRecurrence> pastRecurrences = new ArrayList<>();
+        Set<String> pastEventIds = new HashSet<>();
         Map<String, String> pastRecurrenceMap = recurrenceData.getPastRecurrences() == null
                 ? Map.of() : recurrenceData.getPastRecurrences();
         for (Map.Entry<String, String> entry : pastRecurrenceMap.entrySet()) {
@@ -125,6 +130,9 @@ public final class RecurrenceScheduleConversion {
             SessionLocation location = entry.getValue() == null ? null : sessions.get(entry.getValue());
             if (location == null) {
                 return Result.held(HoldReason.MISSING_SESSION, "event " + entry.getValue() + " for " + entry.getKey());
+            }
+            if (!pastEventIds.add(entry.getValue())) {
+                return Result.held(HoldReason.INVALID_DATA, "event " + entry.getValue() + " has more than one key");
             }
             pastRecurrences.add(new PastRecurrence(entry.getKey(), keyTime.toInstant(), entry.getValue(), location));
         }
@@ -143,6 +151,12 @@ public final class RecurrenceScheduleConversion {
                         + latestStartTime + ", series eventData.startDate starts at " + startTime
                         + " (Sydney time)");
             }
+            // A drifted start time on the other side of midnight would move every date to another weekday.
+            if (Math.abs(Duration.between(startTime, latestStartTime).toMinutes()) > DAYLIGHT_SAVING_SHIFT.toMinutes()) {
+                return Result.held(HoldReason.DRIFT_ACROSS_MIDNIGHT, "latest session " + latest.key() + " starts at "
+                        + latestStartTime + ", series eventData.startDate starts at " + startTime
+                        + " (Sydney time)");
+            }
             startTime = latestStartTime;
         }
 
@@ -152,6 +166,9 @@ public final class RecurrenceScheduleConversion {
         List<Timestamp> allRecurrences = recurrenceData.getAllRecurrences() == null
                 ? List.of() : recurrenceData.getAllRecurrences();
         for (Timestamp recurrence : allRecurrences) {
+            if (recurrence == null) {
+                return Result.held(HoldReason.INVALID_DATA, "allRecurrences has an empty entry");
+            }
             String key = TimeUtils.getTimestampStringFromTimezone(recurrence, SYDNEY);
             if (allRecurrenceKeys.add(key) && !pastRecurrenceKeys.contains(key)) {
                 uncreatedRecurrences.add(recurrence);
@@ -222,7 +239,8 @@ public final class RecurrenceScheduleConversion {
             return false;
         }
         Matcher matcher = AUSTRALIAN_STATE.matcher(location);
-        return matcher.find() && DAYLIGHT_SAVING_STATES.contains(matcher.group(1));
+        return matcher.find() && DAYLIGHT_SAVING_STATES.contains(matcher.group(1))
+                && !LORD_HOWE_ISLAND.matcher(location).find();
     }
 
     /**
