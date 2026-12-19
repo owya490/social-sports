@@ -1,0 +1,349 @@
+package com.functions.events.services;
+
+import static com.functions.events.services.RecurringEventsIntegrationTest.clearEmulator;
+import static com.functions.events.services.RecurringEventsIntegrationTest.setStaticDb;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.MockedStatic;
+
+import com.functions.emails.EmailService;
+import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
+import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
+import com.functions.events.repositories.CustomEventLinksRepository;
+import com.functions.firebase.services.FirebaseService;
+import com.functions.global.exceptions.AuthorizationException;
+import com.functions.global.exceptions.NotFoundException;
+import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.FirestoreOptions;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.UserRecord;
+
+public class RecurrenceSessionDeleteIntegrationTest {
+    private static final String PROJECT_ID = "recurrence-session-delete-test";
+    private static final String OWNER = "organiser-1";
+    private static final String SERIES_ID = "series-1";
+    private static final String EVENT_ID = "event-1";
+    private static final String NEXT_ID = "event-2";
+    private static final String EVENT = "Events/Active/Public/" + EVENT_ID;
+    private static final String NEXT = "Events/Active/Private/" + NEXT_ID;
+    private static final String ARCHIVE = "DeletedEvents/" + EVENT_ID;
+    private static final String SERIES = "RecurringEvents/Active/Public/" + SERIES_ID;
+    private static final String PRIVATE_USER = "Users/Active/Private/" + OWNER;
+    private static final String PUBLIC_USER = "Users/Active/Public/" + OWNER;
+    private static final String METADATA = "EventsMetadata/" + EVENT_ID;
+    private static final String LINK = "CustomLinks/Events/" + OWNER + "/link";
+    private static final String DATE = "2027-01-04";
+    private static final String NEXT_DATE = "2027-01-11";
+    private static final String KEY = DATE + " 19:00:00 GMT+11";
+    private static final String NEXT_KEY = NEXT_DATE + " 19:00:00 GMT+11";
+    private static final Timestamp START = Timestamp.parseTimestamp(DATE + "T08:00:00Z");
+    private static final Timestamp NEXT_START = Timestamp.parseTimestamp(NEXT_DATE + "T08:00:00Z");
+    private static final Instant NOW = Instant.parse("2027-01-03T01:02:03.123456Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    private static Firestore db;
+    private final Map<Class<?>, Object> previousHandles = new HashMap<>();
+    private MockedStatic<FirebaseAuth> authFactory;
+    private MockedStatic<EmailService> emails;
+
+    @Before
+    public void setUp() throws Exception {
+        String emulator = System.getenv("FIRESTORE_EMULATOR_HOST");
+        assumeTrue("Requires the local Firestore emulator", emulator != null);
+        if (!emulator.matches("(localhost|127\\.0\\.0\\.1):[0-9]+")) {
+            throw new IllegalStateException("Integration tests require a localhost emulator");
+        }
+        if (db == null) {
+            db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
+        }
+        clearEmulator(emulator, PROJECT_ID);
+        for (Class<?> holder : List.of(FirebaseService.class, CustomEventLinksRepository.class)) {
+            previousHandles.put(holder, setStaticDb(holder, db));
+        }
+        authFactory = mockStatic(FirebaseAuth.class);
+        FirebaseAuth auth = mock(FirebaseAuth.class);
+        UserRecord user = mock(UserRecord.class);
+        authFactory.when(FirebaseAuth::getInstance).thenReturn(auth);
+        when(auth.getUser(OWNER)).thenReturn(user);
+        when(user.getEmail()).thenReturn("login@example.com");
+        emails = mockStatic(EmailService.class);
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW)).thenReturn(true);
+        db.document(PRIVATE_USER).set(Map.of("recurrenceTemplates", List.of(SERIES_ID),
+                "organiserEvents", List.of(EVENT_ID, NEXT_ID), "deletedEvents", List.of("old"),
+                "contactInformation", Map.of("email", "contact@example.com"))).get();
+        db.document(PUBLIC_USER).set(Map.of("publicUpcomingOrganiserEvents", List.of(EVENT_ID, NEXT_ID))).get();
+        db.document(METADATA).set(Map.of("organiserId", OWNER, "orderIds", List.of(), "unknown", "keep")).get();
+        db.document(LINK).set(Map.of("type", "recurring", "referenceId", SERIES_ID, "eventReference", EVENT_ID)).get();
+    }
+
+    @After
+    public void tearDown() throws Exception {
+        if (emails != null) {
+            emails.close();
+        }
+        if (authFactory != null) {
+            authFactory.close();
+        }
+        for (var previous : previousHandles.entrySet()) {
+            setStaticDb(previous.getKey(), previous.getValue());
+        }
+    }
+
+    @Test
+    public void archivesSessionCancelsDateAndRepointsLink() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(NEXT).set(Map.of("startDate", NEXT_START)).get();
+        Map<String, Object> expectedArchive = new HashMap<>(snapshot(EVENT).getData());
+        expectedArchive.put("userEmail", "contact@example.com");
+        expectedArchive.put("deletedAt", "2027-01-03T01:02:03.123Z");
+        DocumentSnapshot metadata = snapshot(METADATA);
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW)).thenAnswer(call -> {
+            assertTrue(snapshot(ARCHIVE).exists());
+            assertFalse(snapshot(EVENT).exists());
+            return true;
+        });
+
+        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+
+        assertEquals(expectedArchive, snapshot(ARCHIVE).getData());
+        assertFalse(snapshot(EVENT).exists());
+        assertEquals(List.of(NEXT_ID), snapshot(PRIVATE_USER).get("organiserEvents"));
+        assertEquals(List.of("old", EVENT_ID), snapshot(PRIVATE_USER).get("deletedEvents"));
+        assertEquals(List.of(NEXT_ID), snapshot(PUBLIC_USER).get("publicUpcomingOrganiserEvents"));
+        assertEquals(metadata.getUpdateTime(), snapshot(METADATA).getUpdateTime());
+        DocumentSnapshot saved = snapshot(SERIES);
+        assertEquals("CANCELLED", saved.getString("schedule.dates." + DATE + ".status"));
+        assertEquals(EVENT_ID, saved.getString("schedule.dates." + DATE + ".eventId"));
+        assertEquals(Long.valueOf(2L), saved.getLong("schedule.version"));
+        assertEquals(List.of(NEXT_START), saved.get("recurrenceData.allRecurrences"));
+        assertEquals(Map.of(NEXT_KEY, NEXT_ID), saved.get("recurrenceData.pastRecurrences"));
+        assertEquals("keep", saved.getString("unknownTop"));
+        assertEquals("keep", saved.getString("eventData.unknown"));
+        assertEquals("keep", saved.getString("recurrenceData.unknown"));
+        assertEquals(NEXT_ID, snapshot(LINK).getString("eventReference"));
+        emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW));
+    }
+
+    @Test
+    public void findsOldSessionWithoutBacklinkAndClearsLinkWithNoLiveTarget() throws Exception {
+        seedEvent(OWNER, null);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(PRIVATE_USER).update("contactInformation", Map.of()).get();
+        db.document(PUBLIC_USER).update("publicUpcomingOrganiserEvents", List.of(NEXT_ID)).get();
+        DocumentSnapshot publicUser = snapshot(PUBLIC_USER);
+
+        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+
+        assertEquals("CANCELLED", snapshot(SERIES).getString("schedule.dates." + DATE + ".status"));
+        assertEquals("login@example.com", snapshot(ARCHIVE).getString("userEmail"));
+        assertNull(snapshot(LINK).getString("eventReference"));
+        assertEquals(publicUser.getUpdateTime(), snapshot(PUBLIC_USER).getUpdateTime());
+    }
+
+    @Test
+    public void ignoresBacklinkThatDoesNotNameTheSession() throws Exception {
+        seedEvent(OWNER, "stale-series");
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+    }
+
+    @Test
+    public void rejectsForgedBacklinkToAnotherOrganisersSeries() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series("other-organiser", true)).get();
+        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of()).get();
+        assertRejectedWithoutWrites(AuthorizationException.class);
+    }
+
+    @Test
+    public void rejectsWrongEventOwner() throws Exception {
+        seedEvent("other-organiser", SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertRejectedWithoutWrites(AuthorizationException.class);
+    }
+
+    @Test
+    public void rejectsNonSeriesEvent() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        assertRejectedWithoutWrites(NotFoundException.class);
+    }
+
+    @Test
+    public void rejectsHeldSeries() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(SERIES).update("recurrenceData.pastRecurrences",
+                Map.of(KEY, EVENT_ID, NEXT_KEY, "event-created-by-old-cron")).get();
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+    }
+
+    @Test
+    public void rejectsArchivedSessionRetryWhenSeriesIsHeld() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        db.document(SERIES).update("recurrenceData.pastRecurrences",
+                Map.of(NEXT_KEY, "event-created-by-old-cron")).get();
+        emails.clearInvocations();
+
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+    }
+
+    @Test
+    public void rejectsAmbiguousSeriesEvenWhenBacklinkMatches() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        String other = "RecurringEvents/InActive/Private/series-2";
+        db.document(other).set(series(OWNER, true)).get();
+        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID, "series-2")).get();
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class, other);
+    }
+
+    @Test
+    public void rejectsSeveralDatesNamingTheEvent() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(SERIES).update("schedule.dates." + NEXT_DATE, Map.of("status", "CANCELLED", "eventId", EVENT_ID)).get();
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+    }
+
+    @Test
+    public void rejectsASecondCopyOfTheMatchingSeries() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        String duplicate = "RecurringEvents/InActive/Private/" + SERIES_ID;
+        db.document(duplicate).set(Map.of("eventData", Map.of("organiserId", OWNER))).get();
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class, duplicate);
+    }
+
+    @Test
+    public void abortsWhenASeriesCannotBeReadDuringTheScan() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        String unreadable = "RecurringEvents/Active/Public/unreadable";
+        db.document(unreadable).set(Map.of("schedule", "invalid")).get();
+        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID, "unreadable")).get();
+        assertRejectedWithoutWrites(RuntimeException.class, unreadable);
+    }
+
+    @Test
+    public void archivesSessionFromUnconvertedSeriesWithoutWritingSeriesOrLink() throws Exception {
+        seedEvent(OWNER, null);
+        db.document(SERIES).set(series(OWNER, false)).get();
+        DocumentSnapshot series = snapshot(SERIES);
+        DocumentSnapshot link = snapshot(LINK);
+
+        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+
+        assertTrue(snapshot(ARCHIVE).exists());
+        assertFalse(snapshot(EVENT).exists());
+        assertEquals(series.getUpdateTime(), snapshot(SERIES).getUpdateTime());
+        assertEquals(link.getUpdateTime(), snapshot(LINK).getUpdateTime());
+    }
+
+    @Test
+    public void retrySendsEmailsAgainWithoutWriting() throws Exception {
+        assertRetrySendsEmailsWithoutWrites(true);
+    }
+
+    @Test
+    public void unconvertedSeriesRetrySendsEmailsAgainWithoutWriting() throws Exception {
+        assertRetrySendsEmailsWithoutWrites(false);
+    }
+
+    private void assertRetrySendsEmailsWithoutWrites(boolean converted) throws Exception {
+        seedEvent(OWNER, converted ? SERIES_ID : null);
+        db.document(SERIES).set(series(OWNER, converted)).get();
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW))
+                .thenReturn(false, true);
+        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, false), delete());
+        Map<String, Timestamp> before = updateTimes();
+
+        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+
+        assertEquals(before, updateTimes());
+        emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW), times(2));
+    }
+
+    private void assertRejectedWithoutWrites(Class<? extends Exception> expected, String... extra) throws Exception {
+        Map<String, Timestamp> before = updateTimes(extra);
+        try {
+            delete();
+            fail("Expected " + expected.getSimpleName());
+        } catch (Exception e) {
+            if (!expected.isInstance(e)) {
+                throw e;
+            }
+        }
+        assertEquals(before, updateTimes(extra));
+        emails.verifyNoInteractions();
+    }
+
+    private static Map<String, Timestamp> updateTimes(String... extra) throws Exception {
+        Map<String, Timestamp> times = new HashMap<>();
+        for (String path : List.of(EVENT, ARCHIVE, SERIES, PRIVATE_USER, PUBLIC_USER, METADATA, LINK)) {
+            times.put(path, snapshot(path).getUpdateTime());
+        }
+        for (String path : extra) {
+            times.put(path, snapshot(path).getUpdateTime());
+        }
+        return times;
+    }
+
+    private static DeleteRecurrenceSessionResponse delete() throws Exception {
+        return RecurringEventsService.deleteRecurrenceSession(new DeleteRecurrenceSessionRequest(EVENT_ID), OWNER, CLOCK);
+    }
+
+    private static DocumentSnapshot snapshot(String path) throws Exception {
+        return db.document(path).get().get();
+    }
+
+    private static void seedEvent(String owner, String backlink) throws Exception {
+        Map<String, Object> event = new HashMap<>(Map.of("organiserId", owner, "isActive", true,
+                "name", "Weekly social", "price", 1500, "startDate", START, "unknownEventField", List.of("keep")));
+        if (backlink != null) {
+            event.put("recurrenceTemplateId", backlink);
+        }
+        db.document(EVENT).set(event).get();
+    }
+
+    private static Map<String, Object> series(String owner, boolean converted) {
+        var series = new HashMap<String, Object>();
+        series.put("eventData", Map.of("organiserId", owner, "startDate", START, "unknown", "keep",
+                "endDate", Timestamp.parseTimestamp(DATE + "T09:30:00Z"),
+                "registrationDeadline", Timestamp.parseTimestamp(DATE + "T07:00:00Z")));
+        series.put("recurrenceData", Map.of("allRecurrences", List.of(START, NEXT_START),
+                "pastRecurrences", Map.of(KEY, EVENT_ID, NEXT_KEY, NEXT_ID), "unknown", "keep"));
+        series.put("unknownTop", "keep");
+        if (converted) {
+            series.put("schedule", Map.of("dates", Map.of(
+                    DATE, Map.of("status", "CREATED", "eventId", EVENT_ID),
+                    NEXT_DATE, Map.of("status", "CREATED", "eventId", NEXT_ID)),
+                    "startTime", "19:00", "timeZone", "Australia/Sydney", "createDaysBefore", 2L, "version", 1L));
+        }
+        return series;
+    }
+}

@@ -298,6 +298,20 @@ public class EventsRepository {
     public record StoredEvent(Timestamp startDate, boolean live, boolean deleted) {
     }
 
+    public static List<DocumentSnapshot> readEventCopiesInTransaction(Collection<String> eventIds,
+            boolean includeArchive, Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return List.of();
+        }
+        DocumentReference[] refs = eventRefs(eventIds, includeArchive);
+        ApiFuture<List<DocumentSnapshot>> snapshots = includeArchive
+                ? transaction.getAll(refs)
+                : transaction.getAll(refs, FieldMask.of("startDate"));
+        return snapshots.get().stream()
+                .filter(DocumentSnapshot::exists)
+                .toList();
+    }
+
     /**
      * Reads the four live paths and DeletedEvents of each event in one read of the transaction.
      *
@@ -308,16 +322,8 @@ public class EventsRepository {
         if (eventIds.isEmpty()) {
             return Map.of();
         }
-        Firestore db = FirebaseService.getFirestore();
-        List<DocumentReference> refs = new ArrayList<>();
-        for (String eventId : eventIds) {
-            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
-                refs.add(db.document(path + "/" + eventId));
-            }
-            refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
-        }
         Map<String, StoredEvent> stored = new HashMap<>();
-        for (DocumentSnapshot snapshot : transaction.getAll(refs.toArray(DocumentReference[]::new),
+        for (DocumentSnapshot snapshot : transaction.getAll(eventRefs(eventIds, true),
                 FieldMask.of("startDate")).get()) {
             if (!snapshot.exists()) {
                 continue;
@@ -333,5 +339,19 @@ public class EventsRepository {
             }
         }
         return stored;
+    }
+
+    private static DocumentReference[] eventRefs(Collection<String> eventIds, boolean includeArchive) {
+        Firestore db = FirebaseService.getFirestore();
+        List<DocumentReference> refs = new ArrayList<>();
+        for (String eventId : eventIds) {
+            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
+                refs.add(db.document(path + "/" + eventId));
+            }
+            if (includeArchive) {
+                refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
+            }
+        }
+        return refs.toArray(DocumentReference[]::new);
     }
 }

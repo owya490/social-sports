@@ -4,12 +4,22 @@ import com.functions.wallet.WalletLinks;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +29,7 @@ import com.functions.firebase.services.FirebaseService.CollectionPaths;
 import com.functions.utils.TimeUtils;
 import com.functions.utils.UrlUtils;
 import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 
@@ -30,6 +41,185 @@ public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
     private static final int MAX_PURCHASE_EMAIL_RETRIES = 3;
     private static final long PURCHASE_EMAIL_INITIAL_RETRY_DELAY_MS = 1000;
+    private static final long DELETE_EMAIL_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(20);
+    private static final DateTimeFormatter deletedEventDateFormat =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH").withZone(ZoneOffset.UTC);
+    private static final DateTimeFormatter attendeeListDateFormat =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
+
+    public static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, Instant now) {
+        return sendRecurrenceSessionDeleteEmails(eventId, uid, now, System::nanoTime);
+    }
+
+    static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, Instant now, LongSupplier nanoTime) {
+        long deadlineNanos = nanoTime.getAsLong() + DELETE_EMAIL_BUDGET_NANOS;
+        LongSupplier remainingNanos = () -> deadlineNanos - nanoTime.getAsLong();
+        try {
+            Firestore db = FirebaseService.getFirestore();
+            DocumentSnapshot event = db.collection(CollectionPaths.DELETED_EVENTS).document(eventId).get()
+                    .get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
+            if (!uid.equals(event.getString("organiserId"))) {
+                logger.error("Deleted session is missing or has a different organiser. eventId={}", eventId);
+                return false;
+            }
+            if (Boolean.FALSE.equals(event.getBoolean("isActive"))) {
+                return true;
+            }
+            DocumentSnapshot metadata = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId).get()
+                    .get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
+            if (!uid.equals(metadata.getString("organiserId"))) {
+                logger.error("Deleted session metadata is missing or has a different organiser. eventId={}", eventId);
+                return false;
+            }
+
+            String name = event.getString("name");
+            String organiserEmail = event.getString("userEmail");
+            Timestamp start = event.getTimestamp("startDate");
+            Number price = (Number) event.get("price");
+            if (!Boolean.TRUE.equals(event.getBoolean("isActive")) || name == null || organiserEmail == null
+                    || organiserEmail.isBlank() || start == null || price == null) {
+                logger.error("Missing email details for deleted session. eventId={}", eventId);
+                return false;
+            }
+
+            Map<String, Integer> ticketCounts = new LinkedHashMap<>();
+            String attendeeList = buildDeletedEventAttendeeList(db, eventId, metadata, now, ticketCounts, remainingNanos);
+            String organiserName = readDeleteEmailOrganiserName(db, uid, remainingNanos);
+            if (remainingNanos.getAsLong() <= 0) {
+                return skipExpiredDeleteEmails(eventId, ticketCounts.size() + 1);
+            }
+            BigDecimal priceInDollars = new BigDecimal(price.toString()).movePointLeft(2)
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            boolean allSent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ORGANISER, organiserEmail, Map.of(
+                    "organiser_name", organiserName,
+                    "event_name", name,
+                    "event_date", deletedEventDateFormat.format(start.toSqlTimestamp().toInstant())),
+                    List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
+                            "data", Base64.getEncoder().encodeToString(attendeeList.getBytes(StandardCharsets.UTF_8)))),
+                    eventId, remainingNanos);
+            int remainingRecipients = ticketCounts.size();
+            for (var recipient : ticketCounts.entrySet()) {
+                if (remainingNanos.getAsLong() <= 0) {
+                    return skipExpiredDeleteEmails(eventId, remainingRecipients);
+                }
+                boolean sent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ATTENDEE, recipient.getKey(), Map.of(
+                        "event_name", name,
+                        "event_price", priceInDollars,
+                        "ticket_count", recipient.getValue(),
+                        "organiser_email", organiserEmail), List.of(), eventId, remainingNanos);
+                allSent = allSent && sent;
+                remainingRecipients--;
+            }
+            return allSent;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.error("Interrupted while preparing deleted session emails. eventId={}", eventId, e);
+            return false;
+        } catch (Exception e) {
+            logger.error("Failed to prepare deleted session emails. eventId={}", eventId, e);
+            return false;
+        }
+    }
+
+    private static String buildDeletedEventAttendeeList(Firestore db, String eventId, DocumentSnapshot metadata,
+            Instant now, Map<String, Integer> ticketCounts, LongSupplier remainingNanos)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        StringBuilder list = new StringBuilder("Event Attendees List\n").append("=".repeat(50)).append("\n\n");
+        int attendeeCount = 0;
+        List<?> orderIds = deleteEmailIds(metadata, "orderIds");
+        Map<String, DocumentSnapshot> orders = readDeleteEmailDocuments(db, CollectionPaths.ORDERS, orderIds, remainingNanos);
+        List<DocumentSnapshot> approvedOrders = new ArrayList<>();
+        for (Object orderId : orderIds) {
+            DocumentSnapshot order = orders.get(orderId);
+            if (order == null || !order.exists()) {
+                logger.warn("Missing order for deleted session. eventId={} orderId={}", eventId, orderId);
+            } else if ("APPROVED".equals(order.getString("status"))) {
+                approvedOrders.add(order);
+            }
+        }
+        List<?> ticketIds = approvedOrders.stream().flatMap(order -> deleteEmailIds(order, "tickets").stream()).toList();
+        Map<String, DocumentSnapshot> tickets = readDeleteEmailDocuments(db, CollectionPaths.TICKETS, ticketIds, remainingNanos);
+        for (DocumentSnapshot order : approvedOrders) {
+            int count = 0;
+            for (Object ticketId : deleteEmailIds(order, "tickets")) {
+                DocumentSnapshot ticket = tickets.get(ticketId);
+                if (ticket == null || !ticket.exists()) {
+                    logger.warn("Missing ticket for deleted session. eventId={} ticketId={}", eventId, ticketId);
+                } else if (eventId.equals(ticket.getString("eventId")) && "APPROVED".equals(ticket.getString("status"))) {
+                    count++;
+                }
+            }
+            if (count == 0) {
+                continue;
+            }
+            String email = order.getString("email");
+            String name = order.getString("fullName");
+            if (name == null || name.isEmpty()) {
+                name = email == null || email.isEmpty() ? "Attendee" : email;
+            }
+            list.append("Attendee #").append(++attendeeCount).append("\nName: ").append(name)
+                    .append("\nEmail: ").append(email == null ? "None" : email)
+                    .append("\nTickets: ").append(count).append('\n').append("-".repeat(30)).append("\n\n");
+            if (email != null && !email.isEmpty()) {
+                ticketCounts.merge(email, count, Integer::sum);
+            }
+        }
+        return list.append("Total Attendees: ").append(attendeeCount).append("\nGenerated on: ")
+                .append(attendeeListDateFormat.format(now)).append('\n').toString();
+    }
+
+    private static List<?> deleteEmailIds(DocumentSnapshot document, String field) {
+        List<?> ids = (List<?>) document.get(field);
+        return ids == null ? List.of() : ids;
+    }
+
+    private static Map<String, DocumentSnapshot> readDeleteEmailDocuments(Firestore db, String collection,
+            List<?> ids, LongSupplier remainingNanos) throws InterruptedException, ExecutionException, TimeoutException {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var documents = db.collection(collection);
+        DocumentReference[] refs = ids.stream().distinct().map(id -> documents.document((String) id))
+                .toArray(DocumentReference[]::new);
+        Map<String, DocumentSnapshot> snapshots = new HashMap<>();
+        for (DocumentSnapshot snapshot : db.getAll(refs).get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS)) {
+            snapshots.put(snapshot.getId(), snapshot);
+        }
+        return snapshots;
+    }
+
+    private static String readDeleteEmailOrganiserName(Firestore db, String uid, LongSupplier remainingNanos) {
+        try {
+            DocumentSnapshot organiser = db.collection(CollectionPaths.USERS).document(CollectionPaths.ACTIVE)
+                    .collection(CollectionPaths.PUBLIC).document(uid).get()
+                    .get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
+            return Optional.ofNullable(organiser.getString("firstName")).orElse("");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.error("Interrupted while reading organiser name for delete email. organiserId={}", uid, e);
+        } catch (Exception e) {
+            logger.error("Failed to read organiser name for delete email. organiserId={}", uid, e);
+        }
+        return "";
+    }
+
+    private static boolean sendDeleteEmail(EmailTemplateType template, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments, String eventId, LongSupplier remainingNanos) {
+        try {
+            if (EmailClient.sendDeleteEmailWithLoops(template.templateId, email, variables, attachments, remainingNanos)) {
+                return true;
+            }
+            logger.error("Failed to send {} email. eventId={}", template, eventId);
+        } catch (Exception e) {
+            logger.error("Failed to send {} email. eventId={}", template, eventId, e);
+        }
+        return false;
+    }
+
+    private static boolean skipExpiredDeleteEmails(String eventId, int recipientCount) {
+        logger.error("Delete email time budget expired. eventId={} skippedRecipients={}", eventId, recipientCount);
+        return false;
+    }
 
     @FunctionalInterface
     interface PurchaseEmailSender {
