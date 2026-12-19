@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.emails.EmailService;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
@@ -226,7 +225,7 @@ public class RecurringEventsService {
             throw new NotFoundException("Event not found: " + eventId);
         }
         if (events.size() > 1) {
-            throw new RecurrenceSeriesVersionConflictException("Event has multiple copies. Contact support");
+            throw new RecurrenceTemplateConflictException(null, "Event has multiple copies. Contact support");
         }
         DocumentSnapshot event = events.get(0);
         EventAuthorizationService.requireMatchingUser(uid, event.getString("organiserId"),
@@ -267,7 +266,8 @@ public class RecurringEventsService {
             Map<String, RecurrenceDate> dates = new HashMap<>(schedule.getDates());
             dates.put(date, new RecurrenceDate(RecurrenceDateStatus.CANCELLED, eventId));
             RecurrenceSchedule updated = schedule.toBuilder().dates(dates).version(schedule.getVersion() + 1).build();
-            linkTarget = RecurrenceCustomLinkResolver.resolveTarget(remainingLinkSessions(updated, transaction), now);
+            linkTarget = RecurrenceCustomLinkResolver.resolveTarget(
+                    remainingLinkSessions(copy.seriesId(), updated, transaction), now);
             links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(uid, copy.seriesId(), transaction);
             seriesWrite = new SeriesWrite(updated, now, Map.of(), Map.of());
         }
@@ -319,7 +319,7 @@ public class RecurringEventsService {
                     continue;
                 }
                 if (match != null || copies.size() > 1 || dates.size() > 1) {
-                    throw new RecurrenceSeriesVersionConflictException("The series session is ambiguous. Contact support");
+                    throw new RecurrenceTemplateConflictException(candidate, "The series session is ambiguous. Contact support");
                 }
                 match = Map.entry(copy, dates.get(0));
             }
@@ -345,24 +345,24 @@ public class RecurringEventsService {
                 .filter(entry -> eventId.equals(entry.getValue())).map(Map.Entry::getKey).toList();
     }
 
-    private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(RecurrenceSchedule schedule,
+    private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(String seriesId, RecurrenceSchedule schedule,
             Transaction transaction) throws Exception {
         Map<String, String> datesByEvent = new HashMap<>();
         schedule.getDates().forEach((date, session) -> {
             if (session.getStatus() == RecurrenceDateStatus.CREATED
                     && datesByEvent.putIfAbsent(session.getEventId(), date) != null) {
-                throw new RecurrenceSeriesVersionConflictException("The series session is ambiguous. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "The series session is ambiguous. Contact support");
             }
         });
         List<RecurrenceCustomLinkResolver.Session> sessions = new ArrayList<>();
         for (DocumentSnapshot event : EventsRepository.readEventCopiesInTransaction(datesByEvent.keySet(), false, transaction)) {
             String date = datesByEvent.remove(event.getId());
             if (date == null) {
-                throw new RecurrenceSeriesVersionConflictException("Event has multiple copies. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "Event has multiple copies. Contact support");
             }
             Timestamp start = event.getTimestamp("startDate");
             if (start == null) {
-                throw new RecurrenceSeriesVersionConflictException("Session has no start date. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "Session has no start date. Contact support");
             }
             sessions.add(new RecurrenceCustomLinkResolver.Session(date, event.getId(), start.toSqlTimestamp().toInstant()));
         }
@@ -376,7 +376,7 @@ public class RecurringEventsService {
     private static void requireUnchangedOldFields(SeriesCopy copy) {
         RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).ifPresent(detail -> {
             logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", copy.seriesId(), detail);
-            throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+            throw new RecurrenceTemplateConflictException(copy.seriesId(), "The series is held. Contact support");
         });
     }
 
