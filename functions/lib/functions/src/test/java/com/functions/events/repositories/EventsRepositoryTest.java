@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +30,7 @@ import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -262,7 +265,8 @@ public class EventsRepositoryTest {
         when(deletedSnapshot.exists()).thenReturn(true);
         when(deletedSnapshot.getId()).thenReturn("event-1");
         when(deletedSnapshot.getReference()).thenReturn(deletedRef);
-        when(transaction.getAll(eventRef, privateEventRef, inactiveRef, inactivePrivateRef, deletedRef))
+        when(transaction.getAll(eq(new DocumentReference[] {eventRef, privateEventRef, inactiveRef, inactivePrivateRef,
+                deletedRef}), any(FieldMask.class)))
                 .thenReturn(ApiFutures.immediateFuture(
                         List.of(snapshot, missingSnapshot, inactiveSnapshot, missingSnapshot, deletedSnapshot)));
 

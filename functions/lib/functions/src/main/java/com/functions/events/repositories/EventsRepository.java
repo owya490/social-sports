@@ -19,6 +19,7 @@ import com.google.api.core.ApiFuture;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -316,7 +317,8 @@ public class EventsRepository {
             refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
         }
         Map<String, StoredEvent> stored = new HashMap<>();
-        for (DocumentSnapshot snapshot : transaction.getAll(refs.toArray(DocumentReference[]::new)).get()) {
+        for (DocumentSnapshot snapshot : transaction.getAll(refs.toArray(DocumentReference[]::new),
+                FieldMask.of("startDate")).get()) {
             if (!snapshot.exists()) {
                 continue;
             }

@@ -413,7 +413,7 @@ public class RecurringEventsIntegrationTest {
     }
 
     // Every field is set, so a field that the copy drops or changes makes the event comparison fail.
-    private static NewEventData eventData(boolean isPrivate) {
+    static NewEventData eventData(boolean isPrivate) {
         NewEventData data = new NewEventData();
         data.setStartDate(FIRST);
         data.setEndDate(timestamp("2026-08-25T11:00:00Z"));
