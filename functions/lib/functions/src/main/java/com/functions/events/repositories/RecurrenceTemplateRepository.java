@@ -67,15 +67,16 @@ public class RecurrenceTemplateRepository {
         return Optional.empty();
     }
 
-    public static List<DocumentReference> findRecurrenceTemplateRefs(String recurrenceTemplateId, Transaction transaction) throws Exception {
-        List<DocumentReference> refs = new ArrayList<>();
+    public static List<DocumentSnapshot> getRecurrenceTemplateSnapshots(String recurrenceTemplateId,
+            Transaction transaction) throws Exception {
+        List<DocumentSnapshot> snapshots = new ArrayList<>();
         for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {
             DocumentSnapshot snapshot = transaction.get(ref).get();
             if (snapshot.exists()) {
-                refs.add(ref);
+                snapshots.add(snapshot);
             }
         }
-        return refs;
+        return snapshots;
     }
 
     public static String createRecurrenceTemplate(boolean isActive, boolean isPrivate, RecurrenceTemplate recurrenceTemplate) throws ExecutionException, InterruptedException {

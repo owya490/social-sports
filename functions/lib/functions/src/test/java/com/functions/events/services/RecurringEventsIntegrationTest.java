@@ -345,20 +345,61 @@ public class RecurringEventsIntegrationTest {
     }
 
     private static void assertUpdateReturnsRefreshConflict() throws Exception {
+        assertRecurrenceRefreshConflict(EndpointType.UPDATE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
+                """);
+    }
+
+    @Test
+    public void deleteSeriesWithAnUnconvertedCopyReturnsConflictWithoutWriting() throws Exception {
+        seedOrganiser();
+        RecurrenceData data = recurrenceData(Map.of(), List.of());
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, template(eventData(true), data));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, false, false,
+                template(eventData(false), data));
+        String convertedPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String legacyPath = "RecurringEvents/InActive/Public/" + TEMPLATE_ID;
+        db.document(convertedPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        Map<String, Object> convertedBefore = doc(convertedPath);
+        Map<String, Object> legacyBefore = doc(legacyPath);
+
+        assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
+                """);
+
+        assertEquals(convertedBefore, doc(convertedPath));
+        assertEquals(legacyBefore, doc(legacyPath));
+    }
+
+    @Test
+    public void deleteConvertedSeriesRemovesTheSeriesAndItsListEntry() throws Exception {
+        seedOrganiser();
+        String organiserPath = "Users/Active/Private/" + ORGANISER_ID;
+        String seriesPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        db.document(organiserPath).update("recurrenceTemplates", List.of(TEMPLATE_ID)).get();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        db.document(seriesPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+
+        RecurringEventsService.deleteRecurrenceTemplate(TEMPLATE_ID, ORGANISER_ID);
+
+        assertFalse(db.document(seriesPath).get().get().exists());
+        assertEquals(List.of(), doc(organiserPath).get("recurrenceTemplates"));
+    }
+
+    private static void assertRecurrenceRefreshConflict(EndpointType endpoint, String requestBody) throws Exception {
         var request = mock(com.google.cloud.functions.HttpRequest.class);
         var response = mock(com.google.cloud.functions.HttpResponse.class);
         when(request.getMethod()).thenReturn("POST");
-        when(request.getReader()).thenReturn(new BufferedReader(new StringReader("""
-                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
-                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
-                """)));
+        when(request.getReader()).thenReturn(new BufferedReader(new StringReader(requestBody)));
         StringWriter body = new StringWriter();
         BufferedWriter writer = new BufferedWriter(body);
         when(response.getWriter()).thenReturn(writer);
 
         try (var stripe = mockStatic(StripeConfig.class);
                 var auth = mockStatic(AuthService.class)) {
-            auth.when(() -> AuthService.verify(request, EndpointType.UPDATE_RECURRENCE_TEMPLATE.getAuthLevel()))
+            auth.when(() -> AuthService.verify(request, endpoint.getAuthLevel()))
                     .thenReturn(AuthContext.authenticated(ORGANISER_ID));
             new GlobalAppController().service(request, response);
         }

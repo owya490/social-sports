@@ -1,5 +1,6 @@
 package com.functions.events.services;
 
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.NewRecurrenceData;
@@ -108,10 +109,13 @@ public class RecurringEventsService {
         FirebaseService.createFirestoreTransaction(transaction -> {
             // Reads first. A retried transaction must not write before these queries finish.
             // The same template id can exist in more than one active/private location.
-            List<DocumentReference> templateRefs = RecurrenceTemplateRepository
-                    .findRecurrenceTemplateRefs(recurrenceTemplateId, transaction);
-            if (templateRefs.isEmpty()) {
+            List<DocumentSnapshot> templates = RecurrenceTemplateRepository
+                    .getRecurrenceTemplateSnapshots(recurrenceTemplateId, transaction);
+            if (templates.isEmpty()) {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);
+            }
+            if (templates.stream().anyMatch(template -> template.get("schedule") == null)) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
             }
             // Collections store their own list of series ids.
             List<DocumentReference> collections = EventCollectionsService
@@ -121,8 +125,8 @@ public class RecurringEventsService {
                     .getEventLinkDocumentsPointedToRecurrence(organiserId, recurrenceTemplateId, transaction);
 
             // Delete every copy of the template.
-            for (DocumentReference templateRef : templateRefs) {
-                transaction.delete(templateRef);
+            for (DocumentSnapshot template : templates) {
+                transaction.delete(template.getReference());
             }
             // Leave each collection in place and drop this series from its list.
             for (DocumentReference collection : collections) {
