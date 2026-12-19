@@ -75,8 +75,7 @@
   font: 400 4cqw/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif !important;
 }
 
-.apple :global(.poster-header-fields label),
-.apple :global(.poster-title)::before {
+.apple :global(.poster-header-fields label) {
   font-size: 2.5cqw !important;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -123,13 +122,8 @@
 }
 
 .apple :global(.poster-title) {
-  font-size: 5cqw !important;
-}
-
-.apple :global(.poster-title)::before {
-  content: "EVENT";
-  display: block;
-  margin-bottom: 0.5cqw;
+  font-size: 6cqw !important;
+  font-weight: 700 !important;
 }
 
 .apple :global(.poster-footer-fields) {

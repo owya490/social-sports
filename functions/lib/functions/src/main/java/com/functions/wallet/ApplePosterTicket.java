@@ -15,6 +15,9 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
     @Override
     public void addAssets(Map<String, byte[]> assets) {
         assets.put("artwork.png", artwork);
+        assets.put("eventLogo.png", assets.get("logo.png"));
+        assets.put("eventLogo@2x.png", assets.get("logo@2x.png"));
+        assets.put("eventLogo@3x.png", assets.get("logo@3x.png"));
     }
 
     @Override
@@ -36,18 +39,19 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
         pass.put("semantics", semantics);
 
         var header = List.of(field("date", DATE.format(data.start())));
-        var primary = List.of(field("event", data.event().getName()));
+        // Wallet uses the first unlabelled primary field as the poster title.
+        var title = Map.of("key", "event", "value", data.event().getName());
         var footer = venue.isBlank() ? List.of() : List.of(Map.of("key", "venue", "value", venue));
         pass.put("posterGeneric", Map.of(
                 "headerFields", header,
-                "primaryFields", primary,
+                "primaryFields", List.of(title),
                 "footerFields", footer,
                 "backFields", backFields));
 
         // Older Wallet versions ignore posterGeneric and still need a scannable pass.
         pass.put("generic", Map.of(
                 "headerFields", header,
-                "primaryFields", primary,
+                "primaryFields", List.of(field("event", data.event().getName())),
                 "secondaryFields", footer,
                 "backFields", backFields));
     }
