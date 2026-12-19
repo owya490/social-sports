@@ -84,17 +84,15 @@ contracts.
 
 ## Project Context
 
-For Pyng organiser fee collection, read
-[docs/projects/pyng-platform-fees.md](docs/projects/pyng-platform-fees.md).
-It records agreed product rules, dated evidence, open questions and delivery
-status. Keep it current when related decisions or implementation change; retain
-the distinction between proposals, provider confirmations and shipped behavior.
+Read the project doc before you change its area. Each doc says how to keep it
+current. Remove a line when its project ships or stops.
 
-For the recurring events rework, read the
-[design doc on Confluence](https://owenyang.atlassian.net/wiki/spaces/SD/pages/623476739/MOGS+Recurring+Events+Rework)
-before you change recurrence templates, the recurring events cron or the
-organiser calendar. It is the master copy and a proposal until the team approves
-it. Get approval before you edit it.
+- Pyng platform fees (parked; Pyng fulfilment, Stripe fees):
+  [docs/projects/pyng-platform-fees.md](docs/projects/pyng-platform-fees.md)
+- Recurring events rework (proposal; recurrence templates, recurring events
+  cron, organiser calendar):
+  [Confluence](https://owenyang.atlassian.net/wiki/spaces/SD/pages/623476739/MOGS+Recurring+Events+Rework).
+  Keep it current, but get Brian's approval for each edit.
 
 ## Code Comments
 
