@@ -90,11 +90,11 @@ It records agreed product rules, dated evidence, open questions and delivery
 status. Keep it current when related decisions or implementation change; retain
 the distinction between proposals, provider confirmations and shipped behavior.
 
-For the recurring events rework, read
-[docs/projects/recurring-events-rework.md](docs/projects/recurring-events-rework.md)
+For the recurring events rework, read the
+[design doc on Confluence](https://owenyang.atlassian.net/wiki/spaces/SD/pages/623476739/MOGS+Recurring+Events+Rework)
 before you change recurrence templates, the recurring events cron or the
-organiser calendar. It is a proposal until the team approves it. Keep it current
-when related decisions or implementation change.
+organiser calendar. It is the master copy and a proposal until the team approves
+it. Get approval before you edit it.
 
 ## Code Comments
 
