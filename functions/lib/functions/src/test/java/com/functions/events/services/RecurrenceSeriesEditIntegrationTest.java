@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -260,6 +261,54 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     @Test
+    public void rejectsInvalidTicketKeysAndVacancyWithoutWriting() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        EventTicketType ticket = generalAdmissionTicket();
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of("other-id", ticket)));
+
+        ticket.setId(" ");
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of(" ", ticket)));
+
+        ticket.setId(TICKET_ID);
+        ticket.setVacancy(-1);
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
+
+        ticket.setVacancy(ticket.getCapacity() + 1);
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
+    }
+
+    @Test
+    public void rejectsRemovingAllTicketTypesWithoutWriting() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, generalAdmissionTicket()).get();
+
+        assertRejectedEventData(Collections.singletonMap("eventTicketTypes", null));
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of()));
+    }
+
+    @Test
+    public void rejectsFractionalTicketIntegersWithoutWriting() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        Map<String, Object> ticket = Map.of("id", TICKET_ID, "name", "General Admission", "price", 1000,
+                "capacity", 10, "vacancy", 5);
+
+        for (String field : List.of("price", "capacity", "vacancy")) {
+            Map<String, Object> fractional = new HashMap<>(ticket);
+            fractional.put(field, ((Integer) ticket.get(field)) + 0.5);
+            assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, fractional)));
+        }
+    }
+
+    @Test
+    public void rejectsInvalidPartnerListingFieldsWithoutWriting() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+
+        assertRejectedEventData(Map.of("name", " "));
+        assertRejectedEventData(Map.of("maxTicketsPerTransaction", 0));
+        assertRejectedEventData(Map.of("eventTags", Arrays.asList("Social", null)));
+    }
+
+    @Test
     public void rejectsAnUnconvertedSeriesWithoutWriting() throws Exception {
         Map<String, Object> unconverted = seriesDocument(true);
         unconverted.remove("schedule");
@@ -384,6 +433,16 @@ public class RecurrenceSeriesEditIntegrationTest {
             fail("The edit did not report a conflict");
         } catch (RecurrenceSeriesVersionConflictException expected) {
             assertTrue(expected.getMessage(), expected.getMessage().contains(reason));
+        }
+    }
+
+    private static void assertRejectedEventData(Map<String, Object> patch) throws Exception {
+        Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
+        try {
+            save(edit(1L, null, null, null, patch));
+            fail("The edit saved invalid event data: " + patch);
+        } catch (IllegalArgumentException expected) {
+            assertEquals(before, snapshot(ACTIVE_PUBLIC).getData());
         }
     }
 

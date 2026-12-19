@@ -1,12 +1,14 @@
 package com.functions.events.handlers;
 
+import java.io.IOException;
 import java.time.Clock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
@@ -20,6 +22,8 @@ import com.functions.utils.JavaUtils;
 public class UpdateRecurrenceSeriesHandler
         implements Handler<UpdateRecurrenceSeriesRequest, UpdateRecurrenceSeriesResponse> {
     private static final Logger logger = LoggerFactory.getLogger(UpdateRecurrenceSeriesHandler.class);
+    private static final ObjectReader requestReader = JavaUtils.objectMapper
+            .readerFor(UpdateRecurrenceSeriesRequest.class).without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
 
     @Override
     public UpdateRecurrenceSeriesRequest parse(UnifiedRequest data) {
@@ -32,8 +36,8 @@ public class UpdateRecurrenceSeriesHandler
             throw new IllegalArgumentException("createDaysBefore must be an integer");
         }
         try {
-            return JavaUtils.objectMapper.treeToValue(data.data(), UpdateRecurrenceSeriesRequest.class);
-        } catch (JsonProcessingException e) {
+            return requestReader.readValue(data.data());
+        } catch (IOException e) {
             throw new IllegalArgumentException("Failed to parse recurrence series request", e);
         }
     }

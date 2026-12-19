@@ -1,8 +1,11 @@
 package com.functions.events.services;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.NewRecurrenceData;
 import com.functions.events.models.RecurrenceData;
@@ -54,6 +57,8 @@ import java.util.stream.IntStream;
 
 public class RecurringEventsService {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsService.class);
+    private static final ObjectMapper seriesEditEventDataMapper = JavaUtils.objectMapper.copy()
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
 
     // Returns Map.Entry<RecurrenceTemplateId, EventId>
     public static Optional<Map.Entry<String, String>> createRecurrenceTemplate(NewEventData newEventData, NewRecurrenceData newRecurrenceData) {
@@ -227,13 +232,31 @@ public class RecurringEventsService {
         }
         Map<String, Object> editable = new HashMap<>(patch);
         editable.keySet().removeAll(Set.of("organiserId", "isActive", "isPrivate"));
-        NewEventData requested = JavaUtils.objectMapper.convertValue(editable, NewEventData.class);
-        if (requested.getEventTicketTypes() != null) {
-            requested.getEventTicketTypes().forEach((id, ticket) -> {
-                if (!EventTicketTypeService.hasPublicSaleFields(id, ticket) || ticket.getCapacity() == null) {
+        NewEventData requested = seriesEditEventDataMapper.convertValue(editable, NewEventData.class);
+        if (editable.containsKey("eventTicketTypes")) {
+            Map<String, EventTicketType> ticketTypes = requested.getEventTicketTypes();
+            if (ticketTypes == null || ticketTypes.isEmpty()) {
+                throw new IllegalArgumentException("eventTicketTypes must contain at least one ticket type");
+            }
+            ticketTypes.forEach((id, ticket) -> {
+                if (id == null || id.isBlank() || !EventTicketTypeService.hasPublicSaleFields(id, ticket)
+                        || ticket.getCapacity() == null) {
                     throw new IllegalArgumentException("Each eventTicketTypes entry needs a valid ID, name, price, vacancy and capacity");
                 }
+                if (ticket.getVacancy() < 0 || ticket.getVacancy() > ticket.getCapacity()) {
+                    throw new IllegalArgumentException("Ticket vacancy must be between zero and capacity");
+                }
             });
+        }
+        if (editable.containsKey("name") && (requested.getName() == null || requested.getName().isBlank())) {
+            throw new IllegalArgumentException("Event name must not be blank");
+        }
+        if (editable.containsKey("maxTicketsPerTransaction") && requested.getMaxTicketsPerTransaction() != null
+                && requested.getMaxTicketsPerTransaction() <= 0) {
+            throw new IllegalArgumentException("maxTicketsPerTransaction must be positive");
+        }
+        if (requested.getEventTags() != null && requested.getEventTags().stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("eventTags must not contain null entries");
         }
         // Supplied timestamps are final values, even when they match the stored values.
         if (editable.containsKey("endDate")) {

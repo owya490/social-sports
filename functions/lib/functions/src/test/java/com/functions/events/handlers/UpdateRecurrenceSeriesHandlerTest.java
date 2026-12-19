@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -65,11 +66,19 @@ public class UpdateRecurrenceSeriesHandlerTest {
                 """);
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void rejectsFractionalVersion() throws Exception {
-        parse("""
-                {"recurrenceTemplateId": "series-1", "version": 1.5}
-                """);
+    @Test
+    public void rejectsFractionalRequestIntegers() throws Exception {
+        for (String fields : List.of(
+                "\"version\": 1.5",
+                "\"version\": 1, \"createDaysBefore\": 2.5",
+                "\"version\": 1, \"reservedSlots\": [{\"email\": \"player@example.com\", \"name\": \"Player\", \"slots\": 1.5}]")) {
+            try {
+                parse("{\"recurrenceTemplateId\": \"series-1\", " + fields + "}");
+                fail("Parsed fractional input: " + fields);
+            } catch (IllegalArgumentException expected) {
+                // Parsing fails before the handler can save the edit.
+            }
+        }
     }
 
     @Test(expected = IllegalArgumentException.class)
