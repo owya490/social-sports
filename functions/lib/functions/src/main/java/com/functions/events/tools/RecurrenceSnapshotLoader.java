@@ -28,7 +28,6 @@ import com.google.cloud.Timestamp;
  * reads only the events that a series names or that name a series, not every event.
  */
 public final class RecurrenceSnapshotLoader {
-    static final String SCHEDULE_FIELD = "schedule";
     static final String RECURRENCE_TEMPLATE_ID_FIELD = "recurrenceTemplateId";
     static final String RECURRENCE_DATE_FIELD = "recurrenceDate";
     private static final String DELETED_EVENTS = "DeletedEvents";
@@ -53,16 +52,16 @@ public final class RecurrenceSnapshotLoader {
         for (StoragePath path : StoragePath.values()) {
             firestore.stream(path.seriesCollection()).forEach(document -> {
                 try {
-                    RecurrenceTemplate template = document.toObject(RecurrenceTemplate.class);
-                    RecurrenceSchedule schedule = document.get(SCHEDULE_FIELD, RecurrenceSchedule.class);
+                    RecurrenceTemplate template = document.template();
+                    RecurrenceSchedule schedule = document.schedule();
                     if (template == null) {
                         throw new IllegalStateException("empty document");
                     }
+                    referencedEventIds.addAll(eventIds(template, schedule));
                     series.computeIfAbsent(document.id(), ignored -> new ArrayList<>())
                             .add(new SeriesCopy(path, template, schedule));
-                    referencedEventIds.addAll(eventIds(template, schedule));
                 } catch (RuntimeException e) {
-                    unreadable.put(document.path(), e.getClass().getSimpleName() + ": " + e.getMessage());
+                    unreadable.put(document.path(), "Cannot read series data (" + e.getClass().getSimpleName() + ")");
                 }
             });
         }
@@ -84,8 +83,8 @@ public final class RecurrenceSnapshotLoader {
             firestore.streamWhereEqualTo(CUSTOM_LINKS + "/" + organiserId, "type", RECURRING_LINK_TYPE)
                     .forEach(document -> customLinks.add(new CustomLink(organiserId,
                             linkId(organiserId, document.id()),
-                            stringField(document, "referenceId"),
-                            stringField(document, "eventReference"))));
+                            document.string("referenceId"),
+                            document.string("eventReference"))));
         }
         return new Loaded(new RecurrenceSnapshot(series, liveEvents, deletedEventIds, eventsMetadataIds, customLinks),
                 unreadable);
@@ -120,6 +119,7 @@ public final class RecurrenceSnapshotLoader {
                 }
             }
         }
+        ids.removeIf(id -> id.isBlank() || id.contains("/"));
         return ids;
     }
 
@@ -131,15 +131,9 @@ public final class RecurrenceSnapshotLoader {
     }
 
     private static LiveEvent liveEvent(ReadOnlyFirestore.Document document, StoragePath path) {
-        Object startDate = document.get("startDate");
-        Instant start = startDate instanceof Timestamp timestamp
-                ? Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos())
-                : null;
-        return new LiveEvent(document.id(), path, start, stringField(document, RECURRENCE_TEMPLATE_ID_FIELD),
-                stringField(document, RECURRENCE_DATE_FIELD));
-    }
-
-    private static String stringField(ReadOnlyFirestore.Document document, String field) {
-        return document.get(field) instanceof String value ? value : null;
+        Timestamp timestamp = document.timestamp("startDate");
+        Instant start = timestamp == null ? null : Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+        return new LiveEvent(document.id(), path, start, document.string(RECURRENCE_TEMPLATE_ID_FIELD),
+                document.string(RECURRENCE_DATE_FIELD));
     }
 }

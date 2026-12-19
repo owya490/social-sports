@@ -1,0 +1,69 @@
+package com.functions.events.tools;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+final class ProdReadOnlyGuard {
+    static final String PROJECT = "socialsportsprod";
+    private static final String REFUSAL = "Production requires a valid access token from a readonly service account.";
+
+    interface TokenInfoClient {
+        JsonNode lookup(String accessToken) throws IOException, InterruptedException;
+    }
+
+    private ProdReadOnlyGuard() {
+    }
+
+    static void check(String project, String accessToken, TokenInfoClient client) {
+        if (!PROJECT.equals(project)) {
+            return;
+        }
+        if (accessToken == null || accessToken.isBlank()) {
+            throw new IllegalStateException("Set RECURRING_DRY_RUN_ACCESS_TOKEN for production.");
+        }
+
+        JsonNode info;
+        try {
+            info = client.lookup(accessToken);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(REFUSAL);
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException(REFUSAL);
+        }
+
+        if (info == null || info.has("error")) {
+            throw new IllegalStateException(REFUSAL);
+        }
+        String email = info.path("email").asText();
+        JsonNode expires = info.path("expires_in");
+        if (!email.endsWith(".iam.gserviceaccount.com") || !email.contains("readonly")
+                || !(expires.isTextual() || expires.isIntegralNumber()) || expires.asLong(0) <= 0) {
+            throw new IllegalStateException(REFUSAL);
+        }
+    }
+
+    static JsonNode tokenInfo(String accessToken) throws IOException, InterruptedException {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://oauth2.googleapis.com/tokeninfo"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "access_token=" + URLEncoder.encode(accessToken, StandardCharsets.UTF_8)))
+                .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new IOException("Token info request failed.");
+        }
+        return new ObjectMapper().readTree(response.body());
+    }
+}

@@ -11,7 +11,10 @@ import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
+import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.RecurrenceTemplate;
 import com.google.api.core.ApiFuture;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -36,6 +39,7 @@ public final class ReadOnlyFirestore implements AutoCloseable {
 
     /** A document as read. It exposes data only. */
     public static final class Document {
+        private static final String SCHEDULE_FIELD = "schedule";
         private final DocumentSnapshot snapshot;
 
         private Document(DocumentSnapshot snapshot) {
@@ -51,23 +55,39 @@ public final class ReadOnlyFirestore implements AutoCloseable {
         }
 
         @Nullable
-        public Object get(String field) {
-            return snapshot.get(field);
+        public String string(String field) {
+            Object value = snapshot.get(field);
+            return value instanceof String text ? text : null;
         }
 
         @Nullable
-        public <T> T get(String field, Class<T> type) {
-            return snapshot.get(field, type);
+        public Timestamp timestamp(String field) {
+            Object value = snapshot.get(field);
+            return value instanceof Timestamp time ? time : null;
         }
 
         @Nullable
-        public <T> T toObject(Class<T> type) {
-            return snapshot.toObject(type);
+        public RecurrenceSchedule schedule() {
+            requireDataOnly(snapshot.get(SCHEDULE_FIELD));
+            return snapshot.get(SCHEDULE_FIELD, RecurrenceSchedule.class);
         }
 
         @Nullable
-        public Map<String, Object> data() {
-            return snapshot.getData();
+        public RecurrenceTemplate template() {
+            requireDataOnly(snapshot.getData());
+            return snapshot.toObject(RecurrenceTemplate.class);
+        }
+
+        // Firestore reference fields decode to live DocumentReference objects, even in nested maps.
+        private static void requireDataOnly(Object value) {
+            if (value instanceof DocumentReference) {
+                throw new IllegalStateException("Document contains a Firestore reference field");
+            }
+            if (value instanceof Map<?, ?> map) {
+                map.values().forEach(Document::requireDataOnly);
+            } else if (value instanceof List<?> list) {
+                list.forEach(Document::requireDataOnly);
+            }
         }
     }
 

@@ -1,0 +1,451 @@
+package com.functions.events.tools;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.RecurrenceDateStatus;
+import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.RecurrenceTemplate;
+import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
+import com.functions.events.tools.OldNewComparison.DateDiff;
+import com.functions.events.tools.OldNewComparison.DiffType;
+import com.functions.events.tools.RecurrenceSnapshotLoader.Loaded;
+import com.functions.events.verification.CronConversionPreview;
+import com.functions.events.verification.RecurrenceInvariantCheck;
+import com.functions.events.verification.RecurrenceInvariantCheck.Rule;
+import com.functions.events.verification.RecurrenceInvariantCheck.SeriesResult;
+import com.functions.events.verification.RecurrenceInvariantCheck.Violation;
+import com.functions.events.verification.RecurrenceSnapshot.SeriesCopy;
+import com.functions.events.verification.RecurrenceSnapshot.StoragePath;
+import com.google.auth.oauth2.AccessToken;
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.cloud.NoCredentials;
+import com.google.cloud.firestore.FirestoreOptions;
+
+public final class RecurringDryRun {
+    private static final String DEV_PROJECT = "socialsports-44162";
+    private static final String EMULATOR_HOST = "FIRESTORE_EMULATOR_HOST";
+    private static final String KEY_FILE = "RECURRING_DRY_RUN_KEY_FILE";
+    private static final String ACCESS_TOKEN = "RECURRING_DRY_RUN_ACCESS_TOKEN";
+    private static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
+    private static final Pattern LOOPBACK = Pattern.compile("(?:localhost|127\\.0\\.0\\.1):([0-9]{1,5})");
+    private static final Pattern STATE_CODE = Pattern.compile(
+            "(?:^|[\\s,])(NSW|ACT|VIC|TAS|SA|QLD|WA|NT)(?:\\s+\\d{4})?(?:\\s*,\\s*Australia)?\\s*$");
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .build();
+
+    enum State {
+        CONVERTED_IN_MEMORY, ALREADY_CONVERTED, HELD, NOT_CONVERTED, UNREADABLE
+    }
+
+    private record Options(String project, Path out, Instant now) {
+    }
+
+    private record SeriesReport(List<String> paths, State state, HoldReason holdReason, String holdDetail,
+            RecurrenceData.Frequency frequency, Boolean recurrenceEnabled, Integer createDaysBefore,
+            String startTime, String timeZone, Map<String, Integer> dateCounts, List<DiffReport> diffs,
+            List<Violation> violations, List<MovedReport> movedSessions, ReservedSlotCheck.Problem reservedSlotProblem,
+            List<String> opensAtFirstRun) {
+    }
+
+    private record DiffReport(String date, String oldStart, String newStart, List<DiffType> types,
+            boolean within90Days) {
+    }
+
+    private record MovedReport(String date, String eventId, String start) {
+    }
+
+    private RecurringDryRun() {
+    }
+
+    public static void main(String[] args) {
+        // The SDK logs unrecognized document fields with their raw names.
+        Logger.getLogger("com.google.cloud.firestore.CustomClassMapper").setLevel(Level.OFF);
+        System.exit(run(args, System.getenv(), System.out, System.err));
+    }
+
+    static int run(String[] args, Map<String, String> env, PrintStream out, PrintStream err) {
+        return run(args, env, out, err, ProdReadOnlyGuard::tokenInfo,
+                options -> new ReadOnlyFirestore(options.getService()));
+    }
+
+    static int run(String[] args, Map<String, String> env, PrintStream out, PrintStream err,
+            ProdReadOnlyGuard.TokenInfoClient tokenInfo, Function<FirestoreOptions, ReadOnlyFirestore> connect) {
+        Options options;
+        FirestoreOptions firestoreOptions;
+        try {
+            options = parse(args);
+            firestoreOptions = firestoreOptions(options.project(), env, tokenInfo);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            err.println(e.getMessage());
+            err.println("Usage: ./recurringDryRun.sh --project <id> --out <dir> [--now <ISO instant>]");
+            return 2;
+        }
+
+        try (ReadOnlyFirestore firestore = connect.apply(firestoreOptions)) {
+            writeReport(options.project(), options.out(), options.now(), RecurrenceSnapshotLoader.load(firestore), out);
+            return 0;
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            err.println("Dry run failed while reading Firestore or writing the reports (" + e.getClass().getSimpleName()
+                    + ").");
+            return 1;
+        }
+    }
+
+    private static Options parse(String[] args) {
+        Map<String, String> values = new HashMap<>();
+        for (int i = 0; i < args.length; i += 2) {
+            String flag = args[i];
+            if (!Set.of("--project", "--out", "--now").contains(flag) || i + 1 >= args.length
+                    || args[i + 1].isBlank() || args[i + 1].startsWith("--")
+                    || values.putIfAbsent(flag, args[i + 1]) != null) {
+                throw new IllegalArgumentException("Unknown option, repeated option, or missing value.");
+            }
+        }
+        if (!values.containsKey("--project") || !values.containsKey("--out")) {
+            throw new IllegalArgumentException("--project and --out are required.");
+        }
+        try {
+            Instant now = values.containsKey("--now") ? Instant.parse(values.get("--now")) : Instant.now();
+            return new Options(values.get("--project"), Path.of(values.get("--out")), now);
+        } catch (DateTimeException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("Use an ISO instant for --now and a valid path for --out.");
+        }
+    }
+
+    static boolean isLocalEmulator(String host) {
+        if (host == null) {
+            return false;
+        }
+        Matcher match = LOOPBACK.matcher(host);
+        return match.matches() && Integer.parseInt(match.group(1)) > 0 && Integer.parseInt(match.group(1)) <= 65535;
+    }
+
+    private static FirestoreOptions firestoreOptions(String project, Map<String, String> env,
+            ProdReadOnlyGuard.TokenInfoClient tokenInfo) {
+        if (!project.matches("[a-z0-9][a-z0-9-]*")) {
+            throw new IllegalArgumentException("Use a valid project ID.");
+        }
+        boolean prod = ProdReadOnlyGuard.PROJECT.equals(project);
+        boolean dev = DEV_PROJECT.equals(project);
+        String token = env.get(ACCESS_TOKEN);
+        if (env.containsKey(EMULATOR_HOST)) {
+            if (prod || dev) {
+                throw new IllegalStateException("Unset FIRESTORE_EMULATOR_HOST for the deployed project.");
+            }
+            String host = env.get(EMULATOR_HOST);
+            if (!isLocalEmulator(host)) {
+                throw new IllegalStateException("FIRESTORE_EMULATOR_HOST must use localhost or 127.0.0.1 and a valid port.");
+            }
+            return FirestoreOptions.newBuilder().setProjectId(project).setEmulatorHost(host)
+                    .setCredentials(NoCredentials.getInstance()).build();
+        }
+        if (!prod && !dev) {
+            throw new IllegalStateException("Project is not allowed without a local Firestore emulator.");
+        }
+        if (prod && env.containsKey(KEY_FILE)) {
+            throw new IllegalStateException("Unset RECURRING_DRY_RUN_KEY_FILE for production.");
+        }
+        ProdReadOnlyGuard.check(project, token, tokenInfo);
+        GoogleCredentials credentials;
+        if (env.containsKey(KEY_FILE)) {
+            credentials = loadDevKey(project, env.get(KEY_FILE));
+        } else if (token != null && !token.isBlank()) {
+            credentials = GoogleCredentials.create(new AccessToken(token, null));
+        } else {
+            throw new IllegalStateException("Set RECURRING_DRY_RUN_KEY_FILE or RECURRING_DRY_RUN_ACCESS_TOKEN for dev.");
+        }
+        return FirestoreOptions.newBuilder().setProjectId(project).setCredentials(credentials).build();
+    }
+
+    private static GoogleCredentials loadDevKey(String project, String keyFile) {
+        try {
+            Path supplied = Path.of(keyFile);
+            if (supplied.endsWith("functions_key.json")) {
+                throw new IllegalStateException("Use a separate development key file.");
+            }
+            Path path = supplied.toRealPath();
+            if (path.endsWith("functions_key.json")) {
+                throw new IllegalStateException("Use a separate development key file.");
+            }
+            byte[] data = Files.readAllBytes(path);
+            JsonNode key = JSON.readTree(data);
+            if (key == null || !project.equals(key.path("project_id").asText())) {
+                throw new IllegalStateException("Development key project_id must match --project.");
+            }
+            return GoogleCredentials.fromStream(new ByteArrayInputStream(data));
+        } catch (IOException | IllegalArgumentException e) {
+            throw new IllegalStateException("Cannot read development credentials from RECURRING_DRY_RUN_KEY_FILE.");
+        }
+    }
+
+    static void writeReport(String project, Path out, Instant now, Loaded loaded, PrintStream stdout) throws IOException {
+        var snapshot = loaded.snapshot();
+        var preview = CronConversionPreview.apply(snapshot, now);
+        var invariant = RecurrenceInvariantCheck.check(preview.converted(), RecurrenceInvariantCheck.Context.anyTime(now));
+        LocalDate today = now.atZone(SYDNEY).toLocalDate();
+        Map<String, Set<String>> unreadablePaths = new TreeMap<>();
+        List<Map<String, String>> unreadable = new ArrayList<>();
+        new TreeMap<>(loaded.unreadable()).forEach((path, error) -> {
+            String id = path.substring(path.lastIndexOf('/') + 1);
+            unreadablePaths.computeIfAbsent(id, ignored -> new TreeSet<>()).add(path.substring(0, path.lastIndexOf('/')));
+            unreadable.add(Map.of("path", path, "error", error));
+        });
+
+        Map<String, Integer> paths = new TreeMap<>();
+        for (StoragePath path : StoragePath.values()) {
+            paths.put(path.seriesCollection(), 0);
+        }
+        Map<String, Integer> states = counts(State.values());
+        Map<String, Integer> holds = counts(HoldReason.values());
+        Map<String, Integer> diffTypes = counts(DiffType.values());
+        Map<String, Integer> diffTypesWithin90Days = counts(DiffType.values());
+        Map<String, Integer> problems = counts(ReservedSlotCheck.Problem.values());
+        Map<String, Integer> violations = counts(Rule.values());
+        invariant.violationCounts().forEach((rule, count) -> violations.put(rule.name(), count));
+        List<Map<String, String>> invalidDataHolds = new ArrayList<>();
+        int duplicateSeries = 0;
+        int timeChanges = 0;
+        int movedSessions = 0;
+        int opensAtFirstRun = 0;
+
+        Map<String, SeriesReport> series = new TreeMap<>();
+        Set<String> ids = new TreeSet<>(snapshot.series().keySet());
+        ids.addAll(unreadablePaths.keySet());
+        for (String id : ids) {
+            SeriesResult result = invariant.series().get(id);
+            List<SeriesCopy> copies = snapshot.series().getOrDefault(id, List.of());
+            var conversion = preview.conversions().get(id);
+            Set<String> seriesPaths = new TreeSet<>(unreadablePaths.getOrDefault(id, Set.of()));
+            copies.forEach(copy -> seriesPaths.add(copy.path().seriesCollection()));
+            seriesPaths.forEach(path -> paths.merge(path, 1, Integer::sum));
+            if (seriesPaths.size() > 1) {
+                duplicateSeries++;
+            }
+            State state = unreadablePaths.containsKey(id) ? State.UNREADABLE : switch (result.state()) {
+                case CONVERTED -> conversion == null ? State.ALREADY_CONVERTED : State.CONVERTED_IN_MEMORY;
+                case HELD -> State.HELD;
+                case NOT_CONVERTED, MISSING -> State.NOT_CONVERTED;
+            };
+            states.merge(state.name(), 1, Integer::sum);
+
+            SeriesCopy original = copies.stream().filter(copy -> copy.schedule() != null).findFirst()
+                    .orElse(copies.isEmpty() ? null : copies.get(0));
+            RecurrenceTemplate template = original == null ? null : original.template();
+            RecurrenceData recurrence = template == null ? null : template.getRecurrenceData();
+            RecurrenceSchedule schedule = conversion == null
+                    ? original == null ? null : original.schedule()
+                    : conversion.schedule();
+            HoldReason reason = state == State.HELD ? result.holdReason() : null;
+            String detail = reason == null ? null : safeHoldDetail(reason, result.holdDetail(), template);
+            if (reason != null) {
+                holds.merge(reason.name(), 1, Integer::sum);
+                if (reason == HoldReason.INVALID_DATA) {
+                    invalidDataHolds.add(Map.of("seriesId", id, "detail", detail));
+                }
+            }
+
+            Map<String, Integer> dateCounts = counts(RecurrenceDateStatus.values());
+            if (schedule != null && schedule.getDates() != null) {
+                schedule.getDates().values().forEach(date -> {
+                    if (date != null && date.getStatus() != null) {
+                        dateCounts.merge(date.getStatus().name(), 1, Integer::sum);
+                    }
+                });
+            }
+
+            List<DiffReport> diffs = new ArrayList<>();
+            List<String> opens = new ArrayList<>();
+            List<MovedReport> moved = new ArrayList<>();
+            boolean timeChange = false;
+            List<Violation> seriesViolations = result == null ? List.of() : result.violations();
+            if (state == State.CONVERTED_IN_MEMORY
+                    && seriesViolations.stream().noneMatch(violation -> violation.rule() == Rule.SCHEDULE_VALID)) {
+                boolean active = original.path() == StoragePath.ACTIVE_PUBLIC || original.path() == StoragePath.ACTIVE_PRIVATE;
+                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), today, now, active);
+                for (DateDiff diff : comparison.diffs()) {
+                    for (DiffType type : diff.types()) {
+                        diffTypes.merge(type.name(), 1, Integer::sum);
+                        if (diff.within90Days()) {
+                            diffTypesWithin90Days.merge(type.name(), 1, Integer::sum);
+                        }
+                    }
+                    timeChange |= diff.within90Days()
+                            && (diff.types().contains(DiffType.DATE_CHANGE)
+                                    || diff.types().contains(DiffType.DST_TIME_CHANGE));
+                    if (diff.types().contains(DiffType.OPENS_AT_FIRST_RUN)) {
+                        opens.add(diff.date());
+                    }
+                    if (diff.types().stream().anyMatch(type -> type != DiffType.SAME && type != DiffType.GENERATION_OFF)) {
+                        diffs.add(new DiffReport(diff.date(), text(diff.oldStart()), text(diff.newStart()),
+                                diff.types().stream().sorted().toList(), diff.within90Days()));
+                    }
+                }
+                comparison.movedSessions().forEach(session ->
+                        moved.add(new MovedReport(session.date(), session.eventId(), text(session.start()))));
+            }
+            if (timeChange) {
+                timeChanges++;
+            }
+            movedSessions += moved.size();
+            opensAtFirstRun += opens.size();
+            ReservedSlotCheck.Problem problem = template == null ? null : ReservedSlotCheck.check(template);
+            if (problem != null) {
+                problems.merge(problem.name(), 1, Integer::sum);
+            }
+            series.put(id, new SeriesReport(List.copyOf(seriesPaths), state, reason, detail,
+                    recurrence == null ? null : recurrence.getFrequency(),
+                    recurrence == null ? null : recurrence.getRecurrenceEnabled(),
+                    schedule != null ? schedule.getCreateDaysBefore() : recurrence == null ? null : recurrence.getCreateDaysBefore(),
+                    schedule == null ? null : safeTime(schedule.getStartTime()),
+                    schedule == null ? null : safeZone(schedule.getTimeZone()),
+                    dateCounts, diffs, seriesViolations.stream().map(RecurringDryRun::safeViolation).toList(),
+                    moved, problem, opens));
+        }
+
+        boolean clean = invariant.isClean() && unreadable.isEmpty();
+        Map<String, Object> aggregate = Map.ofEntries(
+                Map.entry("project", project), Map.entry("generatedAt", Instant.now().toString()),
+                Map.entry("now", now.toString()), Map.entry("seriesTotal", series.size()),
+                Map.entry("seriesPerPath", paths), Map.entry("seriesWithMoreThanOneCopy", duplicateSeries),
+                Map.entry("states", states), Map.entry("holdReasons", holds),
+                Map.entry("invalidDataHolds", invalidDataHolds),
+                Map.entry("unreadableSeries", Map.of("count", unreadable.size(), "series", unreadable)),
+                Map.entry("diffTypes", diffTypes), Map.entry("diffTypesWithin90Days", diffTypesWithin90Days),
+                Map.entry("seriesWithTimeChangeWithin90Days", timeChanges), Map.entry("violations", violations),
+                Map.entry("clean", clean), Map.entry("movedSessions", movedSessions),
+                Map.entry("reservedSlotProblems", problems), Map.entry("opensAtFirstRun", opensAtFirstRun));
+        Files.createDirectories(out);
+        Path aggregateFile = out.resolve("aggregate.json");
+        Path seriesFile = out.resolve("series.json");
+        JSON.writeValue(aggregateFile.toFile(), aggregate);
+        JSON.writeValue(seriesFile.toFile(), series);
+        stdout.println(aggregateFile);
+        stdout.println(seriesFile);
+        stdout.printf("Series: %d, converted: %d, held: %d, unreadable: %d, violations: %d%n",
+                series.size(), states.get(State.CONVERTED_IN_MEMORY.name()), states.get(State.HELD.name()),
+                states.get(State.UNREADABLE.name()), violations.values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    private static String safeHoldDetail(HoldReason reason, String detail, RecurrenceTemplate template) {
+        return switch (reason) {
+            case NO_DAYLIGHT_SAVING -> {
+                String location = template.getEventData().getLocation();
+                Matcher match = STATE_CODE.matcher(location == null ? "" : location);
+                yield match.find() ? match.group(1) : "unknown";
+            }
+            case INVALID_DATA -> {
+                if (detail.startsWith("pastRecurrences key:")) {
+                    yield "pastRecurrences contains an invalid timestamp key";
+                }
+                yield detail.startsWith("event ") ? "pastRecurrences contains more than one key for an event" : detail;
+            }
+            case MISSING_SESSION -> "A pastRecurrences entry points to an event that could not be found.";
+            case TWO_SESSIONS_ON_ONE_DATE -> detail.substring(0, detail.indexOf(':'));
+            default -> detail;
+        };
+    }
+
+    private static Violation safeViolation(Violation violation) {
+        String detail = violation.detail();
+        if (violation.rule() == Rule.SCHEDULE_VALID && detail.contains(": ")) {
+            detail = detail.substring(0, detail.indexOf(": "));
+        } else if (violation.rule() == Rule.SCHEDULE_VALID && detail.startsWith("date ")) {
+            detail = "A date has no status";
+        } else if (violation.rule() == Rule.CUSTOM_LINK_TARGET && detail.contains(" opens ")) {
+            detail = detail.substring(0, detail.indexOf(" opens ")) + " opens an unexpected event";
+        } else if (violation.rule() == Rule.OLD_FIELDS_MATCH && detail.startsWith("pastRecurrences[")) {
+            detail = "A pastRecurrences entry differs from the date map";
+        } else if (violation.rule() == Rule.CREATED_DATE_HAS_SESSION) {
+            detail = safeSessionDetail(detail);
+        }
+        String date = violation.date();
+        try {
+            date = date == null ? null : LocalDate.parse(date).toString();
+        } catch (DateTimeException e) {
+            date = null;
+        }
+        return new Violation(violation.rule(), date, detail);
+    }
+
+    private static String safeSessionDetail(String detail) {
+        if (detail.endsWith(" is in neither Events nor DeletedEvents")) {
+            return "The event is missing from Events and DeletedEvents";
+        }
+        if (detail.endsWith(" is in DeletedEvents, so the date must be cancelled")) {
+            return "The event is in DeletedEvents, so the date must be cancelled";
+        }
+        if (detail.endsWith(" has no EventsMetadata")) {
+            return "The event has no EventsMetadata";
+        }
+        if (detail.startsWith("cancelled date still has live event ")) {
+            return "The cancelled date still has a live event";
+        }
+        if (detail.startsWith("scheduled date has event ")) {
+            return "The scheduled date has an event";
+        }
+        if (detail.equals("created date has no event ID")) {
+            return detail;
+        }
+        return "The event is missing from its date in the map or is on more than one date";
+    }
+
+    private static String safeTime(String time) {
+        try {
+            return time == null ? null : LocalTime.parse(time).toString();
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    private static String safeZone(String zone) {
+        try {
+            return zone == null ? null : ZoneId.of(zone).getId();
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    private static String text(Instant instant) {
+        return instant == null ? null : instant.toString();
+    }
+
+    private static Map<String, Integer> counts(Enum<?>[] values) {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (Enum<?> value : values) {
+            counts.put(value.name(), 0);
+        }
+        return counts;
+    }
+}

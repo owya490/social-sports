@@ -90,9 +90,14 @@ public final class OldNewComparison {
      */
     public static Comparison compare(RecurrenceTemplate legacy, RecurrenceSchedule schedule,
             Map<String, LiveEvent> liveEvents, LocalDate today, Instant now) {
+        return compare(legacy, schedule, liveEvents, today, now, true);
+    }
+
+    static Comparison compare(RecurrenceTemplate legacy, RecurrenceSchedule schedule,
+            Map<String, LiveEvent> liveEvents, LocalDate today, Instant now, boolean active) {
         RecurrenceData recurrenceData = legacy.getRecurrenceData();
         NewEventData eventData = legacy.getEventData();
-        boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
+        boolean enabled = active && Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
         Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
                 eventData.getRegistrationDeadline());
         Integer monthlyAnchorDay = monthlyAnchorDay(legacy);
@@ -118,7 +123,7 @@ public final class OldNewComparison {
         for (Instant oldStart : uncreated.values()) {
             LocalDate oldDate = oldStart.atZone(SYDNEY).toLocalDate();
             String date = nearestDate(schedule, oldStart, oldDate);
-            boolean within90Days = oldStart.isBefore(windowEnd);
+            boolean within90Days = inWindow(oldStart, now, windowEnd);
             if (date == null) {
                 diffs.add(new DateDiff(null, oldStart, null, EnumSet.of(DiffType.DROPPED), within90Days));
                 continue;
@@ -126,6 +131,7 @@ public final class OldNewComparison {
             pairedDates.add(date);
             LocalDate newDate = LocalDate.parse(date);
             Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, newDate);
+            within90Days |= inWindow(newStart, now, windowEnd);
             boolean oldCreates = enabled && oldDate.minusDays(recurrenceData.getCreateDaysBefore()).isAfter(today);
             boolean newCreates = newCreates(schedule, enabled, newDate, offset, today, now);
             Set<DiffType> types = EnumSet.noneOf(DiffType.class);
@@ -145,7 +151,8 @@ public final class OldNewComparison {
                     case SCHEDULED -> DiffType.EXPIRED_NOT_CREATED;
                 });
             } else if (newCreates) {
-                types.add(DiffType.OPENS_AT_FIRST_RUN);
+                types.add(DueRule.createDate(schedule, newDate).isAfter(today)
+                        ? DiffType.DATE_CHANGE : DiffType.OPENS_AT_FIRST_RUN);
             } else if (!enabled) {
                 types.add(DiffType.GENERATION_OFF);
             } else if (status == RecurrenceDateStatus.CANCELLED) {
@@ -162,10 +169,14 @@ public final class OldNewComparison {
             if (entry.getValue().getStatus() == RecurrenceDateStatus.SCHEDULED && !pairedDates.contains(entry.getKey())) {
                 Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, LocalDate.parse(entry.getKey()));
                 diffs.add(new DateDiff(entry.getKey(), null, newStart, EnumSet.of(DiffType.ADDED),
-                        newStart.isBefore(windowEnd)));
+                        inWindow(newStart, now, windowEnd)));
             }
         }
         return new Comparison(diffs, movedSessions(schedule, liveEvents));
+    }
+
+    private static boolean inWindow(Instant start, Instant now, Instant end) {
+        return !start.isBefore(now) && start.isBefore(end);
     }
 
     private static boolean newCreates(RecurrenceSchedule schedule, boolean enabled, LocalDate date,
