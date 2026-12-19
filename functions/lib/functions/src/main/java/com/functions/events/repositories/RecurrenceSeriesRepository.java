@@ -74,6 +74,8 @@ public final class RecurrenceSeriesRepository {
             schedule = schedule.toBuilder()
                     .dates(Map.copyOf(schedule.getDates()))
                     .reservedSlots(schedule.getReservedSlots().stream()
+                            // The old reservation flow ignores null entries in stored lists.
+                            .filter(Objects::nonNull)
                             .map(slot -> new ReservedSlot(slot.getEmail(), slot.getName(), slot.getSlots()))
                             .toList())
                     .build();
