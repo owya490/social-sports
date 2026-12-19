@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
@@ -24,7 +25,8 @@ public final class DueRule {
     }
 
     public static LocalDate createDate(RecurrenceSchedule schedule, LocalDate date) {
-        return date.minusDays(schedule.getCreateDaysBefore());
+        return date.minusDays(Objects.requireNonNull(schedule.getCreateDaysBefore(),
+                "RecurrenceSchedule.createDaysBefore is missing"));
     }
 
     /**
@@ -86,6 +88,10 @@ public final class DueRule {
                 .toList();
     }
 
+    /**
+     * Pass the schedule as it is after this run created its due dates; with the schedule read before,
+     * every date the run caught up would be reported.
+     */
     public static List<LocalDate> firstMissedDayDates(RecurrenceSchedule schedule, boolean recurrenceEnabled,
             LocalDate today) {
         return dates(schedule).stream()

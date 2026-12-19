@@ -61,6 +61,23 @@ public class DueRuleTest {
     }
 
     @Test
+    public void isDueInTheSeriesTimeZone() {
+        // 19:00 in Perth on 21 December is 11:00Z.
+        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled())).toBuilder()
+                .timeZone("Australia/Perth").createDaysBefore(0).build();
+        Instant perthStart = Instant.parse("2026-12-21T11:00:00Z");
+
+        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, perthStart.minusSeconds(1)));
+        assertFalse(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, perthStart));
+        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ofHours(1), DATE, perthStart.plusSeconds(1)));
+    }
+
+    @Test(expected = NullPointerException.class)
+    public void rejectsScheduleWithoutCreateDaysBefore() {
+        DueRule.createDate(schedule(Map.of()).toBuilder().createDaysBefore(null).build(), DATE);
+    }
+
+    @Test
     public void isExpiredOnlyForScheduledDateWithPastDeadline() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-14", created()));
 

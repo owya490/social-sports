@@ -2,6 +2,7 @@ package com.functions.events.services;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -114,11 +115,52 @@ public class OldFieldProjectionTest {
                 recurrenceData, oldFields.pastRecurrences(), LocalDate.of(2026, 12, 29), false));
     }
 
+    @Test
+    public void oldCronUsesTheSydneyDateForOtherTimeZones() {
+        // Perth 22:00 on 28 December is 01:00 Sydney on 29 December: the old cron opens it a day late.
+        OldFields perth = OldFieldProjection.project(
+                schedule("22:00", "Australia/Perth", Map.of("2026-12-28", scheduled())), Duration.ZERO, NOW);
+        // Auckland 01:00 on 28 December is 23:00 Sydney on 27 December: the old cron opens it a day early.
+        OldFields auckland = OldFieldProjection.project(
+                schedule("01:00", "Pacific/Auckland", Map.of("2026-12-28", scheduled())), Duration.ZERO, NOW);
+
+        assertNull(oldCronCreates(perth, LocalDate.of(2026, 12, 22)));
+        assertEquals(perth.allRecurrences().get(0), oldCronCreates(perth, LocalDate.of(2026, 12, 23)));
+        assertEquals(auckland.allRecurrences().get(0), oldCronCreates(auckland, LocalDate.of(2026, 12, 21)));
+        assertNull(oldCronCreates(auckland, LocalDate.of(2026, 12, 22)));
+    }
+
+    @Test
+    public void oldCronMovesSeriesWithNothingLeftToInactive() {
+        RecurrenceSchedule schedule = schedule("19:00", "Australia/Sydney", Map.of(
+                "2026-12-14", scheduled(),
+                "2026-12-21", cancelled()));
+        OldFields oldFields = OldFieldProjection.project(schedule, Duration.ZERO, NOW);
+
+        assertEquals(List.of(), oldFields.allRecurrences());
+        assertTrue(RecurringEventsCronService.shouldMoveTemplateToInactiveAfterNoCreation(
+                oldRecurrenceData(oldFields), LocalDate.of(2026, 12, 19), false));
+    }
+
     @Test(expected = IllegalStateException.class)
     public void rejectsCreatedDateWithoutEventId() {
         OldFieldProjection.project(schedule("19:00", "Australia/Sydney",
                 Map.of("2026-12-21", RecurrenceDate.builder().status(RecurrenceDateStatus.CREATED).build())),
                 Duration.ZERO, NOW);
+    }
+
+    private static Timestamp oldCronCreates(OldFields oldFields, LocalDate today) {
+        return RecurringEventsCronService.findNextRecurrenceToCreate(
+                oldRecurrenceData(oldFields), oldFields.pastRecurrences(), today, false);
+    }
+
+    private static RecurrenceData oldRecurrenceData(OldFields oldFields) {
+        return RecurrenceData.builder()
+                .recurrenceEnabled(true)
+                .createDaysBefore(6)
+                .allRecurrences(oldFields.allRecurrences())
+                .pastRecurrences(oldFields.pastRecurrences())
+                .build();
     }
 
     private static RecurrenceSchedule schedule(String startTime, String timeZone, Map<String, RecurrenceDate> dates) {
