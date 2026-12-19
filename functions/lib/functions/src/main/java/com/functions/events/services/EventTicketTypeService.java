@@ -120,18 +120,22 @@ public class EventTicketTypeService {
             throw new IllegalArgumentException("Event data is required to resolve a ticket type");
         }
 
-        Map<String, EventTicketType> ticketTypes = event.getEventTicketTypes();
+        return toResolved(findReservedSlotTicketType(event.getEventTicketTypes(), event.getEventId()), false);
+    }
+
+    /**
+     * The ticket type that reserved slots take: General Admission by name, else first in map.
+     */
+    static EventTicketType findReservedSlotTicketType(Map<String, EventTicketType> ticketTypes, String eventId) {
         if (ticketTypes == null || ticketTypes.isEmpty()) {
-            throw new IllegalStateException(
-                    "Event " + event.getEventId() + " has no eventTicketTypes");
+            throw new IllegalStateException("Event " + eventId + " has no eventTicketTypes");
         }
 
         EventTicketType ticketType = findByName(ticketTypes, GENERAL_TICKET_TYPE_NAME);
         if (ticketType == null) {
             ticketType = ticketTypes.values().iterator().next();
         }
-
-        return toResolved(ticketType, false);
+        return ticketType;
     }
 
     /**
@@ -209,7 +213,7 @@ public class EventTicketTypeService {
         return Optional.empty();
     }
 
-    private static ResolvedEventTicketType toResolved(EventTicketType ticketType, boolean legacy) {
+    static ResolvedEventTicketType toResolved(EventTicketType ticketType, boolean legacy) {
         return ResolvedEventTicketType.builder()
                 .id(ticketType.getId())
                 .name(ticketType.getName())
