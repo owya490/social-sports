@@ -30,10 +30,10 @@ public class ReadOnlyFirestoreTest {
     @Test
     public void exposesOnlyAllowedReadMethodsAndData() {
         assertReadOnlyApi(ReadOnlyFirestore.class,
-                Set.of("get/1", "getAll/1", "stream/1", "streamWhereEqualTo/3", "streamWhereStringFieldExists/2",
+                Set.of("getAll/1", "stream/1", "streamWhereEqualTo/3", "streamWhereStringFieldExists/2",
                         "listCollectionIds/1", "close/0"));
         assertReadOnlyApi(ReadOnlyFirestore.Document.class,
-                Set.of("id/0", "path/0", "string/1", "timestamp/1", "schedule/0", "template/0"));
+                Set.of("id/0", "string/1", "timestamp/1", "schedule/0", "template/0"));
     }
 
     @Test
@@ -43,12 +43,12 @@ public class ReadOnlyFirestoreTest {
         DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
         Map<String, Object> data = Map.of("schedule", List.of(Map.of("reference", document)));
         when(db.document("series/one")).thenReturn(document);
-        when(document.get()).thenReturn(ApiFutures.immediateFuture(snapshot));
+        when(db.getAll(document)).thenReturn(ApiFutures.immediateFuture(List.of(snapshot)));
         when(snapshot.exists()).thenReturn(true);
         when(snapshot.get("schedule")).thenReturn(data.get("schedule"));
         when(snapshot.getData()).thenReturn(data);
 
-        ReadOnlyFirestore.Document result = new ReadOnlyFirestore(db).get("series/one").orElseThrow();
+        ReadOnlyFirestore.Document result = new ReadOnlyFirestore(db).getAll(List.of("series/one")).get(0);
         assertNull(result.string("schedule"));
         assertNull(result.timestamp("schedule"));
         List<Runnable> reads = List.of(result::schedule, result::template);

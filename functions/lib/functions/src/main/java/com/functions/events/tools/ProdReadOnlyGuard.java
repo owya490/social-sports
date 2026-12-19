@@ -13,20 +13,22 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 final class ProdReadOnlyGuard {
-    static final String PROJECT = "socialsportsprod";
     private static final String REFUSAL = "Production requires a valid access token from a readonly service account.";
+    private final TokenInfoClient client;
 
     interface TokenInfoClient {
         JsonNode lookup(String accessToken) throws IOException, InterruptedException;
     }
 
-    private ProdReadOnlyGuard() {
+    ProdReadOnlyGuard() {
+        this(ProdReadOnlyGuard::tokenInfo);
     }
 
-    static void check(String project, String accessToken, TokenInfoClient client) {
-        if (!PROJECT.equals(project)) {
-            return;
-        }
+    ProdReadOnlyGuard(TokenInfoClient client) {
+        this.client = client;
+    }
+
+    void check(String accessToken) {
         if (accessToken == null || accessToken.isBlank()) {
             throw new IllegalStateException("Set RECURRING_DRY_RUN_ACCESS_TOKEN for production.");
         }
@@ -52,7 +54,7 @@ final class ProdReadOnlyGuard {
         }
     }
 
-    static JsonNode tokenInfo(String accessToken) throws IOException, InterruptedException {
+    private static JsonNode tokenInfo(String accessToken) throws IOException, InterruptedException {
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         HttpRequest request = HttpRequest.newBuilder(URI.create("https://oauth2.googleapis.com/tokeninfo"))
                 .timeout(Duration.ofSeconds(10))

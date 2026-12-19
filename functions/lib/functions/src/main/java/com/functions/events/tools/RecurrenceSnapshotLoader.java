@@ -28,8 +28,8 @@ import com.google.cloud.Timestamp;
  * reads only the events that a series names or that name a series, not every event.
  */
 public final class RecurrenceSnapshotLoader {
-    static final String RECURRENCE_TEMPLATE_ID_FIELD = "recurrenceTemplateId";
-    static final String RECURRENCE_DATE_FIELD = "recurrenceDate";
+    private static final String RECURRENCE_TEMPLATE_ID_FIELD = "recurrenceTemplateId";
+    private static final String RECURRENCE_DATE_FIELD = "recurrenceDate";
     private static final String DELETED_EVENTS = "DeletedEvents";
     private static final String EVENTS_METADATA = "EventsMetadata";
     private static final String CUSTOM_LINKS = "CustomLinks/Events";
@@ -40,7 +40,7 @@ public final class RecurrenceSnapshotLoader {
 
     /**
      * @param snapshot   the series that could be read
-     * @param unreadable series document path to the parse error, for documents that could not be read
+     * @param unreadable storage path enum name and series ID to the parse error
      */
     public record Loaded(RecurrenceSnapshot snapshot, Map<String, String> unreadable) {
     }
@@ -50,7 +50,7 @@ public final class RecurrenceSnapshotLoader {
         Map<String, String> unreadable = new TreeMap<>();
         Set<String> referencedEventIds = new LinkedHashSet<>();
         for (StoragePath path : StoragePath.values()) {
-            firestore.stream(path.seriesCollection()).forEach(document -> {
+            firestore.stream("RecurringEvents/" + collectionSuffix(path)).forEach(document -> {
                 try {
                     RecurrenceTemplate template = document.template();
                     RecurrenceSchedule schedule = document.schedule();
@@ -61,16 +61,18 @@ public final class RecurrenceSnapshotLoader {
                     series.computeIfAbsent(document.id(), ignored -> new ArrayList<>())
                             .add(new SeriesCopy(path, template, schedule));
                 } catch (RuntimeException e) {
-                    unreadable.put(document.path(), "Cannot read series data (" + e.getClass().getSimpleName() + ")");
+                    unreadable.put(path.name() + "/" + document.id(),
+                            "Cannot read series data (" + e.getClass().getSimpleName() + ")");
                 }
             });
         }
 
         Map<String, LiveEvent> liveEvents = new HashMap<>();
         for (StoragePath path : StoragePath.values()) {
-            List<String> paths = referencedEventIds.stream().map(id -> path.eventCollection() + "/" + id).toList();
+            String collection = "Events/" + collectionSuffix(path);
+            List<String> paths = referencedEventIds.stream().map(id -> collection + "/" + id).toList();
             firestore.getAll(paths).forEach(document -> liveEvents.put(document.id(), liveEvent(document, path)));
-            firestore.streamWhereStringFieldExists(path.eventCollection(), RECURRENCE_TEMPLATE_ID_FIELD)
+            firestore.streamWhereStringFieldExists(collection, RECURRENCE_TEMPLATE_ID_FIELD)
                     .forEach(document -> liveEvents.put(document.id(), liveEvent(document, path)));
         }
         Set<String> sessionIds = new LinkedHashSet<>(referencedEventIds);
@@ -88,6 +90,15 @@ public final class RecurrenceSnapshotLoader {
         }
         return new Loaded(new RecurrenceSnapshot(series, liveEvents, deletedEventIds, eventsMetadataIds, customLinks),
                 unreadable);
+    }
+
+    private static String collectionSuffix(StoragePath path) {
+        return switch (path) {
+            case ACTIVE_PUBLIC -> "Active/Public";
+            case ACTIVE_PRIVATE -> "Active/Private";
+            case INACTIVE_PUBLIC -> "InActive/Public";
+            case INACTIVE_PRIVATE -> "InActive/Private";
+        };
     }
 
     /**

@@ -13,6 +13,7 @@ import static org.junit.Assume.assumeTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -27,7 +28,6 @@ import org.junit.rules.TemporaryFolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.verification.RecurrenceSnapshot.StoragePath;
-import com.google.cloud.NoCredentials;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
@@ -39,6 +39,10 @@ import com.google.cloud.firestore.WriteBatch;
 public class RecurringDryRunEmulatorTest {
     private static final String NOW = "2026-12-19T00:00:00Z";
     private static final String EMULATOR_HOST = "FIRESTORE_EMULATOR_HOST";
+    private static final String LOCATION = "Synthetic emulator court, Sydney NSW 2000, Australia";
+    private static final String TITLE = "Synthetic emulator event title";
+    private static final String GUEST_NAME = "Synthetic emulator guest name";
+    private static final String GUEST_EMAIL = "emulator-guest@example.com";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Rule
@@ -51,8 +55,8 @@ public class RecurringDryRunEmulatorTest {
         String project = "demo-dryrun-" + UUID.randomUUID().toString().substring(0, 8);
         Path out = temp.newFolder().toPath();
 
-        FirestoreOptions options = FirestoreOptions.newBuilder().setProjectId(project).setEmulatorHost(host)
-                .setCredentials(NoCredentials.getInstance()).build();
+        FirestoreOptions options = FirestoreOptions.newBuilder().setProjectId(project).setHost(host).setEmulatorHost(host)
+                .setCredentials(new FirestoreOptions.EmulatorCredentials()).build();
         try (Firestore db = options.getService()) {
             seedLegacyScenarios(db);
             Map<String, StoredDocument> before = snapshot(db);
@@ -75,8 +79,8 @@ public class RecurringDryRunEmulatorTest {
         assertEquals(7, aggregate.path("seriesTotal").asInt(-1));
         assertEquals(7, aggregate.at("/states/CONVERTED_IN_MEMORY").asInt(-1));
         assertEquals(JSON.valueToTree(Map.of(
-                ACTIVE_PUBLIC.seriesCollection(), 6, ACTIVE_PRIVATE.seriesCollection(), 1,
-                INACTIVE_PUBLIC.seriesCollection(), 0, INACTIVE_PRIVATE.seriesCollection(), 0)),
+                ACTIVE_PUBLIC.name(), 6, ACTIVE_PRIVATE.name(), 1,
+                INACTIVE_PUBLIC.name(), 0, INACTIVE_PRIVATE.name(), 0)),
                 aggregate.path("seriesPerPath"));
         assertEquals(0, aggregate.at("/unreadableSeries/count").asInt(-1));
         assertTrue(aggregate.path("violations").toString(), aggregate.path("clean").asBoolean());
@@ -92,7 +96,7 @@ public class RecurringDryRunEmulatorTest {
         JsonNode series = JSON.readTree(out.resolve("series.json").toFile());
         assertEquals(7, series.size());
         assertEquals(2, series.at("/S01/diffs").size());
-        assertEquals(ACTIVE_PRIVATE.seriesCollection(), series.at("/S04/paths/0").asText());
+        assertEquals(ACTIVE_PRIVATE.name(), series.at("/S04/paths/0").asText());
         assertEquals("2026-12-22", series.at("/S06/movedSessions/0/date").asText());
         assertEquals("2026-12-23T08:00:00Z", series.at("/S06/movedSessions/0/start").asText());
         assertEquals(1, series.at("/S07/dateCounts/CANCELLED").asInt(-1));
@@ -100,6 +104,12 @@ public class RecurringDryRunEmulatorTest {
         assertEquals(1, series.at("/S08/dateCounts/CREATED").asInt(-1));
         assertEquals(2, series.at("/S08/dateCounts/SCHEDULED").asInt(-1));
         assertEquals("2027-10-04T12:30:00Z", series.at("/S10/diffs/0/newStart").asText());
+        for (String file : List.of("aggregate.json", "series.json")) {
+            String report = Files.readString(out.resolve(file));
+            for (String privateValue : List.of(LOCATION, TITLE, GUEST_NAME, GUEST_EMAIL, "moved-session")) {
+                assertFalse(file + " contains fixture data", report.contains(privateValue));
+            }
+        }
     }
 
     private static void seedLegacyScenarios(Firestore db) throws Exception {
@@ -120,10 +130,10 @@ public class RecurringDryRunEmulatorTest {
         seedSeries(db, batch, ACTIVE_PUBLIC, "S10", "WEEKLY", true, Map.of(),
                 "2027-09-27T13:30:00Z", "2027-10-04T13:30:00Z");
 
-        batch.set(db.document(ACTIVE_PUBLIC.eventCollection() + "/moved"), Map.of(
+        batch.set(db.document("Events/Active/Public/moved"), Map.of(
                 "startDate", Timestamp.parseTimestamp("2026-12-23T08:00:00Z"),
                 "recurrenceTemplateId", "S06", "recurrenceDate", "2026-12-22"));
-        batch.set(db.document(ACTIVE_PUBLIC.eventCollection() + "/orphan"),
+        batch.set(db.document("Events/Active/Public/orphan"),
                 Map.of("startDate", Timestamp.parseTimestamp("2026-12-23T08:00:00Z")));
         batch.set(db.document("DeletedEvents/deleted"),
                 Map.of("startDate", Timestamp.parseTimestamp("2026-12-22T08:00:00Z")));
@@ -138,13 +148,15 @@ public class RecurringDryRunEmulatorTest {
             boolean enabled, Map<String, String> past, String... starts) {
         List<Timestamp> allRecurrences = Arrays.stream(starts).map(Timestamp::parseTimestamp).toList();
         Timestamp start = allRecurrences.get(0);
-        batch.set(db.document(path.seriesCollection() + "/" + id), Map.of(
-                "eventData", Map.of("location", "Sydney NSW 2000, Australia", "startDate", start,
+        String collection = path == ACTIVE_PRIVATE ? "RecurringEvents/Active/Private" : "RecurringEvents/Active/Public";
+        batch.set(db.document(collection + "/" + id), Map.of(
+                "eventData", Map.of("location", LOCATION, "name", TITLE, "organiserId", "fixture-organiser", "startDate", start,
                         "endDate", Timestamp.ofTimeSecondsAndNanos(start.getSeconds() + 3600, 0),
-                        "isPrivate", path == ACTIVE_PRIVATE || path == INACTIVE_PRIVATE, "registrationDeadline", start),
+                        "isPrivate", path == ACTIVE_PRIVATE, "registrationDeadline", start),
                 "recurrenceData", Map.of("frequency", frequency, "recurrenceAmount", starts.length - 1,
                         "recurrenceEnabled", enabled, "createDaysBefore", 2,
-                        "pastRecurrences", past, "allRecurrences", allRecurrences)));
+                        "pastRecurrences", past, "allRecurrences", allRecurrences,
+                        "reservedSlots", List.of(Map.of("name", GUEST_NAME, "email", GUEST_EMAIL, "slots", 2)))));
     }
 
     private record StoredDocument(Map<String, Object> data, Timestamp created, Timestamp updated) {

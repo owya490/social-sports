@@ -7,7 +7,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -85,16 +84,13 @@ public final class OldNewComparison {
     /**
      * @param legacy   the series as stored before the conversion
      * @param schedule the converted date map
-     * @param today    the Sydney date of the run; the old cron has already run today
      * @param now      the instant of the run
+     * @param active   whether the series is in an Active path
      */
-    public static Comparison compare(RecurrenceTemplate legacy, RecurrenceSchedule schedule,
-            Map<String, LiveEvent> liveEvents, LocalDate today, Instant now) {
-        return compare(legacy, schedule, liveEvents, today, now, true);
-    }
-
     static Comparison compare(RecurrenceTemplate legacy, RecurrenceSchedule schedule,
-            Map<String, LiveEvent> liveEvents, LocalDate today, Instant now, boolean active) {
+            Map<String, LiveEvent> liveEvents, Instant now, boolean active) {
+        // The old cron has already run today.
+        LocalDate today = now.atZone(SYDNEY).toLocalDate();
         RecurrenceData recurrenceData = legacy.getRecurrenceData();
         NewEventData eventData = legacy.getEventData();
         boolean enabled = active && Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
@@ -220,14 +216,14 @@ public final class OldNewComparison {
 
     private static List<MovedSession> movedSessions(RecurrenceSchedule schedule, Map<String, LiveEvent> liveEvents) {
         ZoneId zone = ZoneId.of(schedule.getTimeZone());
-        Map<String, MovedSession> moved = new LinkedHashMap<>();
+        List<MovedSession> moved = new ArrayList<>();
         new TreeMap<>(schedule.getDates()).forEach((date, recurrenceDate) -> {
             LiveEvent event = recurrenceDate.getEventId() == null ? null : liveEvents.get(recurrenceDate.getEventId());
             if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && event != null && event.startDate() != null
                     && !event.startDate().atZone(zone).toLocalDate().toString().equals(date)) {
-                moved.put(date, new MovedSession(date, event.eventId(), event.startDate()));
+                moved.add(new MovedSession(date, event.eventId(), event.startDate()));
             }
         });
-        return List.copyOf(moved.values());
+        return List.copyOf(moved);
     }
 }

@@ -27,15 +27,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
+import com.functions.events.models.ReservedSlot;
+import com.functions.events.services.EventTicketTypeService;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.tools.OldNewComparison.DateDiff;
 import com.functions.events.tools.OldNewComparison.DiffType;
 import com.functions.events.tools.RecurrenceSnapshotLoader.Loaded;
-import com.functions.events.verification.CronConversionPreview;
 import com.functions.events.verification.RecurrenceInvariantCheck;
 import com.functions.events.verification.RecurrenceInvariantCheck.Rule;
 import com.functions.events.verification.RecurrenceInvariantCheck.SeriesResult;
@@ -44,15 +46,14 @@ import com.functions.events.verification.RecurrenceSnapshot.SeriesCopy;
 import com.functions.events.verification.RecurrenceSnapshot.StoragePath;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
-import com.google.cloud.NoCredentials;
 import com.google.cloud.firestore.FirestoreOptions;
 
 public final class RecurringDryRun {
+    private static final String PROD_PROJECT = "socialsportsprod";
     private static final String DEV_PROJECT = "socialsports-44162";
     private static final String EMULATOR_HOST = "FIRESTORE_EMULATOR_HOST";
     private static final String KEY_FILE = "RECURRING_DRY_RUN_KEY_FILE";
     private static final String ACCESS_TOKEN = "RECURRING_DRY_RUN_ACCESS_TOKEN";
-    private static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final Pattern LOOPBACK = Pattern.compile("(?:localhost|127\\.0\\.0\\.1):([0-9]{1,5})");
     private static final Pattern STATE_CODE = Pattern.compile(
             "(?:^|[\\s,])(NSW|ACT|VIC|TAS|SA|QLD|WA|NT)(?:\\s+\\d{4})?(?:\\s*,\\s*Australia)?\\s*$");
@@ -62,8 +63,12 @@ public final class RecurringDryRun {
             .enable(SerializationFeature.INDENT_OUTPUT)
             .build();
 
-    enum State {
+    private enum State {
         CONVERTED_IN_MEMORY, ALREADY_CONVERTED, HELD, NOT_CONVERTED, UNREADABLE
+    }
+
+    private enum ReservedSlotProblem {
+        NO_TICKET_TYPE, NO_VACANCY, EXCEEDS_VACANCY
     }
 
     private record Options(String project, Path out, Instant now) {
@@ -72,7 +77,7 @@ public final class RecurringDryRun {
     private record SeriesReport(List<String> paths, State state, HoldReason holdReason, String holdDetail,
             RecurrenceData.Frequency frequency, Boolean recurrenceEnabled, Integer createDaysBefore,
             String startTime, String timeZone, Map<String, Integer> dateCounts, List<DiffReport> diffs,
-            List<Violation> violations, List<MovedReport> movedSessions, ReservedSlotCheck.Problem reservedSlotProblem,
+            List<Violation> violations, List<MovedReport> movedSessions, ReservedSlotProblem reservedSlotProblem,
             List<String> opensAtFirstRun) {
     }
 
@@ -93,17 +98,17 @@ public final class RecurringDryRun {
     }
 
     static int run(String[] args, Map<String, String> env, PrintStream out, PrintStream err) {
-        return run(args, env, out, err, ProdReadOnlyGuard::tokenInfo,
+        return run(args, env, out, err, new ProdReadOnlyGuard(),
                 options -> new ReadOnlyFirestore(options.getService()));
     }
 
     static int run(String[] args, Map<String, String> env, PrintStream out, PrintStream err,
-            ProdReadOnlyGuard.TokenInfoClient tokenInfo, Function<FirestoreOptions, ReadOnlyFirestore> connect) {
+            ProdReadOnlyGuard prodGuard, Function<FirestoreOptions, ReadOnlyFirestore> connect) {
         Options options;
         FirestoreOptions firestoreOptions;
         try {
             options = parse(args);
-            firestoreOptions = firestoreOptions(options.project(), env, tokenInfo);
+            firestoreOptions = firestoreOptions(options.project(), env, prodGuard);
         } catch (IllegalArgumentException | IllegalStateException e) {
             err.println(e.getMessage());
             err.println("Usage: ./recurringDryRun.sh --project <id> --out <dir> [--now <ISO instant>]");
@@ -153,11 +158,11 @@ public final class RecurringDryRun {
     }
 
     private static FirestoreOptions firestoreOptions(String project, Map<String, String> env,
-            ProdReadOnlyGuard.TokenInfoClient tokenInfo) {
+            ProdReadOnlyGuard prodGuard) {
         if (!project.matches("[a-z0-9][a-z0-9-]*")) {
             throw new IllegalArgumentException("Use a valid project ID.");
         }
-        boolean prod = ProdReadOnlyGuard.PROJECT.equals(project);
+        boolean prod = PROD_PROJECT.equals(project);
         boolean dev = DEV_PROJECT.equals(project);
         String token = env.get(ACCESS_TOKEN);
         if (env.containsKey(EMULATOR_HOST)) {
@@ -168,16 +173,19 @@ public final class RecurringDryRun {
             if (!isLocalEmulator(host)) {
                 throw new IllegalStateException("FIRESTORE_EMULATOR_HOST must use localhost or 127.0.0.1 and a valid port.");
             }
-            return FirestoreOptions.newBuilder().setProjectId(project).setEmulatorHost(host)
-                    .setCredentials(NoCredentials.getInstance()).build();
+            // The emulator accepts the "owner" token that EmulatorCredentials sends; it needs it to list collections.
+            return FirestoreOptions.newBuilder().setProjectId(project).setHost(host).setEmulatorHost(host)
+                    .setCredentials(new FirestoreOptions.EmulatorCredentials()).build();
         }
         if (!prod && !dev) {
             throw new IllegalStateException("Project is not allowed without a local Firestore emulator.");
         }
-        if (prod && env.containsKey(KEY_FILE)) {
-            throw new IllegalStateException("Unset RECURRING_DRY_RUN_KEY_FILE for production.");
+        if (prod) {
+            if (env.containsKey(KEY_FILE)) {
+                throw new IllegalStateException("Unset RECURRING_DRY_RUN_KEY_FILE for production.");
+            }
+            prodGuard.check(token);
         }
-        ProdReadOnlyGuard.check(project, token, tokenInfo);
         GoogleCredentials credentials;
         if (env.containsKey(KEY_FILE)) {
             credentials = loadDevKey(project, env.get(KEY_FILE));
@@ -212,9 +220,8 @@ public final class RecurringDryRun {
 
     static void writeReport(String project, Path out, Instant now, Loaded loaded, PrintStream stdout) throws IOException {
         var snapshot = loaded.snapshot();
-        var preview = CronConversionPreview.apply(snapshot, now);
-        var invariant = RecurrenceInvariantCheck.check(preview.converted(), RecurrenceInvariantCheck.Context.anyTime(now));
-        LocalDate today = now.atZone(SYDNEY).toLocalDate();
+        var converted = RecurrenceInvariantCheck.convertedAsTheCronWould(snapshot, now);
+        var invariant = RecurrenceInvariantCheck.check(converted, RecurrenceInvariantCheck.Context.anyTime(now));
         Map<String, Set<String>> unreadablePaths = new TreeMap<>();
         List<Map<String, String>> unreadable = new ArrayList<>();
         new TreeMap<>(loaded.unreadable()).forEach((path, error) -> {
@@ -223,15 +230,12 @@ public final class RecurringDryRun {
             unreadable.add(Map.of("path", path, "error", error));
         });
 
-        Map<String, Integer> paths = new TreeMap<>();
-        for (StoragePath path : StoragePath.values()) {
-            paths.put(path.seriesCollection(), 0);
-        }
+        Map<String, Integer> paths = counts(StoragePath.values());
         Map<String, Integer> states = counts(State.values());
         Map<String, Integer> holds = counts(HoldReason.values());
         Map<String, Integer> diffTypes = counts(DiffType.values());
         Map<String, Integer> diffTypesWithin90Days = counts(DiffType.values());
-        Map<String, Integer> problems = counts(ReservedSlotCheck.Problem.values());
+        Map<String, Integer> problems = counts(ReservedSlotProblem.values());
         Map<String, Integer> violations = counts(Rule.values());
         invariant.violationCounts().forEach((rule, count) -> violations.put(rule.name(), count));
         List<Map<String, String>> invalidDataHolds = new ArrayList<>();
@@ -246,27 +250,28 @@ public final class RecurringDryRun {
         for (String id : ids) {
             SeriesResult result = invariant.series().get(id);
             List<SeriesCopy> copies = snapshot.series().getOrDefault(id, List.of());
-            var conversion = preview.conversions().get(id);
             Set<String> seriesPaths = new TreeSet<>(unreadablePaths.getOrDefault(id, Set.of()));
-            copies.forEach(copy -> seriesPaths.add(copy.path().seriesCollection()));
+            copies.forEach(copy -> seriesPaths.add(copy.path().name()));
             seriesPaths.forEach(path -> paths.merge(path, 1, Integer::sum));
             if (seriesPaths.size() > 1) {
                 duplicateSeries++;
             }
+            SeriesCopy original = copies.stream().filter(copy -> copy.schedule() != null).findFirst()
+                    .orElse(copies.isEmpty() ? null : copies.get(0));
+            RecurrenceTemplate template = original == null ? null : original.template();
+            RecurrenceData recurrence = template == null ? null : template.getRecurrenceData();
+            RecurrenceSchedule schedule = original == null ? null : original.schedule();
+            boolean alreadyConverted = schedule != null;
+            if (original != null && !alreadyConverted) {
+                schedule = converted.series().get(id).get(0).schedule();
+            }
             State state = unreadablePaths.containsKey(id) ? State.UNREADABLE : switch (result.state()) {
-                case CONVERTED -> conversion == null ? State.ALREADY_CONVERTED : State.CONVERTED_IN_MEMORY;
+                case CONVERTED -> alreadyConverted ? State.ALREADY_CONVERTED : State.CONVERTED_IN_MEMORY;
                 case HELD -> State.HELD;
                 case NOT_CONVERTED, MISSING -> State.NOT_CONVERTED;
             };
             states.merge(state.name(), 1, Integer::sum);
 
-            SeriesCopy original = copies.stream().filter(copy -> copy.schedule() != null).findFirst()
-                    .orElse(copies.isEmpty() ? null : copies.get(0));
-            RecurrenceTemplate template = original == null ? null : original.template();
-            RecurrenceData recurrence = template == null ? null : template.getRecurrenceData();
-            RecurrenceSchedule schedule = conversion == null
-                    ? original == null ? null : original.schedule()
-                    : conversion.schedule();
             HoldReason reason = state == State.HELD ? result.holdReason() : null;
             String detail = reason == null ? null : safeHoldDetail(reason, result.holdDetail(), template);
             if (reason != null) {
@@ -293,7 +298,7 @@ public final class RecurringDryRun {
             if (state == State.CONVERTED_IN_MEMORY
                     && seriesViolations.stream().noneMatch(violation -> violation.rule() == Rule.SCHEDULE_VALID)) {
                 boolean active = original.path() == StoragePath.ACTIVE_PUBLIC || original.path() == StoragePath.ACTIVE_PRIVATE;
-                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), today, now, active);
+                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), now, active);
                 for (DateDiff diff : comparison.diffs()) {
                     for (DiffType type : diff.types()) {
                         diffTypes.merge(type.name(), 1, Integer::sum);
@@ -320,7 +325,7 @@ public final class RecurringDryRun {
             }
             movedSessions += moved.size();
             opensAtFirstRun += opens.size();
-            ReservedSlotCheck.Problem problem = template == null ? null : ReservedSlotCheck.check(template);
+            ReservedSlotProblem problem = reservedSlotProblem(template);
             if (problem != null) {
                 problems.merge(problem.name(), 1, Integer::sum);
             }
@@ -358,6 +363,41 @@ public final class RecurringDryRun {
                 states.get(State.UNREADABLE.name()), violations.values().stream().mapToInt(Integer::intValue).sum());
     }
 
+    private static ReservedSlotProblem reservedSlotProblem(RecurrenceTemplate template) {
+        List<ReservedSlot> slots = template == null || template.getRecurrenceData() == null
+                ? null : template.getRecurrenceData().getReservedSlots();
+        if (slots == null) {
+            return null;
+        }
+        long total = slots.stream()
+                .filter(slot -> slot != null && slot.getSlots() != null && slot.getSlots() > 0)
+                .filter(slot -> slot.getEmail() != null && !slot.getEmail().trim().isEmpty())
+                .filter(slot -> slot.getName() != null && !slot.getName().trim().isEmpty())
+                .mapToLong(ReservedSlot::getSlots)
+                .sum();
+        if (total == 0) {
+            return null;
+        }
+
+        Map<String, EventTicketType> ticketTypes = template.getEventData() == null
+                ? null : template.getEventData().getEventTicketTypes();
+        if (ticketTypes == null || ticketTypes.isEmpty()) {
+            return ReservedSlotProblem.NO_TICKET_TYPE;
+        }
+        EventTicketType ticketType = ticketTypes.values().stream()
+                .filter(type -> type != null
+                        && EventTicketTypeService.GENERAL_TICKET_TYPE_NAME.equals(type.getName()))
+                .findFirst().orElseGet(() -> ticketTypes.values().iterator().next());
+        if (ticketType == null) {
+            return ReservedSlotProblem.NO_TICKET_TYPE;
+        }
+        Integer vacancy = ticketType.getVacancy();
+        if (vacancy == null) {
+            return ReservedSlotProblem.NO_VACANCY;
+        }
+        return total > vacancy ? ReservedSlotProblem.EXCEEDS_VACANCY : null;
+    }
+
     private static String safeHoldDetail(HoldReason reason, String detail, RecurrenceTemplate template) {
         return switch (reason) {
             case NO_DAYLIGHT_SAVING -> {
@@ -379,9 +419,11 @@ public final class RecurringDryRun {
 
     private static Violation safeViolation(Violation violation) {
         String detail = violation.detail();
-        if (violation.rule() == Rule.SCHEDULE_VALID && detail.contains(": ")) {
+        if ((violation.rule() == Rule.SCHEDULE_VALID || violation.rule() == Rule.ONE_LIVE_SESSION_PER_DATE)
+                && detail.contains(": ")) {
             detail = detail.substring(0, detail.indexOf(": "));
-        } else if (violation.rule() == Rule.SCHEDULE_VALID && detail.startsWith("date ")) {
+        } else if (violation.rule() == Rule.SCHEDULE_VALID && detail.startsWith("date ")
+                && detail.endsWith(" has no status")) {
             detail = "A date has no status";
         } else if (violation.rule() == Rule.CUSTOM_LINK_TARGET && detail.contains(" opens ")) {
             detail = detail.substring(0, detail.indexOf(" opens ")) + " opens an unexpected event";
@@ -414,6 +456,12 @@ public final class RecurringDryRun {
         }
         if (detail.startsWith("scheduled date has event ")) {
             return "The scheduled date has an event";
+        }
+        if (detail.contains(" is named by multiple series: ")) {
+            return "More than one series names the event";
+        }
+        if (detail.contains(" links back to series ")) {
+            return "The event links back to another series";
         }
         if (detail.equals("created date has no event ID")) {
             return detail;

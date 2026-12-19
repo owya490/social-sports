@@ -3,46 +3,60 @@ package com.functions.events.tools;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.tools.ReservedSlotCheck.Problem;
+import com.functions.events.tools.RecurrenceSnapshotLoader.Loaded;
+import com.functions.events.verification.RecurrenceSnapshot;
+import com.functions.events.verification.RecurrenceSnapshot.SeriesCopy;
+import com.functions.events.verification.RecurrenceSnapshot.StoragePath;
 
 public class ReservedSlotCheckTest {
     private static final ReservedSlot VALID = new ReservedSlot("guest@example.com", "Test guest", 2);
 
+    @Rule
+    public final TemporaryFolder temp = new TemporaryFolder();
+
     @Test
-    public void ignoresInvalidSlots() {
-        assertNull(ReservedSlotCheck.check(series(null, Arrays.asList(null, new ReservedSlot(" ", "Guest", 1),
-                new ReservedSlot("guest@example.com", " ", 1), new ReservedSlot("guest@example.com", "Guest", 0)))));
+    public void ignoresInvalidSlots() throws IOException {
+        assertNull(reportedProblem(null, Arrays.asList(null, new ReservedSlot(" ", "Guest", 1),
+                new ReservedSlot("guest@example.com", " ", 1), new ReservedSlot("guest@example.com", "Guest", 0))));
     }
 
     @Test
-    public void reportsAbsentTicketTypesAndVacancy() {
-        assertEquals(Problem.NO_TICKET_TYPE, ReservedSlotCheck.check(series(null, List.of(VALID))));
-        assertEquals(Problem.NO_TICKET_TYPE, ReservedSlotCheck.check(series(Map.of(), List.of(VALID))));
-        assertEquals(Problem.NO_VACANCY, ReservedSlotCheck.check(series(
-                Map.of("first", ticketType("First", null)), List.of(VALID))));
+    public void reportsAbsentTicketTypesAndVacancy() throws IOException {
+        assertEquals("NO_TICKET_TYPE", reportedProblem(null, List.of(VALID)));
+        assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(VALID)));
+        assertEquals("NO_VACANCY", reportedProblem(Map.of("first", ticketType("First", null)), List.of(VALID)));
     }
 
     @Test
-    public void prefersGeneralAdmissionAndAddsValidSlots() {
+    public void prefersGeneralAdmissionAndAddsValidSlots() throws IOException {
         Map<String, EventTicketType> types = new LinkedHashMap<>();
         types.put("first", ticketType("First", 20));
         types.put("general", ticketType("General Admission", 3));
-        assertEquals(Problem.EXCEEDS_VACANCY, ReservedSlotCheck.check(series(types, List.of(VALID, VALID))));
-        assertNull(ReservedSlotCheck.check(series(types, List.of(VALID))));
+        assertEquals("EXCEEDS_VACANCY", reportedProblem(types, List.of(VALID, VALID)));
+        assertNull(reportedProblem(types, List.of(VALID)));
         types.remove("general");
-        assertNull(ReservedSlotCheck.check(series(types, List.of(VALID, VALID))));
+        assertNull(reportedProblem(types, List.of(VALID, VALID)));
     }
 
     private static EventTicketType ticketType(String name, Integer vacancy) {
@@ -52,11 +66,20 @@ public class ReservedSlotCheckTest {
         return type;
     }
 
-    private static RecurrenceTemplate series(Map<String, EventTicketType> types, List<ReservedSlot> slots) {
+    private String reportedProblem(Map<String, EventTicketType> types, List<ReservedSlot> slots) throws IOException {
         NewEventData event = new NewEventData();
         event.setEventTicketTypes(types);
-        return RecurrenceTemplate.builder().eventData(event)
+        RecurrenceTemplate template = RecurrenceTemplate.builder().eventData(event)
                 .recurrenceData(RecurrenceData.builder().reservedSlots(slots).build())
                 .build();
+        var copy = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, template, null);
+        var snapshot = new RecurrenceSnapshot(Map.of("series", List.of(copy)), Map.of(), Set.of(), Set.of(), List.of());
+        Path dir = temp.newFolder().toPath();
+        try (PrintStream stdout = new PrintStream(new ByteArrayOutputStream())) {
+            RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
+                    new Loaded(snapshot, Map.of()), stdout);
+        }
+        return new ObjectMapper().readTree(dir.resolve("series.json").toFile())
+                .at("/series/reservedSlotProblem").asText(null);
     }
 }

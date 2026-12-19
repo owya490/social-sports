@@ -3,7 +3,6 @@ package com.functions.events.tools;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -50,10 +49,6 @@ public final class ReadOnlyFirestore implements AutoCloseable {
             return snapshot.getId();
         }
 
-        public String path() {
-            return snapshot.getReference().getPath();
-        }
-
         @Nullable
         public String string(String field) {
             Object value = snapshot.get(field);
@@ -89,11 +84,6 @@ public final class ReadOnlyFirestore implements AutoCloseable {
                 list.forEach(Document::requireDataOnly);
             }
         }
-    }
-
-    public Optional<Document> get(String documentPath) {
-        DocumentSnapshot snapshot = await(firestore.document(documentPath).get());
-        return snapshot.exists() ? Optional.of(new Document(snapshot)) : Optional.empty();
     }
 
     /** The documents that exist among {@code documentPaths}, read in batches. */

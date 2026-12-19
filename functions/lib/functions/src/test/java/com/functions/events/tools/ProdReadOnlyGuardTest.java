@@ -13,45 +13,37 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.tools.ProdReadOnlyGuard.TokenInfoClient;
 
 public class ProdReadOnlyGuardTest {
-    private static final String PROD = "socialsportsprod";
     private static final String TOKEN = "test-token";
     private static final String READONLY = "recurring-readonly@example.iam.gserviceaccount.com";
 
     @Test
     public void acceptsLiveReadonlyServiceAccountToken() {
-        ProdReadOnlyGuard.check(PROD, TOKEN, token -> tokenInfo(READONLY, "3600"));
+        new ProdReadOnlyGuard(token -> tokenInfo(READONLY, "3600")).check(TOKEN);
     }
 
     @Test
     public void refusesOtherServiceAccountsAndUserAccounts() {
-        assertRefused(() -> ProdReadOnlyGuard.check(PROD, TOKEN,
-                token -> tokenInfo("writer@example.iam.gserviceaccount.com", "1")));
-        assertRefused(() -> ProdReadOnlyGuard.check(PROD, TOKEN, token -> tokenInfo("readonly@gmail.com", "1")));
+        assertRefused(() -> new ProdReadOnlyGuard(
+                token -> tokenInfo("writer@example.iam.gserviceaccount.com", "1")).check(TOKEN));
+        assertRefused(() -> new ProdReadOnlyGuard(token -> tokenInfo("readonly@gmail.com", "1")).check(TOKEN));
     }
 
     @Test
     public void refusesMissingOrExpiredToken() {
         TokenInfoClient client = mock(TokenInfoClient.class);
-        assertRefused(() -> ProdReadOnlyGuard.check(PROD, "", client));
+        assertRefused(() -> new ProdReadOnlyGuard(client).check(""));
         verifyNoInteractions(client);
-        assertRefused(() -> ProdReadOnlyGuard.check(PROD, TOKEN, token -> tokenInfo(READONLY, "0")));
+        assertRefused(() -> new ProdReadOnlyGuard(token -> tokenInfo(READONLY, "0")).check(TOKEN));
     }
 
     @Test
     public void refusesTokenInfoErrorsWithoutExposingToken() {
-        IllegalStateException error = assertRefused(() -> ProdReadOnlyGuard.check(PROD, TOKEN, token -> {
+        IllegalStateException error = assertRefused(() -> new ProdReadOnlyGuard(token -> {
             throw new IOException("Service rejected " + token);
-        }));
+        }).check(TOKEN));
         assertFalse(error.toString().contains(TOKEN));
-        assertRefused(() -> ProdReadOnlyGuard.check(PROD, TOKEN, token -> new ObjectMapper().createObjectNode()
-                .put("error", "invalid_token").put("email", READONLY).put("expires_in", 1)));
-    }
-
-    @Test
-    public void skipsTokenInfoForDev() {
-        TokenInfoClient client = mock(TokenInfoClient.class);
-        ProdReadOnlyGuard.check("socialsports-44162", TOKEN, client);
-        verifyNoInteractions(client);
+        assertRefused(() -> new ProdReadOnlyGuard(token -> new ObjectMapper().createObjectNode()
+                .put("error", "invalid_token").put("email", READONLY).put("expires_in", 1)).check(TOKEN));
     }
 
     private static JsonNode tokenInfo(String email, String expiry) {
