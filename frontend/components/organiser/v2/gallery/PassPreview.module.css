@@ -107,6 +107,21 @@
   padding: 8.5cqw 5cqw 0 !important;
 }
 
+/* Wallet blurs the artwork behind the footer when no footer colour is set. */
+.apple :global(.poster-bottom)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--poster-photo) center bottom / cover;
+  filter: blur(4cqw);
+  clip-path: inset(0);
+  opacity: 0.3;
+}
+
+.apple :global(.poster-primary-fields) {
+  position: relative;
+}
+
 .apple :global(.poster-title) {
   font-size: 5cqw !important;
 }

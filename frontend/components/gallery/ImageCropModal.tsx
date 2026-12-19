@@ -255,7 +255,7 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
             Cancel
           </button>
           <InvertedHighlightButton
-            text={isProcessing ? "Processing..." : cropType === ImageType.PASS ? "Preview passes" : "Upload Image"}
+            text={isProcessing ? "Processing..." : cropType === ImageType.PASS ? "Use photo" : "Upload Image"}
             onClick={handleCropAccept}
             disabled={!hasValidCrop || isProcessing}
           />

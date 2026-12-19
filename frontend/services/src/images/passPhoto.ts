@@ -36,7 +36,7 @@ function palette(image: ImageBitmap) {
   };
 }
 
-export async function preparePhoto(file: File) {
+async function preparePhoto(file: File) {
   const image = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
@@ -71,9 +71,11 @@ export async function loadPhoto(id: string): Promise<PassPhoto | null> {
   }
 }
 
-export async function savePhoto(id: string, photo: Awaited<ReturnType<typeof preparePhoto>>) {
-  await uploadBytes(posterRef(id), photo.poster, {
+export async function savePhoto(id: string, file: File): Promise<PassPhoto> {
+  const { poster, background, foreground } = await preparePhoto(file);
+  const { ref: target, metadata } = await uploadBytes(posterRef(id), poster, {
     cacheControl: "no-cache",
-    customMetadata: { background: photo.background, foreground: photo.foreground },
+    customMetadata: { background, foreground },
   });
+  return { url: (await getDownloadURL(target)) + "&v=" + metadata.generation, background, foreground };
 }

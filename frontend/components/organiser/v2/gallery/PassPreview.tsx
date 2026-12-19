@@ -3,7 +3,7 @@ import Image from "@/components/elements/AppImage";
 import type { PassPhoto } from "@/services/src/images/passPhoto";
 import dynamic from "next/dynamic";
 import { QRCodeSVG } from "qrcode.react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import styles from "./PassPreview.module.css";
 
 const ApplePoster = dynamic(() => import("@tiketo/pkpass-preview").then((module) => module.PKPassPreview), {
@@ -20,7 +20,11 @@ const ticket = {
 
 function ApplePreview({ photo }: { photo: PassPhoto | null }) {
   return (
-    <div className={styles.apple} aria-label="Apple Wallet poster preview">
+    <div
+      className={styles.apple}
+      aria-label="Apple Wallet poster preview"
+      style={{ "--poster-photo": photo ? `url("${photo.url}")` : "none" } as CSSProperties}
+    >
       <ApplePoster
         variant="poster"
         values={{
