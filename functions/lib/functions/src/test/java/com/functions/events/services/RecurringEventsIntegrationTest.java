@@ -239,7 +239,7 @@ public class RecurringEventsIntegrationTest {
 
     private static RecurrenceScheduleCronService cron(LocalDate today) {
         Instant now = today.atStartOfDay(ZoneId.of("Australia/Sydney")).toInstant();
-        return new RecurrenceScheduleCronService(Clock.fixed(now, ZoneOffset.UTC));
+        return new RecurrenceScheduleCronService(Clock.fixed(now, ZoneOffset.UTC), FIRST_CREATION_DAY);
     }
 
     @Test
