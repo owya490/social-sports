@@ -242,9 +242,12 @@ public class RecurringEventsService {
         RecurrenceSchedule schedule = copy.schedule();
         String date = match.getValue();
         RecurrenceDate session = schedule == null ? null : schedule.getDates().get(date);
+        if (schedule != null) {
+            requireUnchangedOldFields(copy);
+        }
         if (alreadyDeleted) {
-            if (session == null || session.getStatus() != RecurrenceDateStatus.CANCELLED
-                    || !eventId.equals(session.getEventId())) {
+            if (schedule != null && (session == null || session.getStatus() != RecurrenceDateStatus.CANCELLED
+                    || !eventId.equals(session.getEventId()))) {
                 throw new NotFoundException("Cancelled series session not found: " + eventId);
             }
             return copy.seriesId();
@@ -257,7 +260,6 @@ public class RecurringEventsService {
         Optional<String> linkTarget = Optional.empty();
         SeriesWrite seriesWrite = null;
         if (schedule != null) {
-            requireUnchangedOldFields(copy);
             if (session == null || session.getStatus() != RecurrenceDateStatus.CREATED) {
                 throw new NotFoundException("Created series session not found: " + eventId);
             }

@@ -201,6 +201,18 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
+    public void rejectsArchivedSessionRetryWhenSeriesIsHeld() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        db.document(SERIES).update("recurrenceData.pastRecurrences",
+                Map.of(NEXT_KEY, "event-created-by-old-cron")).get();
+        emails.clearInvocations();
+
+        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+    }
+
+    @Test
     public void rejectsAmbiguousSeriesEvenWhenBacklinkMatches() throws Exception {
         seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
@@ -254,8 +266,17 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void retrySendsEmailsAgainWithoutWriting() throws Exception {
-        seedEvent(OWNER, SERIES_ID);
-        db.document(SERIES).set(series(OWNER, true)).get();
+        assertRetrySendsEmailsWithoutWrites(true);
+    }
+
+    @Test
+    public void unconvertedSeriesRetrySendsEmailsAgainWithoutWriting() throws Exception {
+        assertRetrySendsEmailsWithoutWrites(false);
+    }
+
+    private void assertRetrySendsEmailsWithoutWrites(boolean converted) throws Exception {
+        seedEvent(OWNER, converted ? SERIES_ID : null);
+        db.document(SERIES).set(series(OWNER, converted)).get();
         emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW))
                 .thenReturn(false, true);
         assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, false), delete());

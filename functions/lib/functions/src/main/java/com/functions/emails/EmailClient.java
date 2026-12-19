@@ -1,11 +1,15 @@
 package com.functions.emails;
 
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
@@ -28,6 +32,8 @@ public class EmailClient {
     private static final String LOOPS_TRANSACTIONAL_URL = "https://app.loops.so/api/v1/transactional";  
 
     private static final int MAX_RETRIES = 3;
+    private static final RequestConfig DELETE_EMAIL_TIMEOUTS = RequestConfig.custom()
+            .setConnectTimeout(3_000).setSocketTimeout(5_000).setConnectionRequestTimeout(3_000).build();
 
     /**
      * Sends an email with retry logic (recommended for production use).
@@ -56,16 +62,39 @@ public class EmailClient {
      */
     public static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email,
                                                        Map<String, String> variables) {
-        return sendEmailWithLoopsWithRetries(transactionalId, email, variables, List.of(), StandardCharsets.ISO_8859_1);
+        return sendEmailWithLoopsWithRetries(transactionalId, email, variables, List.of(), null);
     }
 
-    static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email, Map<String, ?> variables,
-            List<Map<String, String>> attachments) {
-        return sendEmailWithLoopsWithRetries(transactionalId, email, variables, attachments, StandardCharsets.UTF_8);
+    static boolean sendDeleteEmailWithLoops(String transactionalId, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments, long deadlineNanos) {
+        if (deadlineNanos - System.nanoTime() <= 0 || Thread.currentThread().isInterrupted()) {
+            return false;
+        }
+        try (CloseableHttpClient client = HttpClients.custom().setDefaultRequestConfig(DELETE_EMAIL_TIMEOUTS).build()) {
+            FutureTask<Boolean> send = new FutureTask<>(() -> sendEmailWithLoopsWithRetries(
+                    transactionalId, email, variables, attachments, client));
+            // Connect and socket timeouts do not bound DNS lookup or the full retry sequence.
+            Thread worker = new Thread(send, "loops-delete-email");
+            worker.setDaemon(true);
+            worker.start();
+            try {
+                return send.get(deadlineNanos - System.nanoTime(), TimeUnit.NANOSECONDS);
+            } finally {
+                send.cancel(true);
+            }
+        } catch (TimeoutException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException | IOException e) {
+            logger.error("Delete email send failed", e);
+            return false;
+        }
     }
 
     private static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email, Map<String, ?> variables,
-            List<Map<String, String>> attachments, Charset charset) {
+            List<Map<String, String>> attachments, CloseableHttpClient deleteClient) {
         if (transactionalId == null || transactionalId.isBlank()) {
             logger.error("Cannot send email: transactionalId is null or blank");
             return false;
@@ -73,7 +102,8 @@ public class EmailClient {
 
         for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
             try {
-                HttpResponseResult result = sendEmailWithLoops(transactionalId, email, variables, attachments, charset);
+                HttpResponseResult result = sendEmailWithLoops(transactionalId, email, variables, attachments,
+                        deleteClient);
                 int statusCode = result.getStatusCode();
                 if (statusCode >= 200 && statusCode < 300) {
                     // if success, return true and don't retry
@@ -115,23 +145,31 @@ public class EmailClient {
      * @throws IOException if the email fails to send
      */
     private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
-            Map<String, ?> variables, List<Map<String, String>> attachments, Charset charset) throws IOException {
+            Map<String, ?> variables, List<Map<String, String>> attachments, CloseableHttpClient deleteClient)
+            throws IOException {
         if (LOOPS_API_KEY == null) {
             throw new IOException("LOOPS_API_KEY is not set.");
         }
 
+        StringEntity body = buildLoopsRequestBody(transactionalId, email, variables, attachments, deleteClient != null);
+        if (deleteClient != null) {
+            return sendLoopsRequest(deleteClient, body);
+        }
+        try (CloseableHttpClient client = HttpClients.createDefault()) {
+            return sendLoopsRequest(client, body);
+        }
+    }
+
+    static StringEntity buildLoopsRequestBody(String transactionalId, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments, boolean deleteEmail) throws IOException {
         LoopsRequest request = LoopsRequest.builder()
                 .transactionalId(transactionalId)
                 .email(email)
                 .dataVariables(variables)
                 .attachments(attachments)
                 .build();
-        
         String jsonBody = JavaUtils.objectMapper.writeValueAsString(request);
-        
-        try (CloseableHttpClient client = HttpClients.createDefault()) {
-            return sendLoopsRequest(client, new StringEntity(jsonBody, charset));
-        }
+        return new StringEntity(jsonBody, deleteEmail ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1);
     }
     
     private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, StringEntity body) throws IOException {
