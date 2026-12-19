@@ -35,6 +35,7 @@ public class UpdateRecurrenceSeriesHandler
         if (createDaysBefore != null && !createDaysBefore.isNull() && !createDaysBefore.isIntegralNumber()) {
             throw new IllegalArgumentException("createDaysBefore must be an integer");
         }
+        CreateRecurrenceSeriesHandler.validateBooleanFields(data.data());
         try {
             return requestReader.readValue(data.data());
         } catch (IOException e) {

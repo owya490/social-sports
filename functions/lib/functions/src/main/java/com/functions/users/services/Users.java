@@ -52,6 +52,13 @@ public class Users {
 		transaction.update(userRef, "recurrenceTemplates", FieldValue.arrayRemove(recurrenceTemplateId));
 	}
 
+	public static void addRecurrenceTemplate(String organiserId, String recurrenceTemplateId, Transaction transaction) {
+		Firestore db = FirebaseService.getFirestore();
+		DocumentReference userRef = db.collection(CollectionPaths.USERS).document(CollectionPaths.ACTIVE)
+				.collection(CollectionPaths.PRIVATE).document(organiserId);
+		transaction.update(userRef, "recurrenceTemplates", FieldValue.arrayUnion(recurrenceTemplateId));
+	}
+
 	public static UserData getUserDataById(String userId) throws Exception {
 		PublicUserData publicUserData = Users.getPublicUserDataById(userId);
 		PrivateUserData privateUserData = Users.getPrivateUserDataById(userId);
