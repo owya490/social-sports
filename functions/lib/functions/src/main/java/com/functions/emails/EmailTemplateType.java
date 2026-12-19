@@ -10,6 +10,9 @@ public enum EmailTemplateType {
     WAITLIST_CONFIRMATION("cmjcdaf0h05gt0i56iicea2ys"),
     WAITLIST_NOTIFICATION("cmjgp5at54ceh0iyg06ddxftt"),
 
+    /** Sent the day before an event starts. */
+    EMAIL_REMINDER("cm5dwlbsj034sasyzg1w6sg39"),
+
     /** Sent when a booking request is received and awaiting organiser approval. */
     BOOKING_PENDING("cmnd2gkqh03ja0ixlz9fx93re"),
 
