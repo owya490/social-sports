@@ -1,17 +1,15 @@
 package com.functions.events.controllers;
 
+import com.functions.events.services.RecurrenceScheduleCronService;
+import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.global.controllers.AbstractConfiguredHttpFunction;
+import com.functions.utils.JavaUtils;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.util.List;
-
-import static com.functions.events.services.RecurringEventsCronService.createEventsFromRecurrenceTemplates;
+import java.time.Clock;
 
 public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsCronEndpoint.class);
@@ -38,12 +36,8 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
             return;
         }
 
-        ZoneId sydneyZone = ZoneId.of("Australia/Sydney");
-        LocalDate sydneyDate = ZonedDateTime.now(sydneyZone).toLocalDate();
-        
-        List<String> createdEvents = createEventsFromRecurrenceTemplates(sydneyDate);
-
-        response.getWriter()
-                .write("Recurring events processed for: " + sydneyDate + ". Created events: " + createdEvents);
+        RunResult result = new RecurrenceScheduleCronService(Clock.systemUTC()).runAll();
+        response.setContentType("application/json");
+        response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(result));
     }
 }

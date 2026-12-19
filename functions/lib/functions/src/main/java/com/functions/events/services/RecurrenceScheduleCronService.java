@@ -104,7 +104,7 @@ public class RecurrenceScheduleCronService {
             }
         }
         logger.info("Recurrence schedule cron done: created {}, held {}, failed {}, moved to InActive {}",
-                created, held, failed, moved);
+                created.size(), held.size(), failed.size(), moved.size());
         return new RunResult(created, held, failed, moved);
     }
 
