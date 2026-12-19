@@ -1,0 +1,157 @@
+.appleIcon,
+.googleIcon {
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.appleIcon {
+  background: linear-gradient(#40a5d9 18%, #ffb003 18% 31%, #40c740 31% 44%, #f26d5f 44% 56%, #d9d6cc 56%);
+}
+
+.googleIcon {
+  position: relative;
+  background: linear-gradient(#34a853 30%, #fbbc04 30% 50%, #ea4335 50%);
+}
+
+.googleIcon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 43%, 68% 60%, 100% 41%, 100% 100%, 0 100%);
+  border-radius: inherit;
+  background: #4285f4;
+}
+
+.preview {
+  container-type: inline-size;
+  width: min(100%, 330px);
+}
+
+/* The poster renderer ships fixed pixel dimensions and injects ID selectors. */
+.apple {
+  aspect-ratio: 660 / 891;
+  overflow: hidden;
+  border-radius: 4cqw;
+  background: #13232d;
+}
+
+.apple :global(.posterGeneric),
+.apple :global(#passCard),
+.apple :global(#passFront) {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif !important;
+}
+
+.apple :global(.poster-artwork) {
+  height: 76.6% !important;
+  background-position: center !important;
+}
+
+.apple :global(.poster-artwork)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0009, transparent 30%);
+}
+
+.apple :global(.poster-header) {
+  inset: 4cqw 5cqw auto 3cqw !important;
+  color: white;
+}
+
+.apple :global(.poster-brand img) {
+  width: 41cqw !important;
+  height: auto !important;
+}
+
+.apple :global(.poster-field span) {
+  font: 400 4cqw/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif !important;
+}
+
+.apple :global(.poster-header-fields label),
+.apple :global(.poster-title)::before {
+  font-size: 2.5cqw !important;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.apple :global(#barcode) {
+  top: auto !important;
+  bottom: -1.5cqw !important;
+  line-height: 0;
+}
+
+.apple :global(#barcode-wrapper) {
+  padding: 2.5cqw !important;
+  border-radius: 2cqw !important;
+}
+
+.apple :global(#barcode canvas) {
+  width: 27.5cqw !important;
+  height: 27.5cqw !important;
+}
+
+.apple :global(#barcode .text) {
+  display: none;
+}
+
+.apple :global(.poster-bottom) {
+  height: 23.4% !important;
+  padding: 8.5cqw 5cqw 0 !important;
+}
+
+.apple :global(.poster-title) {
+  font-size: 5cqw !important;
+}
+
+.apple :global(.poster-title)::before {
+  content: "EVENT";
+  display: block;
+  margin-bottom: 0.5cqw;
+}
+
+.apple :global(.poster-footer-fields) {
+  inset: auto 5cqw 2cqw !important;
+}
+
+.google {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6.5cqw;
+  background: #314653;
+  font: 500 3.35cqw/1.35 "Google Sans Variable", Roboto, sans-serif;
+  text-align: center;
+}
+
+.details {
+  position: relative;
+  z-index: 1;
+  padding-top: 8cqw;
+  height: 133.2cqw;
+  border-radius: 0 0 3.4cqw 3.4cqw;
+}
+
+.details dd {
+  font-size: 3.35cqw;
+  font-weight: 600;
+}
+
+.qr {
+  width: 37.4cqw;
+  height: 37.4cqw;
+  margin: 7cqw auto 5.5cqw;
+  padding: 3.3cqw;
+  border-radius: 3.5cqw;
+  background: white;
+}
+
+.banner {
+  height: 32.6cqw;
+  margin-top: -3.4cqw;
+  background-position: center;
+  background-size: cover;
+}

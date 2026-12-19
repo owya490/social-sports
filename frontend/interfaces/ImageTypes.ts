@@ -39,6 +39,9 @@ interface TypeConfig {
 export const DEFAULT_EVENT_IMAGE_URL =
   "https://firebasestorage.googleapis.com/v0/b/socialsports-44162.appspot.com/o/users%2Fgeneric%2Fgeneric-sports.jpeg?alt=media&token=045e6ecd-8ca7-4c18-a136-71e4aab7aaa5";
 
+export const PASS_WIDTH = 1080;
+export const PASS_HEIGHT = 1350;
+
 export const ImageConfig: Record<ImageType, TypeConfig> = {
   [ImageType.THUMBNAIL]: {
     allowedOrientations: [ImageOrientation.LANDSCAPE], // Only landscape for thumbnails
@@ -88,8 +91,8 @@ export const ImageConfig: Record<ImageType, TypeConfig> = {
       [ImageOrientation.PORTRAIT]: {
         aspectText: "4:5 portrait",
         aspectRatio: 4 / 5,
-        minCropWidth: 480,
-        minCropHeight: 600,
+        minCropWidth: PASS_WIDTH,
+        minCropHeight: PASS_HEIGHT,
         displayWidth: "w-full",
       },
     },
@@ -97,8 +100,8 @@ export const ImageConfig: Record<ImageType, TypeConfig> = {
     aspectText: "4:5 portrait",
     displayName: "Pass photo",
     containerAspect: "aspect-[4/5]",
-    defaultImageWidth: 480,
-    defaultImageHeight: 600,
+    defaultImageWidth: PASS_WIDTH,
+    defaultImageHeight: PASS_HEIGHT,
     title: "Passes",
     description: "One photo for all your wallet tickets.",
     supportedTypes: ["image/jpeg", "image/png"],

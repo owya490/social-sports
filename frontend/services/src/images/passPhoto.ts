@@ -1,3 +1,4 @@
+import { PASS_HEIGHT, PASS_WIDTH } from "@/interfaces/ImageTypes";
 import { getDownloadURL, getMetadata, ref, uploadBytes } from "firebase/storage";
 import { v4 as uuid } from "uuid";
 import { storage } from "../firebase";
@@ -38,11 +39,11 @@ function palette(image: ImageBitmap) {
 
 function render(image: ImageBitmap, height: number, type: string) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
+  canvas.width = PASS_WIDTH;
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillRect(0, 0, 1080, height);
-  ctx.drawImage(image, 0, (height - 1350) / 2, 1080, 1350);
+  ctx.fillRect(0, 0, PASS_WIDTH, height);
+  ctx.drawImage(image, 0, (height - PASS_HEIGHT) / 2, PASS_WIDTH, PASS_HEIGHT);
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image export failed")), type, 0.94)
   );
@@ -51,7 +52,7 @@ function render(image: ImageBitmap, height: number, type: string) {
 export async function preparePhoto(file: File) {
   const image = await createImageBitmap(file);
   try {
-    const poster = await render(image, 1350, "image/png");
+    const poster = await render(image, PASS_HEIGHT, "image/png");
     const banner = await render(image, 420, "image/jpeg");
     return { poster, banner, ...palette(image) };
   } finally {
@@ -67,8 +68,8 @@ export async function loadPhoto(id: string): Promise<PassPhoto | null> {
     const { customMetadata, generation } = await getMetadata(target);
     return {
       url: (await getDownloadURL(target)) + "&v=" + generation,
-      background: customMetadata?.background ?? "#090909",
-      foreground: customMetadata?.foreground ?? "#ffffff",
+      background: customMetadata?.background?.match(/^#[0-9a-f]{6}$/i)?.[0] ?? "#090909",
+      foreground: customMetadata?.foreground === "#000000" ? "#000000" : "#ffffff",
     };
   } catch (error) {
     if ((error as { code?: string }).code === "storage/object-not-found") return null;
