@@ -15,14 +15,10 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
     @Override
     public void addAssets(Map<String, byte[]> assets) {
         assets.put("artwork.png", artwork);
-        assets.put("eventLogo.png", assets.get("logo.png"));
-        assets.put("eventLogo@2x.png", assets.get("logo@2x.png"));
-        assets.put("eventLogo@3x.png", assets.get("logo@3x.png"));
     }
 
     @Override
     public void apply(Map<String, Object> pass, WalletOrder data, int index, List<Map<String, String>> backFields) {
-        pass.put("preferredStyleSchemes", List.of("posterEventTicket", "eventTicket"));
         pass.put("backgroundColor", PassPhoto.rgb(photo.background()));
         pass.put("foregroundColor", PassPhoto.rgb(photo.foreground()));
         pass.put("labelColor", PassPhoto.rgb(photo.foreground()));
@@ -39,10 +35,20 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
         if (!venue.isBlank()) semantics.put("venueName", venue);
         pass.put("semantics", semantics);
 
-        pass.put("eventTicket", Map.of(
-                "headerFields", List.of(field("date", DATE.format(data.start()))),
-                "primaryFields", List.of(field("event", data.event().getName())),
-                "auxiliaryFields", venue.isBlank() ? List.of() : List.of(field("venue", venue)),
+        var header = List.of(field("date", DATE.format(data.start())));
+        var primary = List.of(field("event", data.event().getName()));
+        var footer = venue.isBlank() ? List.of() : List.of(Map.of("key", "venue", "value", venue));
+        pass.put("posterGeneric", Map.of(
+                "headerFields", header,
+                "primaryFields", primary,
+                "footerFields", footer,
+                "backFields", backFields));
+
+        // Older Wallet versions ignore posterGeneric and still need a scannable pass.
+        pass.put("generic", Map.of(
+                "headerFields", header,
+                "primaryFields", primary,
+                "secondaryFields", footer,
                 "backFields", backFields));
     }
 }

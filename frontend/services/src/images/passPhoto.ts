@@ -1,4 +1,5 @@
 import { PASS_HEIGHT, PASS_WIDTH } from "@/interfaces/ImageTypes";
+import imageCompression from "browser-image-compression";
 import { getDownloadURL, getMetadata, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
 
@@ -36,6 +37,22 @@ function palette(image: ImageBitmap) {
   };
 }
 
+const MAX_POSTER_BYTES = 2_000_000;
+
+async function compressPoster(png: Blob) {
+  if (png.size < MAX_POSTER_BYTES) return png;
+
+  // The wallet endpoint checks the exact dimensions. Use an indexed PNG instead of resizing.
+  const compressed = await imageCompression(new File([png], "poster.png", { type: "image/png" }), {
+    maxSizeMB: 1.9,
+    alwaysKeepResolution: true,
+    initialQuality: 256 / 4096,
+    useWebWorker: true,
+  });
+  if (compressed.size >= MAX_POSTER_BYTES) throw new Error("Pass photo exceeds 2 MB");
+  return compressed;
+}
+
 async function preparePhoto(file: File) {
   const image = await createImageBitmap(file);
   try {
@@ -48,7 +65,7 @@ async function preparePhoto(file: File) {
     const poster = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image export failed")), "image/png")
     );
-    return { poster, ...palette(image) };
+    return { poster: await compressPoster(poster), ...palette(image) };
   } finally {
     image.close();
   }
