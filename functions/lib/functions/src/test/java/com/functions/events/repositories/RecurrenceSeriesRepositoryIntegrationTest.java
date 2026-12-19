@@ -3,6 +3,7 @@ package com.functions.events.repositories;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
@@ -11,6 +12,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,14 +27,17 @@ import org.junit.Test;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.ReservedSlot;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesCopy;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
+import com.functions.events.services.OldFieldProjection;
 import com.functions.events.services.OldFieldProjection.OldFields;
 import com.functions.firebase.services.FirebaseService;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
+import io.grpc.Status;
 
 /**
  * Runs the series reads and writes against the Firestore emulator, so the stored document shape and
@@ -42,16 +49,21 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     private static final String ACTIVE_PUBLIC = "RecurringEvents/Active/Public/" + SERIES_ID;
     private static final String ACTIVE_PRIVATE = "RecurringEvents/Active/Private/" + SERIES_ID;
     private static final String INACTIVE_PUBLIC = "RecurringEvents/InActive/Public/" + SERIES_ID;
+    private static final String INACTIVE_PRIVATE = "RecurringEvents/InActive/Private/" + SERIES_ID;
     private static final Timestamp START = Timestamp.parseTimestamp("2027-01-04T08:00:00Z");
+    private static final Instant NOW = Instant.parse("2027-01-11T06:30:00Z");
+    private static final RecurrenceDate CREATED = RecurrenceDate.builder()
+            .status(RecurrenceDateStatus.CREATED).eventId("event-1").build();
+    private static final RecurrenceDate SCHEDULED = RecurrenceDate.builder()
+            .status(RecurrenceDateStatus.SCHEDULED).build();
     private static final RecurrenceSchedule NEW_SCHEDULE = RecurrenceSchedule.builder()
-            .dates(Map.of("2027-01-11", RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build()))
-            .startTime("19:00")
+            .dates(Map.of("2027-01-04", CREATED, "2027-01-11", SCHEDULED, "2027-01-18", SCHEDULED))
+            .startTime("18:30")
             .timeZone("Australia/Sydney")
-            .createDaysBefore(2)
+            .createDaysBefore(5)
+            .reservedSlots(List.of(new ReservedSlot("player@example.com", "Player", 2)))
             .version(2L)
             .build();
-    private static final OldFields NEW_OLD_FIELDS = new OldFields(
-            List.of(Timestamp.parseTimestamp("2027-01-11T08:00:00Z")), Map.of());
 
     private static Firestore db;
     private Object previousDb;
@@ -102,8 +114,7 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         assertEquals(List.of(true, false), List.of(active.isActive(), active.isPrivate()));
         assertEquals("Weekly Social", active.template().getEventData().getName());
         assertEquals(RecurrenceSchedule.builder()
-                .dates(Map.of("2027-01-04", RecurrenceDate.builder()
-                        .status(RecurrenceDateStatus.CREATED).eventId("event-1").build()))
+                .dates(Map.of("2027-01-04", CREATED, "2027-01-25", SCHEDULED))
                 .startTime("19:00")
                 .timeZone("Australia/Sydney")
                 .createDaysBefore(2)
@@ -125,8 +136,9 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
 
         RecurrenceSeriesRepository.AllSeries all = RecurrenceSeriesRepository.readAllSeries();
 
-        assertEquals(Map.of(SERIES_ID, List.of(ACTIVE_PUBLIC, INACTIVE_PUBLIC)), Map.of(SERIES_ID,
-                all.copies().get(SERIES_ID).stream().map(copy -> copy.ref().getPath()).sorted().toList()));
+        assertEquals(Set.of(SERIES_ID), all.copies().keySet());
+        assertEquals(List.of(ACTIVE_PUBLIC, INACTIVE_PUBLIC),
+                all.copies().get(SERIES_ID).stream().map(copy -> copy.ref().getPath()).sorted().toList());
         assertEquals(Set.of("RecurringEvents/Active/Private/series-2"), all.unreadable().keySet());
     }
 
@@ -137,8 +149,8 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         try {
             FirebaseService.createFirestoreTransaction(transaction -> {
                 SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
-                RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NEW_OLD_FIELDS,
-                        Map.of("eventData.isPrivate", true)), transaction);
+                RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW,
+                        Map.of("isPrivate", true), Map.of()), transaction);
                 return null;
             });
             fail("A visibility change was written in place");
@@ -155,71 +167,104 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         try {
             FirebaseService.createFirestoreTransaction(transaction -> {
                 SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(1);
-                RecurrenceSeriesRepository.move(copy, true, true, new SeriesWrite(NEW_SCHEDULE, NEW_OLD_FIELDS,
-                        Map.of()), transaction);
+                RecurrenceSeriesRepository.move(copy, true, true, new SeriesWrite(NEW_SCHEDULE, NOW,
+                        Map.of(), Map.of()), transaction);
                 return null;
             });
             fail("The move replaced the copy at the new path");
         } catch (Exception expected) {
-            assertEquals(seriesDocument(true, false), doc(ACTIVE_PUBLIC));
-            assertEquals(seriesDocument(true, true), doc(ACTIVE_PRIVATE));
+            assertEquals(expected.toString(), Status.Code.ALREADY_EXISTS, Status.fromThrowable(expected).getCode());
         }
+        assertEquals(seriesDocument(true, false), doc(ACTIVE_PUBLIC));
+        assertEquals(seriesDocument(true, true), doc(ACTIVE_PRIVATE));
     }
 
     @Test
     public void updateReplacesTheWholeScheduleAndOldFieldsAndKeepsUnmappedFields() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+        SeriesWrite write = writeWithCallerMutations(Map.of());
 
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
-            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NEW_OLD_FIELDS,
-                    Map.of("eventData.paused", true)), transaction);
+            RecurrenceSeriesRepository.update(copy, write, transaction);
             return null;
         });
 
-        Map<String, Object> expected = expectedAfterWrite(seriesDocument(true, false));
-        assertEquals(expected, doc(ACTIVE_PUBLIC));
+        assertWrite(ACTIVE_PUBLIC, true, false);
+    }
+
+    @Test
+    public void updateShiftsACallerEndAndDeadlineToTheScheduleStartTime() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+
+        FirebaseService.createFirestoreTransaction(transaction -> {
+            SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
+            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(
+                    "endDate", Timestamp.parseTimestamp("2027-01-04T11:00:00Z"),
+                    "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T08:00:00Z")), Map.of()), transaction);
+            return null;
+        });
+
+        DocumentSnapshot snapshot = db.document(ACTIVE_PUBLIC).get().get();
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.startDate"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T10:30:00Z"), snapshot.get("eventData.endDate"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.registrationDeadline"));
     }
 
     @Test
     public void moveWritesTheRawDocumentToTheNewPathAndDeletesTheOldCopy() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+        SeriesWrite write = writeWithCallerMutations(Map.of("isActive", true, "isPrivate", false));
 
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
-            RecurrenceSeriesRepository.move(copy, true, true, new SeriesWrite(NEW_SCHEDULE, NEW_OLD_FIELDS,
-                    Map.of("eventData.paused", true)), transaction);
+            RecurrenceSeriesRepository.move(copy, false, true, write, transaction);
             return null;
         });
 
         assertFalse(db.document(ACTIVE_PUBLIC).get().get().exists());
-        assertEquals(expectedAfterWrite(seriesDocument(true, true)), doc(ACTIVE_PRIVATE));
+        assertWrite(INACTIVE_PRIVATE, false, true);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> expectedAfterWrite(Map<String, Object> before) {
-        Map<String, Object> eventData = new HashMap<>((Map<String, Object>) before.get("eventData"));
-        eventData.put("paused", true);
-        Map<String, Object> recurrenceData = new HashMap<>((Map<String, Object>) before.get("recurrenceData"));
-        recurrenceData.put("allRecurrences", NEW_OLD_FIELDS.allRecurrences());
-        recurrenceData.put("pastRecurrences", Map.of());
-        Map<String, Object> scheduledDate = new HashMap<>();
-        scheduledDate.put("status", "SCHEDULED");
-        scheduledDate.put("eventId", null);
-        Map<String, Object> schedule = new HashMap<>();
-        // The old date key is gone: the schedule is replaced, not merged.
-        schedule.put("dates", Map.of("2027-01-11", scheduledDate));
-        schedule.put("startTime", "19:00");
-        schedule.put("timeZone", "Australia/Sydney");
-        schedule.put("createDaysBefore", 2L);
-        schedule.put("reservedSlots", List.of());
-        schedule.put("version", 2L);
-        schedule.put("lastPattern", null);
-        Map<String, Object> expected = new HashMap<>(before);
-        expected.put("eventData", eventData);
-        expected.put("recurrenceData", recurrenceData);
-        expected.put("schedule", schedule);
-        return expected;
+    private static SeriesWrite writeWithCallerMutations(Map<String, Object> flags) {
+        Map<String, RecurrenceDate> dates = new HashMap<>(NEW_SCHEDULE.getDates());
+        ReservedSlot slot = new ReservedSlot("player@example.com", "Player", 2);
+        List<ReservedSlot> slots = new ArrayList<>(List.of(slot));
+        RecurrenceSchedule callerSchedule = NEW_SCHEDULE.toBuilder().dates(dates).reservedSlots(slots).build();
+        Map<String, Object> eventFields = new HashMap<>(flags);
+        eventFields.put("paused", true);
+        eventFields.put("formId", null);
+        SeriesWrite write = new SeriesWrite(callerSchedule, NOW, eventFields, Map.of("recurrenceEnabled", false));
+        dates.clear();
+        slot.setSlots(9);
+        slots.clear();
+        return write;
+    }
+
+    private static void assertWrite(String path, boolean isActive, boolean isPrivate) throws Exception {
+        DocumentSnapshot snapshot = db.document(path).get().get();
+        assertTrue(snapshot.exists());
+        RecurrenceSchedule schedule = snapshot.get("schedule", RecurrenceSchedule.class);
+        assertEquals(NEW_SCHEDULE, schedule);
+        OldFields projected = OldFieldProjection.project(schedule, Duration.ofHours(-1), NOW);
+        assertEquals(projected.allRecurrences(), snapshot.get("recurrenceData.allRecurrences"));
+        assertEquals(projected.pastRecurrences(), snapshot.get("recurrenceData.pastRecurrences"));
+        assertEquals(5L, snapshot.get("recurrenceData.createDaysBefore"));
+        assertEquals(List.of(Map.of("email", "player@example.com", "name", "Player", "slots", 2L)),
+                snapshot.get("recurrenceData.reservedSlots"));
+        assertEquals(false, snapshot.get("recurrenceData.recurrenceEnabled"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.startDate"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T09:00:00Z"), snapshot.get("eventData.endDate"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T06:30:00Z"), snapshot.get("eventData.registrationDeadline"));
+        assertEquals(isActive, snapshot.get("eventData.isActive"));
+        assertEquals(isPrivate, snapshot.get("eventData.isPrivate"));
+        assertEquals(true, snapshot.get("eventData.paused"));
+        assertTrue(((Map<?, ?>) snapshot.get("eventData")).containsKey("formId"));
+        assertNull(snapshot.get("eventData.formId"));
+        assertEquals(Map.of("team.member@example.com", 1L), snapshot.get("eventData.attendees"));
+        assertEquals("kept", snapshot.get("unknownTop"));
+        assertEquals("kept", snapshot.get("eventData.unknownNested"));
+        assertEquals("kept", snapshot.get("recurrenceData.unknownNested"));
     }
 
     private static Map<String, Object> seriesDocument(boolean isActive, boolean isPrivate) {
@@ -227,6 +272,10 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         eventData.put("name", "Weekly Social");
         eventData.put("organiserId", "organiser-1");
         eventData.put("startDate", START);
+        eventData.put("endDate", Timestamp.parseTimestamp("2027-01-04T09:30:00Z"));
+        eventData.put("registrationDeadline", Timestamp.parseTimestamp("2027-01-04T07:00:00Z"));
+        eventData.put("formId", "old-form");
+        eventData.put("attendees", Map.of("team.member@example.com", 1L));
         eventData.put("isActive", isActive);
         eventData.put("isPrivate", isPrivate);
         eventData.put("paused", false);
@@ -239,7 +288,8 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         recurrenceData.put("pastRecurrences", Map.of("2027-01-04 19:00:00 GMT+11", "event-1"));
         recurrenceData.put("unknownNested", "kept");
         Map<String, Object> schedule = new HashMap<>();
-        schedule.put("dates", Map.of("2027-01-04", Map.of("status", "CREATED", "eventId", "event-1")));
+        schedule.put("dates", Map.of("2027-01-04", Map.of("status", "CREATED", "eventId", "event-1"),
+                "2027-01-25", Map.of("status", "SCHEDULED")));
         schedule.put("startTime", "19:00");
         schedule.put("timeZone", "Australia/Sydney");
         schedule.put("createDaysBefore", 2L);
