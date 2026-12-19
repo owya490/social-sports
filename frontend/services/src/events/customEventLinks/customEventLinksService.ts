@@ -1,9 +1,11 @@
 import { CustomEventLink, EMPTY_CUSTOM_EVENT_LINK } from "@/interfaces/CustomLinkTypes";
 import { EventId } from "@/interfaces/EventTypes";
+import { EndpointType } from "@/interfaces/FunctionsTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { db } from "../../firebase";
+import { executeGlobalAppControllerFunction } from "../../functions/functionsUtils";
 
 export const customEventLinksServiceLogger = new Logger("customEventLinksServiceLogger");
 
@@ -22,11 +24,19 @@ export async function getAllOrganiserCustomEventLinks(userId: UserId): Promise<C
   }
 }
 
-export async function saveCustomEventLink(userId: UserId, customEventLink: CustomEventLink): Promise<void> {
+export async function saveCustomEventLink(userId: UserId, customEventLink: CustomEventLink): Promise<CustomEventLink> {
   customEventLinksServiceLogger.info(`saveCustomEventLink, ${customEventLink}`);
+  if (customEventLink.type === "recurring") {
+    return executeGlobalAppControllerFunction<CustomEventLink, CustomEventLink>(
+      EndpointType.SAVE_RECURRENCE_CUSTOM_LINK,
+      customEventLink,
+      { attachAuth: true }
+    );
+  }
   try {
     const customEventLinkDocRef = doc(db, "CustomLinks", "Events", userId, customEventLink.customEventLink);
     await setDoc(customEventLinkDocRef, customEventLink);
+    return customEventLink;
   } catch (error) {
     customEventLinksServiceLogger.error(`saveCustomEventLink ${error}`);
     throw error;
@@ -44,13 +54,13 @@ export async function deleteCustomEventLink(userId: UserId, customEventLink: Cus
   }
 }
 
-export async function getCustomEventLink(userId: UserId, customEventLink: string): Promise<CustomEventLink> {
+export async function getCustomEventLink(userId: UserId, customEventLink: string): Promise<CustomEventLink | null> {
   customEventLinksServiceLogger.info(`getCustomEventLink, ${customEventLink}`);
   try {
     const customEventLinkDocRef = doc(db, "CustomLinks", "Events", userId, customEventLink);
     const customEventLinkDoc = await getDoc(customEventLinkDocRef);
     if (!customEventLinkDoc.exists()) {
-      throw new Error("Custom event link not found");
+      return null;
     }
     const data = customEventLinkDoc.data() as CustomEventLink;
     return { ...EMPTY_CUSTOM_EVENT_LINK, ...data };
@@ -60,16 +70,8 @@ export async function getCustomEventLink(userId: UserId, customEventLink: string
   }
 }
 
-export async function getEventIdFromCustomEventLink(userId: UserId, customEventLink: string): Promise<EventId> {
-  customEventLinksServiceLogger.info(`getEventIdFromCustomEventLink, ${customEventLink}`);
-  try {
-    const customEventLinkDoc = await getCustomEventLink(userId, customEventLink);
-    if (!customEventLinkDoc.eventReference) {
-      throw new Error("Custom event link has no event");
-    }
-    return customEventLinkDoc.eventReference as EventId;
-  } catch (error) {
-    customEventLinksServiceLogger.error(`getEventIdFromCustomEventLink ${error}`);
-    throw error;
-  }
+export async function getEventIdFromCustomEventLink(userId: UserId, customEventLink: string): Promise<EventId | null> {
+  const link = await getCustomEventLink(userId, customEventLink);
+  const eventId = link?.eventReference?.trim();
+  return eventId ? (eventId as EventId) : null;
 }

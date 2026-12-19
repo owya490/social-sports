@@ -136,6 +136,17 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain("Open session");
   });
 
+  it("cannot restore a date that already started even if its registration deadline is later", () => {
+    renderToStaticMarkup(
+      <SeriesScheduleCalendar
+        {...props}
+        schedule={{ ...schedule, startTime: "09:30", dates: { "2027-03-03": cancelled } }}
+        registrationDeadlineBeforeStartMs={-3 * 60 * 60 * 1000}
+      />
+    );
+    expect(actionButton).not.toHaveBeenCalled();
+  });
+
   it("shows an empty month", () => {
     const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} month="2027-05" />);
 

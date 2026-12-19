@@ -1,339 +1,232 @@
 "use client";
 
-import { MAX_RECURRENCE_AMOUNT } from "@/components/events/create/forms/RecurringEventsForm";
+import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { ReservedSlotsForm } from "@/components/events/create/forms/ReservedSlotsForm";
+import { Frequency, RecurrenceDateStatus, RecurrencePattern, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
-  EventHubEmpty,
-  EventHubPreferenceRow,
-  EventHubPrimaryButton,
-  EventHubStage,
-} from "@/components/organiser/v2/event-hub/EventHubStage";
-import { Frequency, NewRecurrenceFormData, ReservedSlot } from "@/interfaces/RecurringEventTypes";
-import { RecurringEventsFrequencyMetadata } from "@/services/src/recurringEvents/recurringEventsConstants";
-import { calculateRecurrenceDates } from "@/services/src/recurringEvents/recurringEventsService";
-import { Listbox, Transition } from "@headlessui/react";
-import { CheckIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
-import { Timestamp } from "firebase/firestore";
-import { Fragment, useEffect, useState } from "react";
-import Skeleton from "react-loading-skeleton";
+  addMonthsClamped,
+  dateKeyInTimeZone,
+  generatePatternDates,
+  replaceScheduledDatesFromPattern,
+  sessionStartInstant,
+} from "@/services/src/recurringEvents/recurrenceDates";
+import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
+import { FormEvent, useState } from "react";
+import { SeriesSaveDiff } from "./SeriesSaveDiff";
+import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+import { SeriesSession } from "./seriesSchedule";
 
-type RecurringHubRecurrenceProps = {
-  loading: boolean;
+const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
+
+type Props = {
+  template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
+  sessions: SeriesSession[];
+  capacity: number;
   readOnly: boolean;
-  updating: boolean;
-  startDate: Timestamp;
-  newRecurrenceData: NewRecurrenceFormData;
-  originalRecurrenceData: NewRecurrenceFormData | null;
-  setNewRecurrenceData: (data: NewRecurrenceFormData) => void;
-  submitNewRecurrenceData: () => void;
-  isRecurrenceEnded: boolean;
-  capacity?: number;
+  onSave: (version: number, changes: UpdateRecurrenceTemplateData) => Promise<void>;
 };
 
-type RecurrenceNumberListboxProps = {
-  label: string;
-  disabled: boolean;
-  value: number;
-  options: number[];
-  formatOption: (value: number) => string;
-  onChange: (value: number) => void;
-};
-
-const RECURRENCE_AMOUNT_OPTIONS = Array.from({ length: MAX_RECURRENCE_AMOUNT }, (_, index) => index + 1);
-
-function RecurrenceNumberListbox({
-  label,
-  disabled,
-  value,
-  options,
-  formatOption,
-  onChange,
-}: RecurrenceNumberListboxProps) {
-  return (
-    <Listbox value={value} onChange={onChange} disabled={disabled}>
-      <div className="relative min-w-[10rem] shrink-0">
-        <Listbox.Button
-          aria-label={label}
-          className="relative w-full rounded-xl border border-border bg-background py-2 pl-3 pr-10 text-left text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <span className="block truncate">{formatOption(value)}</span>
-          <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
-            <ChevronUpDownIcon className="h-4 w-4 text-foreground-muted" aria-hidden />
-          </span>
-        </Listbox.Button>
-        <Transition as={Fragment} leave="transition ease-in duration-100" leaveFrom="opacity-100" leaveTo="opacity-0">
-          <Listbox.Options
-            anchor="bottom end"
-            modal={false}
-            className="z-[100] max-h-60 w-[var(--button-width)] overflow-auto rounded-xl border border-border bg-background py-1 text-sm shadow-sm focus:outline-none [--anchor-gap:4px]"
-          >
-            {options.map((option) => (
-              <Listbox.Option
-                key={option}
-                value={option}
-                className={({ active }) =>
-                  `relative cursor-default select-none py-2 pl-9 pr-3 font-sans ${
-                    active ? "bg-surface-hover text-foreground" : "text-foreground-secondary"
-                  }`
-                }
-              >
-                {({ selected }) => (
-                  <>
-                    <span className={`block truncate ${selected ? "font-semibold text-foreground" : "font-normal"}`}>
-                      {formatOption(option)}
-                    </span>
-                    {selected ? (
-                      <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-foreground">
-                        <CheckIcon className="h-4 w-4" aria-hidden />
-                      </span>
-                    ) : null}
-                  </>
-                )}
-              </Listbox.Option>
-            ))}
-          </Listbox.Options>
-        </Transition>
-      </div>
-    </Listbox>
-  );
-}
-
-function hasRecurrenceChanges(
-  current: NewRecurrenceFormData,
-  original: NewRecurrenceFormData | null
-): boolean {
-  if (!original) return true;
-  if (current.frequency !== original.frequency) return true;
-  if (current.recurrenceAmount !== original.recurrenceAmount) return true;
-  if (current.createDaysBefore !== original.createDaysBefore) return true;
-  if (current.recurrenceEnabled !== original.recurrenceEnabled) return true;
-
-  const currentSlots = current.reservedSlots || [];
-  const originalSlots = original.reservedSlots || [];
-  if (currentSlots.length !== originalSlots.length) return true;
-
-  for (const slot of currentSlots) {
-    const match = originalSlots.find((s) => s.email === slot.email && s.name === slot.name);
-    if (!match || match.slots !== slot.slots) return true;
-  }
-  return false;
-}
-
-function formatRecurrenceDate(date: Timestamp) {
-  return date.toDate().toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
+export function RecurringHubRecurrence({ template, sessions, capacity, readOnly, onSave }: Props) {
+  const { schedule, eventData, recurrenceData } = template;
+  const now = new Date();
+  const today = dateKeyInTimeZone(now, schedule.timeZone);
+  const [draft, setDraft] = useState(schedule);
+  const [pattern, setPattern] = useState<RecurrencePattern>(schedule.lastPattern ?? {
+    frequency: recurrenceData.frequency,
+    startDate: today,
+    endDate: today,
   });
-}
+  const [appliedPattern, setAppliedPattern] = useState<{ dates: string[]; startTime: string }>();
+  const [generationOverride, setGenerationOverride] = useState<boolean>();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [preview, setPreview] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const disabled = readOnly || saving;
+  const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
+  const scheduledDates = Object.keys(draft.dates).filter((date) => draft.dates[date].status === RecurrenceDateStatus.SCHEDULED);
+  const cancelDates = Object.keys(schedule.dates).filter((date) =>
+    schedule.dates[date].status === RecurrenceDateStatus.SCHEDULED &&
+    draft.dates[date]?.status === RecurrenceDateStatus.CANCELLED
+  );
+  const restoreDates = scheduledDates.filter((date) => schedule.dates[date]?.status === RecurrenceDateStatus.CANCELLED);
+  const extendsInactiveSeries = !eventData.isActive &&
+    scheduledDates.some((date) => schedule.dates[date]?.status !== RecurrenceDateStatus.SCHEDULED);
+  const recurrenceEnabled = generationOverride ?? (recurrenceData.recurrenceEnabled || extendsInactiveSeries);
+  const dirty = draft !== schedule || recurrenceEnabled !== recurrenceData.recurrenceEnabled;
 
-export function RecurringHubRecurrence({
-  loading,
-  readOnly,
-  updating,
-  startDate,
-  newRecurrenceData,
-  originalRecurrenceData,
-  setNewRecurrenceData,
-  submitNewRecurrenceData,
-  isRecurrenceEnded,
-  capacity,
-}: RecurringHubRecurrenceProps) {
-  const [recurrenceDates, setRecurrenceDates] = useState<Timestamp[]>([]);
-  const dirty = hasRecurrenceChanges(newRecurrenceData, originalRecurrenceData);
-  const maxCreateDays =
-    RecurringEventsFrequencyMetadata[newRecurrenceData.frequency].maxPriorDaysForEventCreation;
-  const recurrenceEnabled = newRecurrenceData.recurrenceEnabled;
-  const showUpcomingDates = recurrenceEnabled && !readOnly;
+  const canSchedule = (date: string) => {
+    const start = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
+    return start > now.getTime() && start - deadlineOffset > now.getTime();
+  };
 
-  useEffect(() => {
-    setRecurrenceDates(calculateRecurrenceDates(newRecurrenceData, startDate));
-  }, [startDate, newRecurrenceData.frequency, newRecurrenceData.recurrenceAmount]);
-
-  useEffect(() => {
-    if (!readOnly && newRecurrenceData.createDaysBefore > maxCreateDays) {
-      setNewRecurrenceData({
-        ...newRecurrenceData,
-        createDaysBefore: maxCreateDays,
+  function applyPattern(event: FormEvent) {
+    event.preventDefault();
+    try {
+      if (pattern.endDate < pattern.startDate || pattern.endDate < today) {
+        setError("Choose an end date on or after the first date and today.");
+        return;
+      }
+      const dates = generatePatternDates(pattern, { fromDate: today });
+      const eligibleDates = dates.filter((date) => {
+        if (schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) return true;
+        return canSchedule(date);
       });
+      setDraft({
+        ...draft,
+        lastPattern: pattern,
+        dates: replaceScheduledDatesFromPattern(draft.dates, eligibleDates, today),
+      });
+      setAppliedPattern({ dates, startTime: draft.startTime });
+      if (dates[0]) setMonth(dates[0].slice(0, 7));
+      setError("");
+    } catch {
+      setError("Choose a valid date range with fewer dates.");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only clamp when frequency/max changes
-  }, [readOnly, newRecurrenceData.frequency, maxCreateDays]);
+  }
 
-  if (loading) {
-    return (
-      <EventHubStage className="space-y-4">
-        <Skeleton height={28} width={180} />
-        <Skeleton count={4} />
-      </EventHubStage>
-    );
+  function changeDate(date: string, status: RecurrenceDateStatus) {
+    setDraft((current) => {
+      const dates = { ...current.dates };
+      if (status === RecurrenceDateStatus.CANCELLED && !schedule.dates[date]) {
+        delete dates[date];
+      } else {
+        dates[date] = { status, eventId: null };
+      }
+      return { ...current, dates };
+    });
+    setError("");
+  }
+
+  async function save() {
+    if (disabled) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(schedule.version, {
+        scheduledDates: appliedPattern ? scheduledDates : undefined,
+        cancelDates,
+        restoreDates,
+        startTime: draft.startTime === schedule.startTime ? undefined : draft.startTime,
+        createDaysBefore: draft.createDaysBefore === schedule.createDaysBefore ? undefined : draft.createDaysBefore,
+        pattern: appliedPattern ? draft.lastPattern ?? undefined : undefined,
+        recurrenceEnabled,
+        reservedSlots: draft.reservedSlots === schedule.reservedSlots ? undefined : draft.reservedSlots,
+      });
+      setPreview(false);
+    } catch (error) {
+      if (!(error instanceof ConflictError)) setError("Could not save the schedule. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const validSettings = /^\d{2}:\d{2}/.test(draft.startTime) &&
+    Number.isInteger(draft.createDaysBefore) && draft.createDaysBefore >= 0 && draft.createDaysBefore <= 365;
+
+  function review() {
+    if (appliedPattern && appliedPattern.startTime !== draft.startTime) {
+      setError("Apply the pattern again after changing the start time.");
+      return;
+    }
+    if (scheduledDates.some((date) =>
+      schedule.dates[date]?.status !== RecurrenceDateStatus.SCHEDULED && !canSchedule(date)
+    )) {
+      setError("Remove any new dates that have already started or closed for booking.");
+      return;
+    }
+    setError("");
+    setPreview(true);
   }
 
   return (
-    <EventHubStage className="space-y-8">
-      <div
-        className={
-          showUpcomingDates
-            ? "grid gap-8 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-border lg:rounded-xl lg:border lg:border-border lg:bg-background lg:overflow-hidden"
-            : undefined
-        }
-      >
-        <section className={showUpcomingDates ? "lg:p-5 min-w-0" : undefined}>
-          <h3 className="text-sm font-semibold text-foreground font-sans mb-1">Schedule</h3>
-          <div className="divide-y divide-border border-t border-border">
-            <EventHubPreferenceRow
-              title="Create future events"
-              description={
-                readOnly
-                  ? "These settings control automatic event creation."
-                  : isRecurrenceEnded
-                  ? "This series has ended. Turn on and review the upcoming dates before saving to restart it. Existing events stay unchanged."
-                  : "Turn off to stop automatic event creation. Changes take effect when you save the schedule. Existing events stay unchanged."
-              }
-              checked={newRecurrenceData.recurrenceEnabled}
-              disabled={readOnly}
-              onChange={(next) => setNewRecurrenceData({ ...newRecurrenceData, recurrenceEnabled: next })}
-            />
-
-            {recurrenceEnabled ? (
-              <>
-                <div className="py-4 space-y-3">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground font-sans">Frequency</p>
-                    <p className="mt-1 text-xs text-foreground-muted font-sans">
-                      How often a new occurrence is scheduled.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Recurrence frequency">
-                    {[
-                      { value: Frequency.WEEKLY, label: "Weekly" },
-                      { value: Frequency.FORTNIGHTLY, label: "Fortnightly" },
-                      { value: Frequency.MONTHLY, label: "Monthly" },
-                    ].map((option) => {
-                      const active = newRecurrenceData.frequency === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={readOnly}
-                          onClick={() =>
-                            setNewRecurrenceData({ ...newRecurrenceData, frequency: option.value })
-                          }
-                          className={`rounded-xl border px-3 py-2 text-sm font-medium font-sans transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60 ${
-                            active
-                              ? "border-foreground bg-foreground text-background"
-                              : "border-border bg-background text-foreground hover:bg-surface-hover"
-                          }`}
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-start gap-3 py-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground font-sans">Number of recurrences</p>
-                    <p className="mt-1 text-xs text-foreground-muted font-sans leading-relaxed">
-                      How many more times this template should create an event.
-                    </p>
-                  </div>
-                  <RecurrenceNumberListbox
-                    label="Number of recurrences"
-                    disabled={readOnly}
-                    value={newRecurrenceData.recurrenceAmount}
-                    options={RECURRENCE_AMOUNT_OPTIONS}
-                    formatOption={(value) => (value === 1 ? "Once" : `${value} times`)}
-                    onChange={(recurrenceAmount) =>
-                      setNewRecurrenceData({ ...newRecurrenceData, recurrenceAmount })
-                    }
-                  />
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-start gap-3 py-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground font-sans">Create days before</p>
-                    <p className="mt-1 text-xs text-foreground-muted font-sans leading-relaxed">
-                      How many days before the occurrence date the public event is created.
-                    </p>
-                  </div>
-                  <RecurrenceNumberListbox
-                    label="Create days before"
-                    disabled={readOnly}
-                    value={newRecurrenceData.createDaysBefore}
-                    options={Array.from({ length: maxCreateDays }, (_, index) => index + 1)}
-                    formatOption={(value) => `${value} ${value === 1 ? "day" : "days"}`}
-                    onChange={(createDaysBefore) =>
-                      setNewRecurrenceData({ ...newRecurrenceData, createDaysBefore })
-                    }
-                  />
-                </div>
-              </>
-            ) : null}
-          </div>
-        </section>
-
-        {showUpcomingDates ? (
-          <section className="min-w-0 lg:p-5 lg:flex lg:flex-col">
-            <div className="flex items-baseline justify-between gap-3 mb-3">
-              <h3 className="text-sm font-semibold text-foreground font-sans">Upcoming dates</h3>
-              {recurrenceDates.length > 0 ? (
-                <p className="text-xs text-foreground-muted font-sans tabular-nums">
-                  {recurrenceDates.length} {recurrenceDates.length === 1 ? "date" : "dates"}
-                </p>
-              ) : null}
-            </div>
-            {recurrenceDates.length > 0 ? (
-              <div className="rounded-xl border border-border overflow-hidden lg:rounded-none lg:border-0 lg:flex-1 lg:min-h-0">
-                <ul
-                  className="max-h-[28rem] overflow-y-auto divide-y divide-border border-t border-border"
-                  role="list"
-                >
-                  {recurrenceDates.map((date, index) => (
-                    <li
-                      key={`${date.toMillis()}-${index}`}
-                      className="flex items-center gap-3 px-3.5 py-2.5 lg:px-0"
-                    >
-                      <span className="w-7 shrink-0 text-xs tabular-nums text-foreground-muted font-sans">
-                        {index + 1}
-                      </span>
-                      <span className="min-w-0 text-sm text-foreground font-sans">
-                        {formatRecurrenceDate(date)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <EventHubEmpty>No upcoming dates for this schedule yet.</EventHubEmpty>
-            )}
-          </section>
-        ) : null}
-      </div>
-
-      <section>
-        <h3 className="text-sm font-semibold text-foreground font-sans mb-3">Reserved slots</h3>
-        <fieldset disabled={readOnly} className="min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5">
-          <ReservedSlotsForm
-            reservedSlots={newRecurrenceData.reservedSlots || []}
-            setReservedSlots={(slots: ReservedSlot[]) =>
-              setNewRecurrenceData({ ...newRecurrenceData, reservedSlots: slots })
-            }
-            maxCapacity={capacity}
+    <EventHubStage className="space-y-6">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {preview ? (
+        <SeriesSaveDiff
+          before={schedule}
+          after={draft}
+          patternDates={appliedPattern?.dates}
+          recurrenceEnabled={recurrenceEnabled}
+          registrationDeadlineBeforeStartMs={deadlineOffset}
+          now={now}
+          paused={eventData.paused}
+          acceptsBookings={eventData.paymentsActive}
+          saving={saving}
+          readOnly={readOnly}
+          onBack={() => setPreview(false)}
+          onConfirm={() => void save()}
+        />
+      ) : (
+        <>
+          <form onSubmit={applyPattern}>
+            <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
+              <label className="text-sm">Frequency
+                <select className={fieldClass} value={pattern.frequency}
+                  onChange={(event) => setPattern({ ...pattern, frequency: event.target.value as Frequency })}>
+                  <option value={Frequency.WEEKLY}>Weekly</option>
+                  <option value={Frequency.FORTNIGHTLY}>Fortnightly</option>
+                  <option value={Frequency.MONTHLY}>Monthly</option>
+                </select>
+              </label>
+              <label className="text-sm">First date
+                <input type="date" required value={pattern.startDate} className={fieldClass}
+                  onChange={(event) => setPattern({ ...pattern, startDate: event.target.value })} />
+              </label>
+              <label className="text-sm">End date
+                <input type="date" required value={pattern.endDate} className={fieldClass}
+                  onChange={(event) => setPattern({ ...pattern, endDate: event.target.value })} />
+              </label>
+              <div><EventHubGhostButton type="submit" disabled={!validSettings}>Apply pattern</EventHubGhostButton></div>
+            </fieldset>
+          </form>
+          <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
+            <label className="text-sm">Start time
+              <input type="time" value={draft.startTime.slice(0, 5)} className={fieldClass}
+                onChange={(event) => {
+                  if (event.target.value) setDraft({ ...draft, startTime: event.target.value });
+                }} />
+            </label>
+            <label className="text-sm">Create days before
+              <input type="number" min={0} max={365} className={fieldClass}
+                value={Number.isNaN(draft.createDaysBefore) ? "" : draft.createDaysBefore}
+                onChange={(event) => setDraft({ ...draft, createDaysBefore: event.target.valueAsNumber })} />
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={recurrenceEnabled}
+                onChange={(event) => setGenerationOverride(event.target.checked)} />
+              Create new sessions
+            </label>
+          </fieldset>
+          <SeriesScheduleCalendar
+            schedule={draft}
+            sessions={sessions}
+            month={month}
+            registrationDeadlineBeforeStartMs={deadlineOffset}
+            now={now}
+            readOnly={disabled}
+            onPrevMonth={() => setMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}
+            onNextMonth={() => setMonth(addMonthsClamped(`${month}-01`, 1).slice(0, 7))}
+            onToday={() => setMonth(today.slice(0, 7))}
+            onCancelDate={(date) => changeDate(date, RecurrenceDateStatus.CANCELLED)}
+            onUndoCancelDate={(date) => changeDate(date, RecurrenceDateStatus.SCHEDULED)}
           />
-        </fieldset>
-      </section>
-
-      <div className="flex justify-end">
-        <EventHubPrimaryButton onClick={submitNewRecurrenceData} disabled={readOnly || !dirty || updating}>
-          <CheckIcon className="h-4 w-4" aria-hidden />
-          {updating ? "Saving…" : "Save schedule"}
-        </EventHubPrimaryButton>
-      </div>
+          <fieldset disabled={disabled} className="min-w-0 rounded-xl border border-border bg-background p-4">
+            <legend className="px-1 text-sm font-semibold">Reserved slots</legend>
+            <ReservedSlotsForm
+              reservedSlots={draft.reservedSlots ?? []}
+              setReservedSlots={(reservedSlots) => setDraft({ ...draft, reservedSlots })}
+              maxCapacity={capacity}
+            />
+          </fieldset>
+          <div className="flex justify-end">
+            <EventHubPrimaryButton disabled={disabled || !dirty || !validSettings} onClick={review}>
+              Review changes
+            </EventHubPrimaryButton>
+          </div>
+        </>
+      )}
     </EventHubStage>
   );
 }

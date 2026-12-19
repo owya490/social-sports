@@ -7,6 +7,7 @@ import {
 } from "@/components/organiser/v2/shared/EntityHoverPreview";
 import { EntityRowThumbnail } from "@/components/organiser/v2/shared/EntityRowThumbnail";
 import { EntityRowStatuses } from "@/components/organiser/v2/shared/EntityRowStatuses";
+import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
 import {
@@ -28,12 +29,13 @@ const STATUS_STYLES = {
 
 type RecurringTemplateRowProps = {
   template: RecurrenceTemplate;
+  sessionStarts?: ReadonlyMap<EventId, Date>;
 };
 
-export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
+export function RecurringTemplateRow({ template, sessionStarts }: RecurringTemplateRowProps) {
   const { eventData, schedule, recurrenceTemplateId } = template;
   const thumbnailSrc = eventData.thumbnail || eventData.image;
-  const { status, upcoming: [next] } = getRecurrenceOverview(template);
+  const { status, upcoming: [next] } = getRecurrenceOverview(template, undefined, sessionStarts);
   const scheduleLine = schedule
     ? `${getRecurrencePatternLabel(schedule)} · ${Object.keys(schedule.dates).length} dates · creates ${schedule.createDaysBefore}d before`
     : "";
@@ -42,7 +44,7 @@ export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
     <EntityHoverPreview
       cover={<EntityHoverCover src={eventData.image || eventData.thumbnail} />}
       title={eventData.name}
-      body={<RecurringHoverBody template={template} />}
+      body={<RecurringHoverBody template={template} sessionStarts={sessionStarts} />}
       flags={eventData.formId ? "Form attached" : undefined}
     >
       <Link

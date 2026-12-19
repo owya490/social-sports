@@ -24,7 +24,7 @@ export const MAX_PATTERN_DATES = 1000;
 export const DUE_RULE_TIME_ZONE = "Australia/Sydney";
 
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const START_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const START_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type CalendarDate = { year: number; month: number; day: number };
@@ -82,12 +82,12 @@ function parseDateKey(key: RecurrenceDateKey): CalendarDate {
   return date;
 }
 
-function parseStartTime(startTime: string): { hour: number; minute: number } {
+function parseStartTime(startTime: string): { hour: number; minute: number; second: number } {
   const match = START_TIME_PATTERN.exec(startTime);
   if (!match) {
     throw new Error(`Invalid start time: ${startTime}`);
   }
-  return { hour: Number(match[1]), minute: Number(match[2]) };
+  return { hour: Number(match[1]), minute: Number(match[2]), second: Number(match[3] ?? 0) };
 }
 
 function requireInteger(value: number, name: string): void {
@@ -291,8 +291,8 @@ export function dueRuleToday(now: Date = new Date()): RecurrenceDateKey {
  * occurs twice takes the earlier instant.
  */
 export function sessionStartInstant(date: RecurrenceDateKey, startTime: string, timeZone: string): Date {
-  const { hour, minute } = parseStartTime(startTime);
-  const localMs = toUtcMs(parseDateKey(date)) + (hour * 60 + minute) * 60 * 1000;
+  const { hour, minute, second } = parseStartTime(startTime);
+  const localMs = toUtcMs(parseDateKey(date)) + ((hour * 60 + minute) * 60 + second) * 1000;
   const offsetBefore = offsetMs(localMs - DAY_MS, timeZone);
   const offsetAfter = offsetMs(localMs + DAY_MS, timeZone);
   const instantBefore = localMs - offsetBefore;

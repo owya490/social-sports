@@ -11,16 +11,18 @@ import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDi
 
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   paused: boolean;
+  acceptsBookings?: boolean;
   saving?: boolean;
+  readOnly?: boolean;
   onConfirm: () => void;
   onBack: () => void;
-  onCancelSession: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCancelSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 };
 
-function CreatedImmediatelyLabel({ paused }: { paused: boolean }) {
+function CreatedImmediatelyLabel({ paused, acceptsBookings }: { paused: boolean; acceptsBookings: boolean }) {
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-foreground font-sans">
-      {paused ? "Created immediately, bookings paused" : "Opens for booking immediately"}
+      {paused ? "Created immediately, bookings paused" : acceptsBookings ? "Opens for booking immediately" : "Created immediately"}
     </span>
   );
 }
@@ -39,7 +41,9 @@ function DiffSection({ title, count, children }: { title: string; count: number;
 
 export function SeriesSaveDiff({
   paused,
+  acceptsBookings = true,
   saving = false,
+  readOnly = false,
   onConfirm,
   onBack,
   onCancelSession,
@@ -87,7 +91,7 @@ export function SeriesSaveDiff({
           {diff.added.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              {diff.createdImmediately.has(date) ? <CreatedImmediatelyLabel paused={paused} /> : null}
+              {diff.createdImmediately.has(date) ? <CreatedImmediatelyLabel paused={paused} acceptsBookings={acceptsBookings} /> : null}
             </li>
           ))}
         </DiffSection>
@@ -105,13 +109,13 @@ export function SeriesSaveDiff({
 
       {unchangedDueDates.length > 0 ? (
         <DiffSection
-          title={paused ? "Also created when you save" : "Also opens for booking when you save"}
+          title={paused || !acceptsBookings ? "Also created when you save" : "Also opens for booking when you save"}
           count={unchangedDueDates.length}
         >
           {unchangedDueDates.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              <CreatedImmediatelyLabel paused={paused} />
+              <CreatedImmediatelyLabel paused={paused} acceptsBookings={acceptsBookings} />
             </li>
           ))}
         </DiffSection>
@@ -124,13 +128,13 @@ export function SeriesSaveDiff({
               <span className="text-sm text-foreground font-sans">
                 {formatSeriesDate(date, "short")} is already published and stays.
               </span>
-              <SeriesDateActionButton
+              {onCancelSession && <SeriesDateActionButton
                 label="Cancel session"
                 ariaLabel={`Cancel the session on ${formatSeriesDate(date, "long")}`}
                 tone="danger"
-                disabled={saving}
+                disabled={saving || readOnly}
                 onClick={() => onCancelSession(date, eventId)}
-              />
+              />}
             </li>
           ))}
         </DiffSection>
@@ -140,7 +144,7 @@ export function SeriesSaveDiff({
         <EventHubGhostButton onClick={onBack} disabled={saving}>
           Back
         </EventHubGhostButton>
-        <EventHubPrimaryButton onClick={onConfirm} disabled={saving || diff.tooManyDates}>
+        <EventHubPrimaryButton onClick={onConfirm} disabled={saving || readOnly || diff.tooManyDates}>
           <CheckIcon className="h-4 w-4" aria-hidden />
           {saving ? "Saving…" : "Save schedule"}
         </EventHubPrimaryButton>

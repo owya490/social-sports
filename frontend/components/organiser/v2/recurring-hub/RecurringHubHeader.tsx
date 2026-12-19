@@ -3,6 +3,7 @@
 import { useOrganiserBreadcrumbTitle } from "@/components/organiser/OrganiserBreadcrumbContext";
 import { OrganiserBreadcrumbs } from "@/components/organiser/OrganiserBreadcrumbs";
 import { RecurringTemplateDeleteButton } from "@/components/organiser/v2/recurring-hub/RecurringTemplateDeleteButton";
+import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import {
   getRecurrenceOverview,
@@ -25,16 +26,18 @@ type RecurringHubHeaderProps = {
   loading: boolean;
   template?: RecurrenceTemplate;
   recurrenceTemplateId: RecurrenceTemplateId;
+  sessionStarts?: ReadonlyMap<EventId, Date>;
 };
 
 export function RecurringHubHeader({
   loading,
   template,
   recurrenceTemplateId,
+  sessionStarts,
 }: RecurringHubHeaderProps) {
   const name = template?.eventData.name ?? "";
   const schedule = template?.schedule;
-  const next = template && getRecurrenceOverview(template).upcoming[0];
+  const next = template && getRecurrenceOverview(template, undefined, sessionStarts).upcoming[0];
   const meta = [
     schedule ? getRecurrencePatternLabel(schedule) : "Updating",
     next && nextOccurrenceLabel(next),

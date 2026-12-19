@@ -8,7 +8,7 @@ import {
   RecurrenceSchedule,
   RecurrenceTemplateId,
 } from "@/interfaces/RecurringEventTypes";
-import { DocumentData, QueryDocumentSnapshot, Timestamp } from "firebase/firestore";
+import { Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
   calculateRecurrenceEnded,
@@ -18,7 +18,6 @@ import {
   getRecurrencePatternLabel,
   updateRecurrenceTemplate,
   updateRecurrenceTemplateEventData,
-  updateRecurrenceTemplateRecurrenceData,
 } from "../src/recurringEvents/recurringEventsService";
 import { findRecurrenceTemplateDoc } from "../src/recurringEvents/recurringEventsUtils";
 
@@ -79,7 +78,7 @@ describe("recurrence schedule readers", () => {
     };
 
     expect(getRecurrenceOverview(scheduled, now - 1).status).toBe("Active");
-    expect(getRecurrenceOverview(scheduled, now)).toEqual({ status: "Ended", upcoming: [] });
+    expect(getRecurrenceOverview(scheduled, now)).toMatchObject({ status: "Ended", upcoming: [] });
   });
 
   it("keeps a scheduled series active while registration is open after the start", () => {
@@ -89,7 +88,7 @@ describe("recurrence schedule readers", () => {
       schedule: { ...schedule, dates: { "2026-09-21": { status: RecurrenceDateStatus.SCHEDULED } } },
     };
 
-    expect(getRecurrenceOverview(lateDeadlineSeries, Date.parse("2026-09-21T10:00:00Z"))).toEqual({
+    expect(getRecurrenceOverview(lateDeadlineSeries, Date.parse("2026-09-21T10:00:00Z"))).toMatchObject({
       status: "Active",
       upcoming: [],
     });
@@ -114,6 +113,22 @@ describe("recurrence schedule readers", () => {
       "2026-09-23T09:00:00.000Z",
     ]);
     expect(status).toBe("Active");
+  });
+
+  it("uses the actual start of a moved session for upcoming, status and the latest occurrence", () => {
+    const eventId = "event-1" as EventId;
+    const series = {
+      ...template,
+      schedule: { ...schedule, dates: { "2026-09-21": { status: RecurrenceDateStatus.CREATED, eventId } } },
+    };
+    const movedStart = new Date("2026-09-22T09:00:00Z");
+    const sessionStarts = new Map([[eventId, movedStart]]);
+
+    expect(getRecurrenceOverview(series, Date.parse("2026-09-21T10:00:00Z"), sessionStarts)).toEqual({
+      status: "Active",
+      upcoming: [movedStart],
+      latest: movedStart,
+    });
   });
 
   it("takes the label from the last pattern when available", () => {
@@ -143,15 +158,6 @@ describe("recurringEventsService GAC calls", () => {
     findTemplate.mockReset();
   });
 
-  const mockExistingTemplate = () => {
-    findTemplate.mockResolvedValue({
-      data: () => ({
-        eventData: { ...eventData, price: 10, capacity: 20, vacancy: 20 },
-        recurrenceData: { ...recurrenceData, allRecurrences: [], pastRecurrences: {} },
-      }),
-    } as unknown as QueryDocumentSnapshot<DocumentData, DocumentData>);
-  };
-
   it("creates a recurrence template through the authenticated GAC endpoint", async () => {
     executeGac.mockResolvedValue({
       eventId: "event-1" as EventId,
@@ -166,15 +172,16 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
-  it("updates a recurrence template through the authenticated GAC endpoint", async () => {
-    executeGac.mockResolvedValue({ recurrenceTemplateId: "template-1" as RecurrenceTemplateId });
+  it("sends the loaded version with schedule edits and returns the published version", async () => {
+    const id = "template-1" as RecurrenceTemplateId;
+    const changes = { startTime: "19:00", scheduledDates: ["2026-09-21"], cancelDates: ["2026-09-28"] };
+    const response = { recurrenceTemplateId: id, version: 8 };
+    executeGac.mockResolvedValue(response);
 
-    await expect(
-      updateRecurrenceTemplate("template-1" as RecurrenceTemplateId, { recurrenceData })
-    ).resolves.toBe("template-1");
+    await expect(updateRecurrenceTemplate(id, 6, changes)).resolves.toEqual(response);
     expect(executeGac).toHaveBeenCalledWith(
       EndpointType.UPDATE_RECURRENCE_TEMPLATE,
-      { recurrenceTemplateId: "template-1", eventData: null, recurrenceData },
+      expect.objectContaining({ recurrenceTemplateId: id, version: 6, ...changes }),
       { attachAuth: true }
     );
   });
@@ -190,21 +197,17 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
-  it("propagates authenticated GAC failures from event-data updates", async () => {
-    mockExistingTemplate();
-    executeGac.mockRejectedValue(new Error("Forbidden"));
+  it("sends only the event patch and the draft version without re-reading the series", async () => {
+    const id = "template-1" as RecurrenceTemplateId;
+    const error = new Error("Conflict");
+    executeGac.mockRejectedValue(error);
 
-    await expect(
-      updateRecurrenceTemplateEventData("template-1" as RecurrenceTemplateId, { paused: true })
-    ).rejects.toThrow("Forbidden");
-  });
-
-  it("propagates authenticated GAC failures from recurrence-data updates", async () => {
-    mockExistingTemplate();
-    executeGac.mockRejectedValue(new Error("Forbidden"));
-
-    await expect(
-      updateRecurrenceTemplateRecurrenceData("template-1" as RecurrenceTemplateId, { recurrenceAmount: 4 })
-    ).rejects.toThrow("Forbidden");
+    await expect(updateRecurrenceTemplateEventData(id, 6, { paused: true, endDate: date })).rejects.toBe(error);
+    expect(findTemplate).not.toHaveBeenCalled();
+    expect(executeGac).toHaveBeenCalledWith(
+      EndpointType.UPDATE_RECURRENCE_TEMPLATE,
+      { recurrenceTemplateId: id, version: 6, eventData: { paused: true, endDate: date.toDate() } },
+      { attachAuth: true }
+    );
   });
 });

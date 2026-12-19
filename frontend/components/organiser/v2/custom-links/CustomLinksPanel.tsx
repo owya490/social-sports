@@ -209,19 +209,13 @@ export const CustomLinksPanel = forwardRef<CustomLinksPanelHandle, CustomLinksPa
       }
 
       const template = activeRecurringTemplates.find((item) => item.recurrenceTemplateId === referenceId);
-      const latestOccurrence = template
-        ? Object.entries(template.recurrenceData.pastRecurrences ?? {})
-            .map(([dateStr, occurrenceId]) => ({ date: new Date(dateStr), id: occurrenceId }))
-            .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
-        : undefined;
 
       return {
         ...prev,
         type,
         referenceId,
         referenceName: template?.eventData.name ?? prev.referenceName,
-        // Keep the stored occurrence when the series is no longer in the active list.
-        eventReference: latestOccurrence?.id ?? prev.eventReference,
+        eventReference: null,
       };
     });
   };
@@ -232,8 +226,8 @@ export const CustomLinksPanel = forwardRef<CustomLinksPanelHandle, CustomLinksPa
     setSaving(true);
     setFormError(null);
     try {
-      await saveCustomEventLink(user.userId, draft);
-      const next = { ...links, [draft.id]: draft };
+      const savedLink = await saveCustomEventLink(user.userId, draft);
+      const next = { ...links, [savedLink.id]: savedLink };
       setLinks(next);
       setList(next);
       closePanel();

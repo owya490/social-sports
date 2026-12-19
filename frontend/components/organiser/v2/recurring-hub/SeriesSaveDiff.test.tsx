@@ -126,6 +126,14 @@ describe("SeriesSaveDiff", () => {
     expect(markup).toContain("Sessions are created 1 day before instead of 6.");
   });
 
+  it("shows immediate creation without promising booking when payments are off", () => {
+    const after = { ...schedule, dates: { "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} acceptsBookings={false} />);
+
+    expect(dateRow(markup, "2027-03-09")).toContain("Created immediately");
+    expect(markup).not.toContain(opensImmediately);
+  });
+
   it("allows a start-time change for a schedule that already has 100 dates", () => {
     const markup = renderToStaticMarkup(
       <SeriesSaveDiff

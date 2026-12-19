@@ -7,8 +7,9 @@ import { useOrganiserRecurringFilters } from "@/components/organiser/v2/recurrin
 import { useUser } from "@/components/utility/UserContext";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { Logger } from "@/observability/logger";
+import { tryGetOrganiserEventsFromCache } from "@/services/src/organiser/organiserEventsService";
 import { getOrganiserRecurrenceTemplates } from "@/services/src/recurringEvents/recurringEventsService";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 const logger = new Logger("OrganiserRecurringEventsV2");
 
@@ -17,6 +18,12 @@ export default function OrganiserRecurringEventsV2Page() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [templates, setTemplates] = useState<RecurrenceTemplate[]>([]);
+
+  const cachedEvents = user.userId ? tryGetOrganiserEventsFromCache(user.userId) : undefined;
+  const sessionStarts = useMemo(
+    () => new Map(cachedEvents?.map((event) => [event.eventId, event.startDate.toDate()])),
+    [cachedEvents]
+  );
 
   const {
     sortBy,
@@ -27,7 +34,7 @@ export default function OrganiserRecurringEventsV2Page() {
     handleTimeSegmentChange,
     filteredTemplates,
     clearAll,
-  } = useOrganiserRecurringFilters(templates);
+  } = useOrganiserRecurringFilters(templates, sessionStarts);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -103,6 +110,7 @@ export default function OrganiserRecurringEventsV2Page() {
             ) : null}
             <RecurringTemplatesList
               templates={filteredTemplates}
+              sessionStarts={sessionStarts}
               loading={loading}
               hasAnyTemplates={templates.length > 0}
               hasActiveSearch={search.trim().length > 0}

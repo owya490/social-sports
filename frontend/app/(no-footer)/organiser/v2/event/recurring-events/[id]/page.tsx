@@ -13,30 +13,45 @@ import { EventHubListing } from "@/components/organiser/v2/event-hub/EventHubLis
 import { RecurringHubHeader } from "@/components/organiser/v2/recurring-hub/RecurringHubHeader";
 import { RecurringHubNav } from "@/components/organiser/v2/recurring-hub/RecurringHubNav";
 import { RecurringHubPastEvents } from "@/components/organiser/v2/recurring-hub/RecurringHubPastEvents";
+import { RecurringHubRecurrence } from "@/components/organiser/v2/recurring-hub/RecurringHubRecurrence";
+import { SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
 import { RecurringHubSettings } from "@/components/organiser/v2/recurring-hub/RecurringHubSettings";
 import { SeriesReadOnlyNotice } from "@/components/organiser/v2/recurring-hub/SeriesReadOnlyNotice";
-import { SeriesScheduleCalendar } from "@/components/organiser/v2/recurring-hub/SeriesScheduleCalendar";
 import { RecurringHubSection } from "@/components/organiser/v2/recurring-hub/recurringHubTypes";
 import { useUser } from "@/components/utility/UserContext";
 import {
   DEFAULT_MAX_TICKETS_PER_ORDER,
   EmptyEventData,
   EventId,
+  EventData,
+  NewEventData,
 } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
-import { RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceDateStatus, RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
 import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils/ticketLimits";
-import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
-import { getRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
-import { addMonthsClamped, dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
+import {
+  findGeneralAdmissionTicketType,
+  GENERAL_TICKET_TYPE_NAME,
+  resolveEventInventory,
+} from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
+import {
+  getRecurrenceOverview,
+  getRecurrenceTemplate,
+  updateRecurrenceTemplate,
+  updateRecurrenceTemplateEventData,
+  UpdateRecurrenceTemplateData,
+} from "@/services/src/recurringEvents/recurringEventsService";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
+const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
 
 export default function OrganiserRecurringHubV2Page() {
   const params = useParams<{ id: string }>();
@@ -46,14 +61,25 @@ export default function OrganiserRecurringHubV2Page() {
 
   const [section, setSection] = useState<RecurringHubSection>("Details");
   const [sectionReady, setSectionReady] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const readOnly = true;
   const [loadedTemplate, setTemplate] = useState<RecurrenceTemplate>();
-  const [calendarMonth, setCalendarMonth] = useState<string>();
+  const [events, setEvents] = useState<EventData[]>([]);
+  const [saveBlocked, setSaveBlocked] = useState("");
+  const saving = useRef(false);
+  const currentSeries = useRef(recurrenceTemplateId);
+
+  const loadSessions = useCallback(async (bypassCache = false) => {
+    try {
+      return await getOrganiserEvents(user.userId, { bypassCache });
+    } catch (error) {
+      logger.warn(`Failed to load sessions for series ${recurrenceTemplateId}: ${error}`);
+      return undefined;
+    }
+  }, [recurrenceTemplateId, user.userId]);
 
   useEffect(() => {
     if (!user.userId) return;
 
+    currentSeries.current = recurrenceTemplateId;
     let isActive = true;
 
     const load = async () => {
@@ -62,13 +88,16 @@ export default function OrganiserRecurringHubV2Page() {
         if (!isActive) return;
 
         setTemplate(template);
-        setCalendarMonth(undefined);
+        setSaveBlocked("");
+        setEvents([]);
+        if (template.schedule) {
+          const sessions = await loadSessions();
+          if (isActive) setEvents(sessions ?? []);
+        }
       } catch (error) {
         if (!isActive) return;
         logger.error(`Failed to load recurrence template ${recurrenceTemplateId}: ${error}`);
         router.push("/error");
-      } finally {
-        if (isActive) setLoading(false);
       }
     };
 
@@ -76,26 +105,76 @@ export default function OrganiserRecurringHubV2Page() {
     return () => {
       isActive = false;
     };
-  }, [recurrenceTemplateId, router, user.userId]);
+  }, [loadSessions, recurrenceTemplateId, router, user.userId]);
 
   const handleSectionChange = (next: RecurringHubSection) => {
-    if (next === section) return;
+    if (next === section || saving.current) return;
     setSectionReady(false);
     window.setTimeout(() => {
-      setSection(next);
+      if (!saving.current) setSection(next);
       setSectionReady(true);
     }, 120);
   };
 
   const template = loadedTemplate?.recurrenceTemplateId === recurrenceTemplateId ? loadedTemplate : undefined;
+  const loading = !template;
   const schedule = template?.schedule;
   const eventData = template?.eventData ?? EmptyEventData;
   const inventory = resolveEventInventory(eventData);
-  const now = new Date();
-  const currentMonth = schedule ? dateKeyInTimeZone(now, schedule.timeZone).slice(0, 7) : "";
-  const month = calendarMonth ?? currentMonth;
+  const readOnly = !schedule || Boolean(saveBlocked);
+  const createdIds = new Set(Object.values(schedule?.dates ?? {}).flatMap(({ status, eventId }) =>
+    status === RecurrenceDateStatus.CREATED && eventId ? [eventId] : []
+  ));
+  const sessions: SeriesSession[] = events.filter((event) => createdIds.has(event.eventId))
+    .map((event) => ({ eventId: event.eventId, name: event.name, start: event.startDate.toDate() }));
+  const sessionStarts = new Map(sessions.map((session) => [session.eventId, session.start]));
   const listingEventId = recurrenceTemplateId as unknown as EventId;
-  const bookingStatus = schedule ? (eventData.isActive ? "active" : "inactive") : "unavailable";
+  const bookingStatus = schedule && template
+    ? (getRecurrenceOverview(template, undefined, sessionStarts).status === "Ended" ? "inactive" : "active")
+    : "unavailable";
+
+  const save = async (version: number, changes: UpdateRecurrenceTemplateData) => {
+    if (saveBlocked) throw new ConflictError(saveBlocked);
+    if (saving.current) throw new Error("A series save is already in progress.");
+    saving.current = true;
+    try {
+      const result = changes.eventData
+        ? await updateRecurrenceTemplateEventData(recurrenceTemplateId, version, changes.eventData)
+        : await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
+      try {
+        const refreshed = await getRecurrenceTemplate(recurrenceTemplateId);
+        if (!refreshed.schedule || refreshed.schedule.version < result.version) {
+          throw new Error("The saved version is not available yet.");
+        }
+        if (currentSeries.current === recurrenceTemplateId) setTemplate(refreshed);
+        const refreshedEvents = await loadSessions(true);
+        if (currentSeries.current === recurrenceTemplateId && refreshedEvents) setEvents(refreshedEvents);
+      } catch (error) {
+        logger.warn(`Failed to reload saved series ${recurrenceTemplateId}: ${error}`);
+        if (currentSeries.current === recurrenceTemplateId) {
+          setTemplate((current) => current ? { ...current, schedule: result.schedule } : current);
+          setSaveBlocked("Your changes were saved. Refresh the page to see them.");
+        }
+      }
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        if (currentSeries.current === recurrenceTemplateId) setSaveBlocked(SERIES_CHANGED);
+        throw new ConflictError(SERIES_CHANGED);
+      }
+      throw error;
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const saveEventData = (data: Partial<NewEventData>) => {
+    if (!schedule) throw new Error("This series is being updated.");
+    return save(schedule.version, { eventData: data });
+  };
+
+  const setLocal = <K extends keyof NewEventData,>(key: K, value: NewEventData[K]) => {
+    setTemplate((current) => current && { ...current, eventData: { ...current.eventData, [key]: value } });
+  };
 
   return (
     <div className="min-h-screen bg-surface text-foreground pb-8">
@@ -104,6 +183,7 @@ export default function OrganiserRecurringHubV2Page() {
           loading={loading}
           template={template}
           recurrenceTemplateId={recurrenceTemplateId}
+          sessionStarts={sessionStarts}
         />
         <RecurringHubNav current={section} onChange={handleSectionChange} />
       </div>
@@ -116,6 +196,12 @@ export default function OrganiserRecurringHubV2Page() {
         {!loading && template && !schedule && (
           <div className="mb-4">
             <SeriesReadOnlyNotice onRefresh={() => window.location.reload()} />
+          </div>
+        )}
+        {saveBlocked && (
+          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            {saveBlocked}{" "}
+            <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh</button>
           </div>
         )}
         {section === "Details" && (
@@ -135,7 +221,8 @@ export default function OrganiserRecurringHubV2Page() {
             eventEventLink={eventData.eventLink ?? ""}
             eventImage={eventData.image}
             eventThumbnail={eventData.thumbnail}
-            isActive={eventData.isActive && !readOnly}
+            isActive={Boolean(schedule)}
+            saveBlocked={Boolean(saveBlocked)}
             isPrivate={eventData.isPrivate}
             eventTicketTypes={eventData.eventTicketTypes}
             eventPromos={eventData.eventPromos}
@@ -143,25 +230,31 @@ export default function OrganiserRecurringHubV2Page() {
             setEventTicketTypes={ignoreEdit}
             setEventPromos={ignoreEdit}
             mode="template"
-            updateData={() => Promise.resolve()}
+            updateData={(_id, data) => saveEventData(data)}
+            onPersistTicketTypes={(eventTicketTypes, eventPromos) => {
+              const general = findGeneralAdmissionTicketType(eventTicketTypes);
+              return saveEventData({
+                eventTicketTypes,
+                ...(general?.name === GENERAL_TICKET_TYPE_NAME ? { formId: general.formId ?? null } : {}),
+                ...(eventPromos === undefined ? {} : { eventPromos }),
+              });
+            }}
+            onPersistEventPromos={(eventPromos) => saveEventData({ eventPromos })}
           />
         )}
 
-        {section === "Past events" && schedule && <RecurringHubPastEvents schedule={schedule} />}
+        {section === "Past events" && schedule && (
+          <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
+        )}
 
-        {section === "Recurrence" && schedule && (
-          <SeriesScheduleCalendar
-            schedule={schedule}
-            sessions={[]}
-            month={month}
-            registrationDeadlineBeforeStartMs={
-              eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis()
-            }
-            now={now}
+        {section === "Recurrence" && template && schedule && (
+          <RecurringHubRecurrence
+            key={`${recurrenceTemplateId}-${schedule.version}`}
+            template={{ ...template, schedule }}
+            sessions={sessions}
+            capacity={inventory.capacity}
             readOnly={readOnly}
-            onPrevMonth={() => setCalendarMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}
-            onNextMonth={() => setCalendarMonth(addMonthsClamped(`${month}-01`, 1).slice(0, 7))}
-            onToday={() => setCalendarMonth(currentMonth)}
+            onSave={save}
           />
         )}
 
@@ -169,30 +262,30 @@ export default function OrganiserRecurringHubV2Page() {
           <RecurringHubSettings
             loading={loading}
             readOnly={readOnly}
-            recurrenceTemplateId={recurrenceTemplateId}
+            onSave={saveEventData}
             paused={eventData.paused}
-            setPaused={ignoreEdit}
+            setPaused={(value) => setLocal("paused", value)}
             seriesStatus={bookingStatus}
             onManageSchedule={() => handleSectionChange("Recurrence")}
             paymentsActive={eventData.paymentsActive}
-            setPaymentsActive={ignoreEdit}
+            setPaymentsActive={(value) => setLocal("paymentsActive", value)}
             stripeFeeToCustomer={eventData.stripeFeeToCustomer}
-            setStripeFeeToCustomer={ignoreEdit}
+            setStripeFeeToCustomer={(value) => setLocal("stripeFeeToCustomer", value)}
             promotionalCodesEnabled={eventData.promotionalCodesEnabled}
-            setPromotionalCodesEnabled={ignoreEdit}
+            setPromotionalCodesEnabled={(value) => setLocal("promotionalCodesEnabled", value)}
             hideVacancy={eventData.hideVacancy}
-            setHideVacancy={ignoreEdit}
+            setHideVacancy={(value) => setLocal("hideVacancy", value)}
             waitlistEnabled={eventData.waitlistEnabled}
-            setWaitlistEnabled={ignoreEdit}
+            setWaitlistEnabled={(value) => setLocal("waitlistEnabled", value)}
             bookingApprovalEnabled={eventData.bookingApprovalEnabled}
-            setBookingApprovalEnabled={ignoreEdit}
+            setBookingApprovalEnabled={(value) => setLocal("bookingApprovalEnabled", value)}
             showAttendeesOnEventPage={eventData.showAttendeesOnEventPage}
-            setShowAttendeesOnEventPage={ignoreEdit}
+            setShowAttendeesOnEventPage={(value) => setLocal("showAttendeesOnEventPage", value)}
             maxTicketsPerTransaction={clampMaxTicketsPerTransaction(
               eventData.maxTicketsPerTransaction ?? DEFAULT_MAX_TICKETS_PER_ORDER,
               inventory.capacity
             )}
-            setMaxTicketsPerTransaction={ignoreEdit}
+            setMaxTicketsPerTransaction={(value) => setLocal("maxTicketsPerTransaction", value)}
             eventCapacity={inventory.capacity}
             eventPrice={inventory.price}
           />

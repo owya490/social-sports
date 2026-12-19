@@ -2,6 +2,7 @@
 
 import { SPORTS_CONFIG } from "@/config/SportsConfig";
 import { EventData, EventId } from "@/interfaces/EventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { getLocationCoordinates, initializeAutocomplete, useGoogleMapsScript } from "@/services/src/maps/mapsService";
 import { LinkIcon, MapPinIcon, StarIcon } from "@heroicons/react/24/outline";
 import { Timestamp } from "firebase/firestore";
@@ -35,6 +36,7 @@ type EventHubEditFormProps = {
   isActive: boolean;
   /** When true, details stay view-only because the event end time has passed. */
   ended?: boolean;
+  series?: boolean;
   updateData: (id: EventId, data: Partial<EventData>) => Promise<void>;
   onSaved: () => void;
   onStateChange: (state: { dirty: boolean; saving: boolean; canSave: boolean }) => void;
@@ -52,6 +54,7 @@ export function EventHubEditForm({
   eventEventLink,
   isActive,
   ended = false,
+  series = false,
   updateData,
   onSaved,
   onStateChange,
@@ -85,7 +88,7 @@ export function EventHubEditForm({
   const readOnly = !isActive || ended;
   const changes = getEventDetailsChanges(initialValues, {
     name, description, location, sport, eventLink,
-    startDate: schedule?.startDate ?? initialValues.startDate,
+    startDate: series ? initialValues.startDate : schedule?.startDate ?? initialValues.startDate,
     endDate: schedule?.endDate ?? initialValues.endDate,
     registrationDeadline: schedule?.registrationDeadline ?? initialValues.registrationDeadline,
   });
@@ -151,8 +154,8 @@ export function EventHubEditForm({
       await updateData(eventId, changes);
 
       onSaved();
-    } catch {
-      setSaveError("Couldn't save your changes. Please try again.");
+    } catch (error) {
+      setSaveError(error instanceof ConflictError ? error.message : "Couldn't save your changes. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -197,6 +200,7 @@ export function EventHubEditForm({
           eventEndDate={initialValues.endDate}
           eventRegistrationDeadline={initialValues.registrationDeadline}
           readOnly={readOnly || saving}
+          series={series}
           onChange={setSchedule}
         />
 

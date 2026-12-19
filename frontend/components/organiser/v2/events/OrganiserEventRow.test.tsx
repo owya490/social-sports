@@ -1,5 +1,7 @@
+import { DEFAULT_SEARCH, SortByCategory } from "@/components/Filter/OrganiserFilterDialog";
 import { RecurringHubHeader } from "@/components/organiser/v2/recurring-hub/RecurringHubHeader";
 import { RecurringTemplateRow } from "@/components/organiser/v2/recurring/RecurringTemplateRow";
+import { filterAndSortRecurringTemplates } from "@/components/organiser/v2/recurring/useOrganiserRecurringFilters";
 import { EMPTY_EVENT_TICKET_TYPE, EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EmptyEventData, EventData, EventId } from "@/interfaces/EventTypes";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
@@ -7,6 +9,8 @@ import { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getEventHoverFlags } from "./EventHoverBody";
 import { OrganiserEventRow } from "./OrganiserEventRow";
+
+jest.mock("react-day-picker/dist/style.css", () => ({}));
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/organiser/v2/event/dashboard",
@@ -141,5 +145,36 @@ describe("Organiser event row status", () => {
     const convertedMarkup = renderToStaticMarkup(<RecurringHubHeader {...props} template={converted} />);
     expect(convertedMarkup).toMatch(actionButton);
     expect(convertedMarkup.match(actionButton)?.[0]).not.toContain(' disabled=""');
+  });
+});
+
+describe("Recurring series filters", () => {
+  const ended = (date: string, accessCount: number) => ({
+    ...EMPTY_RECURRENCE_TEMPLATE,
+    eventData: { ...event, accessCount },
+    schedule: {
+      timeZone: "Australia/Sydney",
+      startTime: "19:00",
+      createDaysBefore: 1,
+      reservedSlots: [],
+      version: 1,
+      dates: { [date]: { status: RecurrenceDateStatus.CREATED } },
+    },
+  });
+  const older = ended("2000-03-06", 9);
+  const newer = ended("2000-03-08", 3);
+  const updating = { ...EMPTY_RECURRENCE_TEMPLATE, eventData: { ...event, accessCount: 6 } };
+
+  it("uses the latest occurrence of each ended series for Past date sorts", () => {
+    expect(filterAndSortRecurringTemplates([older, newer], DEFAULT_SEARCH, "past", SortByCategory.DATE_DESCENDING))
+      .toEqual([newer, older]);
+  });
+
+  it("keeps ended and Updating series in Top Rated when the time filter permits them", () => {
+    const list = [newer, updating, older];
+    expect(filterAndSortRecurringTemplates(list, DEFAULT_SEARCH, "past", SortByCategory.TOP_RATED))
+      .toEqual([older, newer]);
+    expect(filterAndSortRecurringTemplates(list, DEFAULT_SEARCH, "all", SortByCategory.TOP_RATED))
+      .toEqual([older, updating, newer]);
   });
 });

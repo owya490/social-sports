@@ -87,6 +87,7 @@ export function buildSeriesDateEntries(
       const sessionDate = session ? dateKeyInTimeZone(session.start, schedule.timeZone) : null;
       const canUndoCancel =
         kind === "cancelled" &&
+        sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime() > now.getTime() &&
         registrationDeadline(date, schedule, registrationDeadlineBeforeStartMs).getTime() > now.getTime();
       return { date, kind, eventId, session, sessionDate: sessionDate !== date ? sessionDate : null, canUndoCancel };
     });

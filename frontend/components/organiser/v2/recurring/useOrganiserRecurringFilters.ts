@@ -6,6 +6,7 @@ import {
   SortByCategory,
 } from "@/components/Filter/OrganiserFilterDialog";
 import { TimeSegment } from "@/components/organiser/v2/events/useOrganiserEventFilters";
+import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { getRecurrenceOverview } from "@/services/src/recurringEvents/recurringEventsService";
 import { useCallback, useMemo, useState } from "react";
@@ -25,12 +26,22 @@ function filterTemplatesBySearch(templates: RecurrenceTemplate[], searchValue: s
   });
 }
 
-function sortTemplates(
+export function filterAndSortRecurringTemplates(
   templates: RecurrenceTemplate[],
+  search: string,
+  timeSegment: TimeSegment,
   sortByCategory: SortByCategory,
-  nextDates: Map<RecurrenceTemplate, number | undefined>
+  sessionStarts?: ReadonlyMap<EventId, Date>
 ): RecurrenceTemplate[] {
-  const list = [...templates];
+  const now = Date.now();
+  const sortDates = new Map<RecurrenceTemplate, number | undefined>();
+  const list = filterTemplatesBySearch(templates, search).filter((template) => {
+    const { status, upcoming, latest } = getRecurrenceOverview(template, now, sessionStarts);
+    sortDates.set(template, (timeSegment === "past" ? latest : upcoming[0])?.getTime());
+    if (timeSegment === "upcoming") return status === "Active" || status === "Paused";
+    if (timeSegment === "past") return status === "Ended";
+    return true;
+  });
   switch (sortByCategory) {
     case SortByCategory.HOT:
       list.sort((a, b) => {
@@ -45,9 +56,7 @@ function sortTemplates(
       });
       break;
     case SortByCategory.TOP_RATED:
-      return list
-        .filter((template) => nextDates.get(template) !== undefined)
-        .sort((a, b) => b.eventData.accessCount - a.eventData.accessCount);
+      return list.sort((a, b) => b.eventData.accessCount - a.eventData.accessCount);
     case SortByCategory.PRICE_ASCENDING:
       list.sort((a, b) => a.eventData.price - b.eventData.price);
       break;
@@ -58,8 +67,8 @@ function sortTemplates(
     case SortByCategory.DATE_DESCENDING: {
       const direction = sortByCategory === SortByCategory.DATE_ASCENDING ? 1 : -1;
       list.sort((a, b) => {
-        const aDate = nextDates.get(a);
-        const bDate = nextDates.get(b);
+        const aDate = sortDates.get(a);
+        const bDate = sortDates.get(b);
         if (aDate === bDate) return 0;
         if (aDate === undefined) return 1;
         if (bDate === undefined) return -1;
@@ -73,7 +82,10 @@ function sortTemplates(
   return list;
 }
 
-export function useOrganiserRecurringFilters(allTemplates: RecurrenceTemplate[]) {
+export function useOrganiserRecurringFilters(
+  allTemplates: RecurrenceTemplate[],
+  sessionStarts?: ReadonlyMap<EventId, Date>
+) {
   const [sortBy, setSortBy] = useState<SortByCategory>(DEFAULT_SORT_BY_CATEGORY);
   const [search, setSearch] = useState(DEFAULT_SEARCH);
   const [timeSegment, setTimeSegment] = useState<TimeSegment>("all");
@@ -84,17 +96,10 @@ export function useOrganiserRecurringFilters(allTemplates: RecurrenceTemplate[])
     setTimeSegment("all");
   }, []);
 
-  const filteredTemplates = useMemo(() => {
-    const nextDates = new Map<RecurrenceTemplate, number | undefined>();
-    const list = filterTemplatesBySearch(allTemplates, search).filter((template) => {
-      const { status, upcoming } = getRecurrenceOverview(template);
-      nextDates.set(template, upcoming[0]?.getTime());
-      if (timeSegment === "upcoming") return status === "Active" || status === "Paused";
-      if (timeSegment === "past") return status === "Ended";
-      return true;
-    });
-    return sortTemplates(list, sortBy, nextDates);
-  }, [allTemplates, search, timeSegment, sortBy]);
+  const filteredTemplates = useMemo(
+    () => filterAndSortRecurringTemplates(allTemplates, search, timeSegment, sortBy, sessionStarts),
+    [allTemplates, search, timeSegment, sortBy, sessionStarts]
+  );
 
   const handleTimeSegmentChange = useCallback((segment: TimeSegment) => {
     setTimeSegment(segment);

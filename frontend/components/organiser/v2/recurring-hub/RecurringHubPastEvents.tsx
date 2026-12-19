@@ -1,16 +1,26 @@
 "use client";
 
 import { RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
+import { EventId } from "@/interfaces/EventTypes";
 import { ArrowTopRightOnSquareIcon, CalendarDaysIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { EventHubEmpty, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
-import { formatSeriesDate, formatStartTime } from "./seriesSchedule";
+import { dateKeyInTimeZone, sessionStartInstant } from "@/services/src/recurringEvents/recurrenceDates";
+import { formatSeriesDate, formatSeriesTime } from "./seriesSchedule";
 
-export function RecurringHubPastEvents({ schedule }: { schedule: RecurrenceSchedule }) {
+export function RecurringHubPastEvents({ schedule, sessionStarts }: {
+  schedule: RecurrenceSchedule;
+  sessionStarts?: ReadonlyMap<EventId, Date>;
+}) {
   const rows = Object.entries(schedule.dates)
-    .filter(([, { status }]) => status === RecurrenceDateStatus.CREATED || status === RecurrenceDateStatus.CANCELLED)
-    .sort(([a], [b]) => a.localeCompare(b));
-  const startTime = formatStartTime(schedule.startTime);
+    .flatMap(([date, { status, eventId }]) => {
+      if (status === RecurrenceDateStatus.SCHEDULED) return [];
+      const cancelled = status === RecurrenceDateStatus.CANCELLED;
+      const id = cancelled ? null : eventId;
+      const start = (id && sessionStarts?.get(id)) ?? sessionStartInstant(date, schedule.startTime, schedule.timeZone);
+      return [{ date, start, cancelled, eventId: id }];
+    })
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
 
   return (
     <EventHubStage>
@@ -18,9 +28,7 @@ export function RecurringHubPastEvents({ schedule }: { schedule: RecurrenceSched
         <EventHubEmpty>There are no created or cancelled dates.</EventHubEmpty>
       ) : (
         <ul className="divide-y divide-border border-t border-border">
-          {rows.map(([date, entry]) => {
-            const cancelled = entry.status === RecurrenceDateStatus.CANCELLED;
-            const eventId = cancelled ? null : entry.eventId;
+          {rows.map(({ date, start, cancelled, eventId }) => {
             return (
               <li key={date} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 py-3.5">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -32,7 +40,7 @@ export function RecurringHubPastEvents({ schedule }: { schedule: RecurrenceSched
                   </span>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground font-sans">
-                      {formatSeriesDate(date, "long")} · {startTime}
+                      {formatSeriesDate(dateKeyInTimeZone(start, schedule.timeZone), "long")} · {formatSeriesTime(start, schedule.timeZone)}
                     </p>
                     <p className="mt-0.5 text-xs text-foreground-muted font-sans truncate">
                       {cancelled ? "Cancelled" : eventId}

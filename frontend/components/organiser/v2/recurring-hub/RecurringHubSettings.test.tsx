@@ -2,8 +2,7 @@ import { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHubStage";
 import { runOptimisticSave, SettingsAutosaveOperation } from "../event-hub/useSettingsAutosave";
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
-import { updateRecurrenceTemplateEventData } from "@/services/src/recurringEvents/recurringEventsService";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { RecurringHubSettings } from "./RecurringHubSettings";
 
 let mockStripeReady = true;
@@ -12,10 +11,6 @@ const mockRun = jest.fn<Promise<void>, [SettingsAutosaveOperation]>();
 
 jest.mock("@/components/utility/UserContext", () => ({
   useUser: () => ({ user: { stripeAccountActive: mockStripeReady } }),
-}));
-
-jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
-  updateRecurrenceTemplateEventData: jest.fn(),
 }));
 
 jest.mock("@/services/src/waitlist/waitlistService", () => ({ WAITLIST_ENABLED: false }));
@@ -43,14 +38,14 @@ jest.mock("../event-hub/EventHubStage", () => {
   };
 });
 
-const updateTemplate = jest.mocked(updateRecurrenceTemplateEventData);
+const updateTemplate = jest.fn<Promise<void>, Parameters<ComponentProps<typeof RecurringHubSettings>["onSave"]>>();
 const preferenceRow = jest.mocked(EventHubPreferenceRow);
 const settingTile = jest.mocked(EventHubSettingTile);
 
 describe("RecurringHubSettings booking control", () => {
   const props: ComponentProps<typeof RecurringHubSettings> = {
     loading: false,
-    recurrenceTemplateId: "template-1" as RecurrenceTemplateId,
+    onSave: updateTemplate,
     paused: false,
     setPaused: jest.fn(),
     seriesStatus: "active",
@@ -80,7 +75,7 @@ describe("RecurringHubSettings booking control", () => {
     mockStripeReady = true;
     mockIsSaving = false;
     mockRun.mockResolvedValue(undefined);
-    updateTemplate.mockResolvedValue(true);
+    updateTemplate.mockResolvedValue(undefined);
   });
 
   function renderBookingTile(overrides: Partial<typeof props> = {}) {
@@ -104,7 +99,7 @@ describe("RecurringHubSettings booking control", () => {
     const [operation] = mockRun.mock.calls[0];
     await expect(runOptimisticSave(operation)).resolves.toBe(true);
 
-    expect(updateTemplate).toHaveBeenCalledWith("template-1", { paused: !paused });
+    expect(updateTemplate).toHaveBeenCalledWith({ paused: !paused });
     expect(props.setPaused).toHaveBeenCalledWith(!paused);
     expect(props.setPaymentsActive).not.toHaveBeenCalled();
   });
@@ -120,7 +115,18 @@ describe("RecurringHubSettings booking control", () => {
 
     await expect(runOptimisticSave(operation)).resolves.toBe(true);
     expect(props.setPaused).toHaveBeenLastCalledWith(true);
-    expect(updateTemplate).toHaveBeenNthCalledWith(2, "template-1", { paused: true });
+    expect(updateTemplate).toHaveBeenNthCalledWith(2, { paused: true });
+  });
+
+  it("keeps the optimistic setting and skips the generic retry on a version conflict", async () => {
+    updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed since you opened it. Refresh the page."));
+    renderBookingTile().onChange(false);
+    const [operation] = mockRun.mock.calls[0];
+
+    await expect(runOptimisticSave(operation)).resolves.toBe(true);
+    expect(props.setPaused).toHaveBeenCalledTimes(1);
+    expect(props.setPaused).toHaveBeenCalledWith(true);
+    expect(updateTemplate).toHaveBeenCalledTimes(1);
   });
 
   it.each([0, 1500])("keeps booking availability independent of Stripe for price=%i", (eventPrice) => {
