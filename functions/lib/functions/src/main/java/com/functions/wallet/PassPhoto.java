@@ -8,16 +8,15 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-import java.util.UUID;
 import javax.imageio.ImageIO;
 
-record PassPhoto(Blob poster, String background, String foreground, String bannerUrl) {
+record PassPhoto(Blob poster, String background, String foreground, String posterUrl) {
     static Optional<PassPhoto> find(String organiser) {
         if (organiser == null || organiser.isBlank() || organiser.contains("/")) return Optional.empty();
         try {
             String bucket = EnvironmentUtils.getEnvironment().getProjectName() + ".appspot.com";
-            String folder = "users/" + organiser + "/passes/";
-            var poster = StorageClient.getInstance().bucket(bucket).get(folder + "poster.png");
+            String path = "users/" + organiser + "/passes/poster.png";
+            var poster = StorageClient.getInstance().bucket(bucket).get(path);
             if (poster == null || poster.getMetadata() == null || poster.getSize() > 6_000_000) {
                 return Optional.empty();
             }
@@ -27,10 +26,9 @@ record PassPhoto(Blob poster, String background, String foreground, String banne
             if (!background.matches("#[0-9a-f]{6}") || !foreground.matches("#(000000|ffffff)")) {
                 return Optional.empty();
             }
-            var banner = UUID.fromString(metadata.get("banner"));
-            String path = URLEncoder.encode(folder + banner + ".jpg", StandardCharsets.UTF_8);
+            String encodedPath = URLEncoder.encode(path, StandardCharsets.UTF_8);
             return Optional.of(new PassPhoto(poster, background, foreground,
-                    "https://firebasestorage.googleapis.com/v0/b/" + bucket + "/o/" + path + "?alt=media"));
+                    "https://firebasestorage.googleapis.com/v0/b/" + bucket + "/o/" + encodedPath + "?alt=media"));
         } catch (RuntimeException e) {
             // A storage failure must not prevent ticket downloads.
             return Optional.empty();

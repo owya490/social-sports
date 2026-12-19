@@ -1,6 +1,5 @@
 import { PASS_HEIGHT, PASS_WIDTH } from "@/interfaces/ImageTypes";
 import { getDownloadURL, getMetadata, ref, uploadBytes } from "firebase/storage";
-import { v4 as uuid } from "uuid";
 import { storage } from "../firebase";
 
 export type PassPhoto = { url: string; background: string; foreground: string };
@@ -37,24 +36,19 @@ function palette(image: ImageBitmap) {
   };
 }
 
-function render(image: ImageBitmap, height: number, type: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = PASS_WIDTH;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillRect(0, 0, PASS_WIDTH, height);
-  ctx.drawImage(image, 0, (height - PASS_HEIGHT) / 2, PASS_WIDTH, PASS_HEIGHT);
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image export failed")), type, 0.94)
-  );
-}
-
 export async function preparePhoto(file: File) {
   const image = await createImageBitmap(file);
   try {
-    const poster = await render(image, PASS_HEIGHT, "image/png");
-    const banner = await render(image, 420, "image/jpeg");
-    return { poster, banner, ...palette(image) };
+    const canvas = document.createElement("canvas");
+    canvas.width = PASS_WIDTH;
+    canvas.height = PASS_HEIGHT;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillRect(0, 0, PASS_WIDTH, PASS_HEIGHT);
+    ctx.drawImage(image, 0, 0, PASS_WIDTH, PASS_HEIGHT);
+    const poster = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image export failed")), "image/png")
+    );
+    return { poster, ...palette(image) };
   } finally {
     image.close();
   }
@@ -78,11 +72,8 @@ export async function loadPhoto(id: string): Promise<PassPhoto | null> {
 }
 
 export async function savePhoto(id: string, photo: Awaited<ReturnType<typeof preparePhoto>>) {
-  // Keep previously issued Google tickets linked to their original banner.
-  const banner = uuid();
-  await uploadBytes(ref(storage, `users/${id}/passes/${banner}.jpg`), photo.banner);
   await uploadBytes(posterRef(id), photo.poster, {
     cacheControl: "no-cache",
-    customMetadata: { banner, background: photo.background, foreground: photo.foreground },
+    customMetadata: { background: photo.background, foreground: photo.foreground },
   });
 }

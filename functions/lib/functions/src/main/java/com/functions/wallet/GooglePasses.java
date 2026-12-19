@@ -50,7 +50,7 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
             var object = new LinkedHashMap<>(ticketObject(data, ticket, id, classId));
             photo.ifPresent(image -> {
                 object.put("hexBackgroundColor", image.background());
-                object.put("heroImage", Map.of("sourceUri", Map.of("uri", image.bannerUrl())));
+                object.put("heroImage", Map.of("sourceUri", Map.of("uri", image.posterUrl())));
             });
             create("eventTicketObject", object, access);
             references.add(Map.of("id", id));
