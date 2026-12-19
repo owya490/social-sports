@@ -10,6 +10,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -40,7 +42,7 @@ import com.google.cloud.Timestamp;
 public final class RecurrenceScheduleConversion {
     static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final DateTimeFormatter PAST_RECURRENCE_KEY_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss O", Locale.ROOT);
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss O", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final Duration DAYLIGHT_SAVING_SHIFT = Duration.ofHours(1);
     private static final long FIRST_VERSION = 1L;
 
@@ -138,14 +140,17 @@ public final class RecurrenceScheduleConversion {
         }
         pastRecurrences.sort(Comparator.comparing(PastRecurrence::keyInstant));
 
-        Instant seriesStart = eventData.getStartDate().toSqlTimestamp().toInstant();
+        // Keys and allRecurrences are compared at whole seconds, as the old key format is.
+        Instant seriesStart = eventData.getStartDate().toSqlTimestamp().toInstant().truncatedTo(ChronoUnit.SECONDS);
+        ZoneOffset seriesOffset = SYDNEY.getRules().getOffset(seriesStart);
+        LocalTime seriesUtcTime = seriesStart.atZone(ZoneOffset.UTC).toLocalTime();
         LocalTime startTime = seriesStart.atZone(SYDNEY).toLocalTime();
         if (!pastRecurrences.isEmpty()) {
             PastRecurrence latest = pastRecurrences.get(pastRecurrences.size() - 1);
             LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalTime();
             // The old rule steps in UTC, so a daylight saving change alone keeps the UTC time of day.
             boolean onlyDaylightSavingShift = latest.keyInstant().atZone(ZoneOffset.UTC).toLocalTime()
-                    .equals(seriesStart.atZone(ZoneOffset.UTC).toLocalTime());
+                    .equals(seriesUtcTime);
             if (!latestStartTime.equals(startTime) && !onlyDaylightSavingShift) {
                 return Result.held(HoldReason.START_TIME_MISMATCH, "latest session " + latest.key() + " starts at "
                         + latestStartTime + ", series eventData.startDate starts at " + startTime
@@ -169,6 +174,12 @@ public final class RecurrenceScheduleConversion {
             if (recurrence == null) {
                 return Result.held(HoldReason.INVALID_DATA, "allRecurrences has an empty entry");
             }
+            Instant recurrenceInstant = recurrence.toSqlTimestamp().toInstant().truncatedTo(ChronoUnit.SECONDS);
+            // The old rule steps eventData.startDate in UTC, so every entry has its UTC time of day.
+            if (!recurrenceInstant.atZone(ZoneOffset.UTC).toLocalTime().equals(seriesUtcTime)) {
+                return Result.held(HoldReason.INVALID_DATA, "allRecurrences entry " + recurrenceInstant
+                        + " is not at the UTC time of eventData.startDate " + seriesStart);
+            }
             String key = TimeUtils.getTimestampStringFromTimezone(recurrence, SYDNEY);
             if (allRecurrenceKeys.add(key) && !pastRecurrenceKeys.contains(key)) {
                 uncreatedRecurrences.add(recurrence);
@@ -179,7 +190,7 @@ public final class RecurrenceScheduleConversion {
         // that the organiser moved never frees the date it was created for.
         Map<String, PastRecurrence> sessionsByDate = new HashMap<>();
         for (PastRecurrence pastRecurrence : pastRecurrences) {
-            String date = intendedDate(pastRecurrence.keyInstant(), startTime).toString();
+            String date = intendedDate(pastRecurrence.keyInstant(), seriesOffset).toString();
             PastRecurrence previous = sessionsByDate.get(date);
             if (previous != null && previous.location() == SessionLocation.LIVE
                     && pastRecurrence.location() == SessionLocation.LIVE) {
@@ -198,9 +209,8 @@ public final class RecurrenceScheduleConversion {
                 .eventId(pastRecurrence.eventId())
                 .build()));
 
-        Map<String, RecurrenceDate> uncreatedDates = new HashMap<>();
         for (Timestamp recurrence : uncreatedRecurrences) {
-            String date = intendedDate(recurrence.toSqlTimestamp().toInstant(), startTime).toString();
+            String date = intendedDate(recurrence.toSqlTimestamp().toInstant(), seriesOffset).toString();
             if (dates.containsKey(date)) {
                 continue;
             }
@@ -208,14 +218,10 @@ public final class RecurrenceScheduleConversion {
                     .minusDays(recurrenceData.getCreateDaysBefore());
             boolean missedByOldCron = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled())
                     && oldCreateDate.isBefore(today);
-            RecurrenceDate previous = uncreatedDates.put(date, RecurrenceDate.builder()
+            dates.put(date, RecurrenceDate.builder()
                     .status(missedByOldCron ? RecurrenceDateStatus.CANCELLED : RecurrenceDateStatus.SCHEDULED)
                     .build());
-            if (previous != null) {
-                return Result.held(HoldReason.INVALID_DATA, "two allRecurrences entries on " + date);
-            }
         }
-        dates.putAll(uncreatedDates);
 
         TreeSet<String> sortedDates = new TreeSet<>(dates.keySet());
         return Result.converted(RecurrenceSchedule.builder()
@@ -244,19 +250,12 @@ public final class RecurrenceScheduleConversion {
     }
 
     /**
-     * The Sydney date the organiser meant for an instant. The old rule steps instants in UTC, so a
-     * daylight saving change shifts the Sydney time by one hour, and near midnight also the date.
+     * The date the organiser meant for an instant: its date at the Sydney offset of the series base
+     * event. The old rule steps instants in UTC, so after a daylight saving change the Sydney time is
+     * one hour off, and near midnight also the date.
      */
-    static LocalDate intendedDate(Instant recurrence, LocalTime startTime) {
-        LocalDateTime local = recurrence.atZone(SYDNEY).toLocalDateTime();
-        LocalDate date = local.toLocalDate();
-        for (LocalDate neighbour : List.of(date.minusDays(1), date.plusDays(1))) {
-            Duration shift = Duration.between(LocalDateTime.of(neighbour, startTime), local).abs();
-            if (shift.compareTo(DAYLIGHT_SAVING_SHIFT) <= 0) {
-                return neighbour;
-            }
-        }
-        return date;
+    static LocalDate intendedDate(Instant recurrence, ZoneOffset seriesOffset) {
+        return recurrence.atOffset(seriesOffset).toLocalDate();
     }
 
     private static LocalDateTime sydneyDateTime(Timestamp timestamp) {
