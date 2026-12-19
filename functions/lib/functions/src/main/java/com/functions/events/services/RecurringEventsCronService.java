@@ -4,7 +4,6 @@ package com.functions.events.services;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +26,6 @@ import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.SetOptions;
 import com.google.cloud.firestore.Transaction;
 
 public class RecurringEventsCronService {
@@ -183,15 +181,7 @@ public class RecurringEventsCronService {
                 .recurrenceData(newRecurrenceData)
                 .build();
 
-        RecurrenceTemplateRepository.updateRecurrenceTemplate(recurrenceId, newRecurrenceTemplate, transaction);
-        Map<String, Object> stored = source.getData();
-        if (stored.containsKey("schedule")) {
-            DocumentReference destination = RecurrenceTemplateRepository.getRecurrenceTemplateDocRef(
-                    recurrenceId, false, newEventData.getIsPrivate());
-            transaction.set(destination, Collections.singletonMap("schedule", stored.get("schedule")),
-                    SetOptions.mergeFields("schedule"));
-        }
-        RecurrenceTemplateRepository.deleteRecurrenceTemplate(recurrenceId, true, newEventData.getIsPrivate(), transaction);
+        RecurrenceTemplateRepository.moveRecurrenceTemplateToInactive(source, newRecurrenceTemplate, transaction);
     }
 
     static Timestamp findNextRecurrenceToCreate(RecurrenceData recurrenceData,

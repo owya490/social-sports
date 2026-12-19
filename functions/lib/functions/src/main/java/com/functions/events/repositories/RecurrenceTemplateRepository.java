@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -119,6 +120,21 @@ public class RecurrenceTemplateRepository {
         return recurrenceTemplateDocRef.getId();
     }
 
+    public static void moveRecurrenceTemplateToInactive(
+            DocumentSnapshot source, RecurrenceTemplate recurrenceTemplate, Transaction transaction) {
+        String recurrenceTemplateId = source.getId();
+        boolean isPrivate = recurrenceTemplate.getEventData().getIsPrivate();
+        DocumentReference destination = getRecurrenceTemplateDocRef(recurrenceTemplateId, false, isPrivate);
+        transaction.set(destination, JavaUtils.toMap(recurrenceTemplate), SetOptions.merge());
+
+        Map<String, Object> stored = source.getData();
+        if (stored.containsKey("schedule")) {
+            transaction.set(destination, Collections.singletonMap("schedule", stored.get("schedule")),
+                    SetOptions.mergeFields("schedule"));
+        }
+        transaction.delete(getRecurrenceTemplateDocRef(recurrenceTemplateId, true, isPrivate));
+    }
+
     public static String moveRecurrenceTemplateToActive(String recurrenceTemplateId, RecurrenceTemplate recurrenceTemplate) throws ExecutionException, InterruptedException {
         boolean isRecurrencePrivate = recurrenceTemplate.getEventData().getIsPrivate();
 
@@ -203,7 +219,7 @@ public class RecurrenceTemplateRepository {
                 getRecurrenceTemplateDocRef(recurrenceTemplateId, false, false));
     }
 
-    public static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
+    private static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
         Firestore db = FirebaseService.getFirestore();
         return db.collection(RECURRING_EVENTS)
                 .document(isActive ? ACTIVE : INACTIVE)

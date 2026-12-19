@@ -145,6 +145,7 @@ export function RecurringHubRecurrence({
   const maxCreateDays =
     RecurringEventsFrequencyMetadata[newRecurrenceData.frequency].maxPriorDaysForEventCreation;
   const recurrenceEnabled = newRecurrenceData.recurrenceEnabled;
+  const showUpcomingDates = recurrenceEnabled && !readOnly;
 
   useEffect(() => {
     setRecurrenceDates(calculateRecurrenceDates(newRecurrenceData, startDate));
@@ -173,12 +174,12 @@ export function RecurringHubRecurrence({
     <EventHubStage className="space-y-8">
       <div
         className={
-          recurrenceEnabled
+          showUpcomingDates
             ? "grid gap-8 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-border lg:rounded-xl lg:border lg:border-border lg:bg-background lg:overflow-hidden"
             : undefined
         }
       >
-        <section className={recurrenceEnabled ? "lg:p-5 min-w-0" : undefined}>
+        <section className={showUpcomingDates ? "lg:p-5 min-w-0" : undefined}>
           <h3 className="text-sm font-semibold text-foreground font-sans mb-1">Schedule</h3>
           <div className="divide-y divide-border border-t border-border">
             <EventHubPreferenceRow
@@ -276,7 +277,7 @@ export function RecurringHubRecurrence({
           </div>
         </section>
 
-        {recurrenceEnabled ? (
+        {showUpcomingDates ? (
           <section className="min-w-0 lg:p-5 lg:flex lg:flex-col">
             <div className="flex items-baseline justify-between gap-3 mb-3">
               <h3 className="text-sm font-semibold text-foreground font-sans">Upcoming dates</h3>
