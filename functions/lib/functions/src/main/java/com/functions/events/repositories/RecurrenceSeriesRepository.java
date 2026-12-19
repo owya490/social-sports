@@ -74,6 +74,8 @@ public final class RecurrenceSeriesRepository {
             schedule = schedule.toBuilder()
                     .dates(Map.copyOf(schedule.getDates()))
                     .reservedSlots(schedule.getReservedSlots().stream()
+                            // The old reservation flow ignores null entries in stored lists.
+                            .filter(Objects::nonNull)
                             .map(slot -> new ReservedSlot(slot.getEmail(), slot.getName(), slot.getSlots()))
                             .toList())
                     .build();
@@ -127,6 +129,11 @@ public final class RecurrenceSeriesRepository {
     public static List<SeriesCopy> readAllCopies(String seriesId, Transaction transaction)
             throws ExecutionException, InterruptedException {
         return toCopies(seriesId, transaction.getAll(allRefs(seriesId)).get());
+    }
+
+    public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {
+        return FirebaseService.getFirestore().runTransaction(transaction -> readAllCopies(seriesId, transaction),
+                TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
     }
 
     /**
