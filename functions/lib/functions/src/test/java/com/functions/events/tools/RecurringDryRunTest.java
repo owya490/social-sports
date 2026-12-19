@@ -3,14 +3,19 @@ package com.functions.events.tools;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -53,6 +58,8 @@ public class RecurringDryRunTest {
     public void refusesInvalidArguments() {
         assertRefused(new String[0], Map.of(), "--project and --out are required");
         assertRefused(new String[] {"--project", DEV, "--out", "out", "--now", "today"}, Map.of(), "ISO instant");
+        assertRefused(new String[] {"--project", DEV, "--out", "out", "--cutover-date", "2027-02-30"},
+                Map.of(), "YYYY-MM-DD");
     }
 
     @Test
@@ -83,11 +90,51 @@ public class RecurringDryRunTest {
     }
 
     @Test
+    public void refusesApplicationCredentialsForEveryProject() {
+        Map<String, String> env = Map.of("GOOGLE_APPLICATION_CREDENTIALS", "");
+        assertRefused(args(PROD), env, "Unset GOOGLE_APPLICATION_CREDENTIALS");
+        assertRefused(args(DEV), env, "Unset GOOGLE_APPLICATION_CREDENTIALS");
+        assertRefused(args("demo-dryrun"), Map.of("GOOGLE_APPLICATION_CREDENTIALS", "unread-file",
+                HOST, "localhost:8080"), "Unset GOOGLE_APPLICATION_CREDENTIALS");
+    }
+
+    @Test
     public void refusesDevKeyWithWrongProjectBeforeLoadingCredentials() throws Exception {
         Path metadata = temp.newFile("metadata.json").toPath();
         Files.writeString(metadata, "{\"project_id\":\"another-project\"}");
         assertRefused(args(DEV), Map.of(KEY, metadata.toString()), "project_id must match --project");
         assertRefused(args(DEV), Map.of(KEY, "functions_key.json"), "separate development key file");
+    }
+
+    @Test
+    public void refusesDevKeyWithATypeOtherThanServiceAccount() throws Exception {
+        Path metadata = temp.newFile("metadata.json").toPath();
+        Files.writeString(metadata, "{\"project_id\":\"" + DEV + "\",\"type\":\"authorized_user\"}");
+        assertRefused(args(DEV), Map.of(KEY, metadata.toString()), "type must be service_account");
+    }
+
+    @Test
+    public void reportsTheExplicitCutoverDateOrDefaultsToSydney() throws Exception {
+        Path dir = temp.newFolder().toPath();
+        List<String> args = List.of("--project", DEV, "--out", dir.toString(), "--now", "2026-12-19T13:00:00Z");
+        Map<String, String> env = Map.of("RECURRING_DRY_RUN_ACCESS_TOKEN", "test-token");
+        Function<FirestoreOptions, ReadOnlyFirestore> connect = options -> {
+            assertEquals(DEV, options.getQuotaProjectId());
+            return mock(ReadOnlyFirestore.class);
+        };
+        Path aggregate = dir.resolve("aggregate.json");
+        ObjectMapper mapper = new ObjectMapper();
+        try (PrintStream output = new PrintStream(new ByteArrayOutputStream())) {
+            assertEquals(0, RecurringDryRun.run(args.toArray(String[]::new), env, output, output,
+                    new ProdReadOnlyGuard(), connect));
+            assertEquals("2026-12-20", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
+
+            var explicit = new ArrayList<>(args);
+            explicit.addAll(List.of("--cutover-date", "2026-12-17"));
+            assertEquals(0, RecurringDryRun.run(explicit.toArray(String[]::new), env, output, output,
+                    new ProdReadOnlyGuard(), connect));
+            assertEquals("2026-12-17", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
+        }
     }
 
     @Test
@@ -115,12 +162,12 @@ public class RecurringDryRunTest {
         SeriesCopy invalid = new SeriesCopy(StoragePath.INACTIVE_PUBLIC,
                 RecurrenceTemplate.builder().eventData(sydney).recurrenceData(recurrence).build(), null);
         var snapshot = new RecurrenceSnapshot(Map.of("qld", List.of(qld), "invalid", List.of(invalid)), Map.of(),
-                Set.of(), Set.of(), List.of(new CustomLink(event.getOrganiserId(), "link-test", event.getEventLink(), null)));
+                Set.of(), Set.of(), List.of(new CustomLink(event.getOrganiserId(), "link-test", "missing-series", null)));
         Path dir = temp.newFolder().toPath();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
-                new Loaded(snapshot, Map.of()), new PrintStream(output));
+                LocalDate.parse("2026-12-19"), new Loaded(snapshot, Map.of()), new PrintStream(output));
 
         String series = Files.readString(dir.resolve("series.json"));
         String aggregate = Files.readString(dir.resolve("aggregate.json"));
@@ -134,8 +181,14 @@ public class RecurringDryRunTest {
         assertEquals("NO_DAYLIGHT_SAVING", qldReport.path("holdReason").asText());
         assertEquals("QLD", qldReport.path("holdDetail").asText());
         assertEquals("NO_TICKET_TYPE", qldReport.path("reservedSlotProblem").asText());
+        JsonNode missing = mapper.readTree(series).path("missing-series");
+        assertEquals("MISSING", missing.path("state").asText());
+        assertTrue(missing.path("paths").isEmpty());
+        assertEquals(List.of("CUSTOM_LINK_TARGET"), missing.path("violations").findValuesAsText("rule"));
         JsonNode aggregateReport = mapper.readTree(aggregate);
-        assertEquals(2, aggregateReport.path("seriesTotal").asInt());
+        assertEquals("2026-12-19", aggregateReport.path("cutoverDate").asText());
+        assertEquals(3, aggregateReport.path("seriesTotal").asInt());
+        assertEquals(1, aggregateReport.path("states").path("MISSING").asInt());
         assertEquals(1, aggregateReport.path("violations").path("CUSTOM_LINK_TARGET").asInt());
         assertTrue(aggregateReport.path("invalidDataHolds").get(0).path("detail").asText()
                 .contains("is not at the UTC time of eventData.startDate"));
@@ -148,13 +201,15 @@ public class RecurringDryRunTest {
     }
 
     @Test
-    public void redactsAnInvalidSessionIdFromViolations() throws Exception {
+    public void redactsInvalidIdsAndDatesFromTheReports() throws Exception {
         NewEventData event = new NewEventData();
         event.setStartDate(Timestamp.parseTimestamp("2027-01-11T08:00:00Z"));
         event.setEndDate(Timestamp.parseTimestamp("2027-01-11T09:00:00Z"));
         event.setRegistrationDeadline(event.getStartDate());
         String date = "2027-01-11";
-        String invalidId = "private-guest@example.com";
+        String invalidId = "guest@example.com";
+        String invalidDate = "guest@example.com: draft";
+        String invalidSeriesId = "private-series@example.com";
         String otherInvalidId = "Private guest name";
         Instant start = Instant.parse("2027-01-11T08:00:00Z");
         String sharedDate = "2027-01-18";
@@ -169,7 +224,10 @@ public class RecurringDryRunTest {
                 .eventData(event).recurrenceData(RecurrenceData.builder().build()).build(), schedule);
         var other = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, copy.template(),
                 schedule.toBuilder().dates(Map.of(sharedDate, shared)).build());
-        var snapshot = new RecurrenceSnapshot(Map.of("series", List.of(copy), "other-series", List.of(other)), Map.of(
+        var invalid = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, copy.template(),
+                schedule.toBuilder().dates(Map.of(invalidDate, RecurrenceDate.builder().build())).build());
+        var snapshot = new RecurrenceSnapshot(Map.of("series", List.of(copy), "other-series", List.of(other),
+                invalidSeriesId, List.of(invalid)), Map.of(
                 otherInvalidId, new LiveEvent(otherInvalidId, StoragePath.ACTIVE_PUBLIC, start, "series", date),
                 "event", new LiveEvent("event", StoragePath.ACTIVE_PUBLIC, start, "series", date),
                 sharedId, new LiveEvent(sharedId, StoragePath.ACTIVE_PUBLIC, Instant.parse("2027-01-18T08:00:00Z"),
@@ -178,19 +236,75 @@ public class RecurringDryRunTest {
         Path dir = temp.newFolder().toPath();
 
         RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
-                new Loaded(snapshot, Map.of()), new PrintStream(new ByteArrayOutputStream()));
+                LocalDate.parse("2026-12-19"), new Loaded(snapshot, Map.of()),
+                new PrintStream(new ByteArrayOutputStream()));
 
         String json = Files.readString(dir.resolve("series.json"));
+        assertFalse(json.contains(invalidDate));
         assertFalse(json.contains(invalidId));
+        assertFalse(json.contains(invalidSeriesId));
         assertFalse(json.contains(otherInvalidId));
         assertFalse(json.contains(sharedId));
-        JsonNode result = new ObjectMapper().readTree(json).path("series");
+        JsonNode rows = new ObjectMapper().readTree(json);
+        JsonNode result = rows.path("series");
         assertEquals("ALREADY_CONVERTED", result.path("state").asText());
         List<String> details = result.path("violations").findValuesAsText("detail");
-        assertTrue(details.contains("The event is missing from Events and DeletedEvents"));
-        assertTrue(details.contains("2 live sessions"));
-        assertTrue(details.contains("More than one series names the event"));
-        assertTrue(details.contains("The event links back to another series"));
+        assertTrue(details.contains("A session and its date entry do not match"));
+        assertTrue(details.contains("More than one live session is on the same date"));
+        JsonNode violations = rows.at("/id-ed1ceba1e289/violations");
+        assertEquals(2, Collections.frequency(violations.findValuesAsText("rule"), "SCHEDULE_VALID"));
+        violations.forEach(violation -> {
+            assertTrue(violation.path("date").isNull());
+            if ("SCHEDULE_VALID".equals(violation.path("rule").asText())) {
+                assertEquals("The series schedule is invalid", violation.path("detail").asText());
+            }
+        });
+    }
+
+    @Test
+    public void hashesTheEventIdForAMovedSession() throws Exception {
+        String eventId = "guest@example.com";
+        Timestamp start = Timestamp.parseTimestamp("2027-01-11T08:00:00Z");
+        NewEventData event = new NewEventData();
+        event.setStartDate(start);
+        event.setEndDate(Timestamp.parseTimestamp("2027-01-11T09:00:00Z"));
+        event.setRegistrationDeadline(start);
+        event.setLocation("Sydney NSW 2000, Australia");
+        RecurrenceData recurrence = RecurrenceData.builder().recurrenceEnabled(true).createDaysBefore(2)
+                .allRecurrences(List.of(start)).pastRecurrences(Map.of("2027-01-11 19:00:00 GMT+11", eventId))
+                .build();
+        var copy = new SeriesCopy(StoragePath.ACTIVE_PUBLIC,
+                RecurrenceTemplate.builder().eventData(event).recurrenceData(recurrence).build(), null);
+        var moved = new LiveEvent(eventId, StoragePath.ACTIVE_PUBLIC, Instant.parse("2027-01-12T08:00:00Z"), null, null);
+        var snapshot = new RecurrenceSnapshot(Map.of("series", List.of(copy)), Map.of(eventId, moved),
+                Set.of(), Set.of(eventId), List.of());
+        Path dir = temp.newFolder().toPath();
+
+        RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
+                LocalDate.parse("2026-12-19"), new Loaded(snapshot, Map.of()),
+                new PrintStream(new ByteArrayOutputStream()));
+
+        String json = Files.readString(dir.resolve("series.json"));
+        assertFalse(json.contains(eventId));
+        assertEquals("id-513935c4d2db", new ObjectMapper().readTree(json).at("/series/movedSessions/0/eventId").asText());
+    }
+
+    @Test
+    public void refusesToWriteReportsWithDuplicateSeriesKeys() throws Exception {
+        var snapshot = new RecurrenceSnapshot(Map.of(), Map.of(), Set.of(), Set.of(), List.of(
+                new CustomLink("organiser", "link-one", "private-series@example.com", null),
+                new CustomLink("organiser", "link-two", "id-ed1ceba1e289", null)));
+        Path dir = temp.newFolder().toPath();
+
+        try (PrintStream output = new PrintStream(new ByteArrayOutputStream())) {
+            RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
+                    LocalDate.parse("2026-12-19"), new Loaded(snapshot, Map.of()), output);
+            fail("The report has duplicate series keys");
+        } catch (IOException e) {
+            assertEquals("Two series have the same report ID.", e.getMessage());
+        }
+        assertFalse(Files.exists(dir.resolve("series.json")));
+        assertFalse(Files.exists(dir.resolve("aggregate.json")));
     }
 
     private static String[] args(String project) {

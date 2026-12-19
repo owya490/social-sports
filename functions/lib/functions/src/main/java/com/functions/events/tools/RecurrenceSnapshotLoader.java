@@ -71,9 +71,9 @@ public final class RecurrenceSnapshotLoader {
         for (StoragePath path : StoragePath.values()) {
             String collection = "Events/" + collectionSuffix(path);
             List<String> paths = referencedEventIds.stream().map(id -> collection + "/" + id).toList();
-            firestore.getAll(paths).forEach(document -> liveEvents.put(document.id(), liveEvent(document, path)));
+            firestore.getAll(paths).forEach(document -> liveEvents.putIfAbsent(document.id(), liveEvent(document, path)));
             firestore.streamWhereStringFieldExists(collection, RECURRENCE_TEMPLATE_ID_FIELD)
-                    .forEach(document -> liveEvents.put(document.id(), liveEvent(document, path)));
+                    .forEach(document -> liveEvents.putIfAbsent(document.id(), liveEvent(document, path)));
         }
         Set<String> sessionIds = new LinkedHashSet<>(referencedEventIds);
         sessionIds.addAll(liveEvents.keySet());
@@ -105,10 +105,14 @@ public final class RecurrenceSnapshotLoader {
      * A link's document ID is the text that the organiser chose for the link, so reports use a hash.
      */
     static String linkId(String organiserId, String documentId) {
+        return "link-" + hashId(organiserId + "/" + documentId);
+    }
+
+    static String hashId(String id) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest((organiserId + "/" + documentId).getBytes(StandardCharsets.UTF_8));
-            return "link-" + HexFormat.of().formatHex(digest).substring(0, 12);
+                    .digest(id.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 6);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

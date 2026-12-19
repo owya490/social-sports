@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 final class ProdReadOnlyGuard {
     private static final String REFUSAL = "Production requires a valid access token from a readonly service account.";
+    private static final String PROD_SERVICE_ACCOUNT_SUFFIX = "@socialsportsprod.iam.gserviceaccount.com";
     private final TokenInfoClient client;
 
     interface TokenInfoClient {
@@ -48,7 +49,9 @@ final class ProdReadOnlyGuard {
         }
         String email = info.path("email").asText();
         JsonNode expires = info.path("expires_in");
-        if (!email.endsWith(".iam.gserviceaccount.com") || !email.contains("readonly")
+        int separator = email.indexOf('@');
+        if (separator < 0 || !email.substring(separator).equals(PROD_SERVICE_ACCOUNT_SUFFIX)
+                || !email.substring(0, separator).contains("readonly")
                 || !(expires.isTextual() || expires.isIntegralNumber()) || expires.asLong(0) <= 0) {
             throw new IllegalStateException(REFUSAL);
         }

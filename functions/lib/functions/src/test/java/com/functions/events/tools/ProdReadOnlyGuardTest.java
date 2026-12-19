@@ -14,7 +14,7 @@ import com.functions.events.tools.ProdReadOnlyGuard.TokenInfoClient;
 
 public class ProdReadOnlyGuardTest {
     private static final String TOKEN = "test-token";
-    private static final String READONLY = "recurring-readonly@example.iam.gserviceaccount.com";
+    private static final String READONLY = "recurring-readonly@socialsportsprod.iam.gserviceaccount.com";
 
     @Test
     public void acceptsLiveReadonlyServiceAccountToken() {
@@ -24,7 +24,11 @@ public class ProdReadOnlyGuardTest {
     @Test
     public void refusesOtherServiceAccountsAndUserAccounts() {
         assertRefused(() -> new ProdReadOnlyGuard(
-                token -> tokenInfo("writer@example.iam.gserviceaccount.com", "1")).check(TOKEN));
+                token -> tokenInfo("writer@socialsportsprod.iam.gserviceaccount.com", "1")).check(TOKEN));
+        assertRefused(() -> new ProdReadOnlyGuard(
+                token -> tokenInfo("writer@readonly-project.iam.gserviceaccount.com", "1")).check(TOKEN));
+        assertRefused(() -> new ProdReadOnlyGuard(
+                token -> tokenInfo("recurring-readonly@example.iam.gserviceaccount.com", "1")).check(TOKEN));
         assertRefused(() -> new ProdReadOnlyGuard(token -> tokenInfo("readonly@gmail.com", "1")).check(TOKEN));
     }
 

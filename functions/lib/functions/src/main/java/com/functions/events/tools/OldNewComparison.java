@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -132,13 +133,17 @@ public final class OldNewComparison {
             boolean newCreates = newCreates(schedule, enabled, newDate, offset, today, now);
             Set<DiffType> types = EnumSet.noneOf(DiffType.class);
             RecurrenceDateStatus status = schedule.getDates().get(date).getStatus();
-            if (oldCreates && newCreates) {
-                if (!newDate.equals(oldDate)) {
+            if (newCreates) {
+                boolean opensAtFirstRun = !DueRule.createDate(schedule, newDate).isAfter(today);
+                if (!newDate.equals(oldDate) || (!oldCreates && !opensAtFirstRun)) {
                     types.add(DiffType.DATE_CHANGE);
-                } else if (!newStart.equals(oldStart)) {
-                    types.add(DiffType.DST_TIME_CHANGE);
-                } else {
-                    types.add(DiffType.SAME);
+                }
+                if (opensAtFirstRun) {
+                    types.add(DiffType.OPENS_AT_FIRST_RUN);
+                }
+                if (types.isEmpty()) {
+                    types.add(newStart.truncatedTo(ChronoUnit.SECONDS).equals(oldStart.truncatedTo(ChronoUnit.SECONDS))
+                            ? DiffType.SAME : DiffType.DST_TIME_CHANGE);
                 }
             } else if (oldCreates) {
                 types.add(switch (status) {
@@ -146,9 +151,6 @@ public final class OldNewComparison {
                     case CANCELLED -> DiffType.CANCELLED_NOT_CREATED;
                     case SCHEDULED -> DiffType.EXPIRED_NOT_CREATED;
                 });
-            } else if (newCreates) {
-                types.add(DueRule.createDate(schedule, newDate).isAfter(today)
-                        ? DiffType.DATE_CHANGE : DiffType.OPENS_AT_FIRST_RUN);
             } else if (!enabled) {
                 types.add(DiffType.GENERATION_OFF);
             } else if (status == RecurrenceDateStatus.CANCELLED) {
@@ -156,7 +158,7 @@ public final class OldNewComparison {
             } else {
                 types.add(DiffType.SAME);
             }
-            if (monthlyAnchorDay != null && oldDate.getDayOfMonth() != monthlyAnchorDay) {
+            if (monthlyAnchorDay != null && newDate.getDayOfMonth() != monthlyAnchorDay) {
                 types.add(DiffType.MONTHLY_29_31);
             }
             diffs.add(new DateDiff(date, oldStart, newStart, types, within90Days));

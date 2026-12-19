@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +38,8 @@ public class ReservedSlotCheckTest {
 
     @Test
     public void ignoresInvalidSlots() throws IOException {
-        assertNull(reportedProblem(null, Arrays.asList(null, new ReservedSlot(" ", "Guest", 1),
+        assertNull(reportedProblem(Map.of("first", ticketType("First", 2)),
+                Arrays.asList(null, new ReservedSlot(" ", "Guest", 1),
                 new ReservedSlot("guest@example.com", " ", 1), new ReservedSlot("guest@example.com", "Guest", 0))));
     }
 
@@ -45,6 +47,7 @@ public class ReservedSlotCheckTest {
     public void reportsAbsentTicketTypesAndVacancy() throws IOException {
         assertEquals("NO_TICKET_TYPE", reportedProblem(null, List.of(VALID)));
         assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(VALID)));
+        assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(new ReservedSlot(" ", "Guest", 1))));
         assertEquals("NO_VACANCY", reportedProblem(Map.of("first", ticketType("First", null)), List.of(VALID)));
     }
 
@@ -77,7 +80,7 @@ public class ReservedSlotCheckTest {
         Path dir = temp.newFolder().toPath();
         try (PrintStream stdout = new PrintStream(new ByteArrayOutputStream())) {
             RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
-                    new Loaded(snapshot, Map.of()), stdout);
+                    LocalDate.parse("2026-12-19"), new Loaded(snapshot, Map.of()), stdout);
         }
         return new ObjectMapper().readTree(dir.resolve("series.json").toFile())
                 .at("/series/reservedSlotProblem").asText(null);

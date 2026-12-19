@@ -16,6 +16,9 @@ import org.junit.Test;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceData.Frequency;
+import com.functions.events.models.RecurrenceDate;
+import com.functions.events.models.RecurrenceDateStatus;
+import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.services.RecurrenceScheduleConversion;
 import com.functions.events.services.RecurrenceScheduleConversion.SessionLocation;
@@ -53,6 +56,18 @@ public class OldNewComparisonTest {
         DateDiff october = diff(result, "2027-10-04", DiffType.DATE_CHANGE);
         assertEquals(Instant.parse("2027-10-04T13:30:00Z"), october.oldStart());
         assertEquals(Instant.parse("2027-10-04T12:30:00Z"), october.newStart());
+
+        Comparison firstRun = compare(series, Instant.parse("2027-10-02T00:00:00Z"), Map.of());
+        assertTrue(diff(firstRun, "2027-10-04", DiffType.DATE_CHANGE).types().contains(DiffType.OPENS_AT_FIRST_RUN));
+    }
+
+    @Test
+    public void comparesStartTimesAtWholeSecondPrecision() {
+        var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00.500Z");
+
+        DateDiff date = diff(compare(series, MARCH_25, Map.of()), "2027-03-29", DiffType.SAME);
+
+        assertFalse(date.types().contains(DiffType.DST_TIME_CHANGE));
     }
 
     @Test
@@ -87,6 +102,44 @@ public class OldNewComparisonTest {
     }
 
     @Test
+    public void checksTheMonthlyAnchorAgainstTheConvertedDate() {
+        var series = series(Frequency.MONTHLY, true, Map.of(), "2027-01-29T12:30:00Z", "2027-03-29T13:30:00Z");
+        var schedule = RecurrenceSchedule.builder().startTime("23:30").timeZone(SYDNEY.getId()).createDaysBefore(2)
+                .dates(Map.of("2027-03-29", RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build()))
+                .build();
+
+        Comparison result = OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true);
+
+        assertFalse(diff(result, "2027-03-29", DiffType.DATE_CHANGE).types().contains(DiffType.MONTHLY_29_31));
+    }
+
+    @Test
+    public void preventsADuplicateForAnAlreadyCreatedDate() {
+        var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
+        var schedule = scheduleWithStatus(RecurrenceDateStatus.CREATED);
+
+        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true),
+                "2027-03-29", DiffType.DUPLICATE_PREVENTED);
+    }
+
+    @Test
+    public void skipsACancelledDateTheOldCronWouldCreate() {
+        var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
+        var schedule = scheduleWithStatus(RecurrenceDateStatus.CANCELLED);
+
+        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true),
+                "2027-03-29", DiffType.CANCELLED_NOT_CREATED);
+    }
+
+    @Test
+    public void skipsADateWithADeadlineAtMidnightOfItsCreateDate() {
+        var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
+        series.getEventData().setRegistrationDeadline(Timestamp.parseTimestamp("2027-03-26T13:00:00Z"));
+
+        diff(compare(series, MARCH_25, Map.of()), "2027-03-29", DiffType.EXPIRED_NOT_CREATED);
+    }
+
+    @Test
     public void reportsGenerationOffAndTheOriginalDateOfAMovedSession() {
         var series = series(Frequency.WEEKLY, false, Map.of("2027-03-22 19:00:00 GMT+11", "moved"),
                 "2027-03-22T08:00:00Z", "2027-03-29T08:00:00Z");
@@ -116,6 +169,11 @@ public class OldNewComparisonTest {
                 .findFirst().orElseThrow();
         assertTrue(diff.toString(), diff.types().contains(type));
         return diff;
+    }
+
+    private static RecurrenceSchedule scheduleWithStatus(RecurrenceDateStatus status) {
+        return RecurrenceSchedule.builder().startTime("19:00").timeZone(SYDNEY.getId()).createDaysBefore(2)
+                .dates(Map.of("2027-03-29", RecurrenceDate.builder().status(status).build())).build();
     }
 
     private static RecurrenceTemplate series(Frequency frequency, boolean enabled, Map<String, String> past, String... dates) {
