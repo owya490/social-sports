@@ -179,6 +179,22 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     }
 
     @Test
+    public void updateAcceptsAnEndEqualToTheStart() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+
+        FirebaseService.createFirestoreTransaction(transaction -> {
+            SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
+            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(
+                    "endDate", Timestamp.parseTimestamp("2027-01-04T07:30:00Z"),
+                    "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T07:30:00Z")), Map.of()), transaction);
+            return null;
+        });
+
+        DocumentSnapshot snapshot = db.document(ACTIVE_PUBLIC).get().get();
+        assertEquals(snapshot.get("eventData.startDate"), snapshot.get("eventData.endDate"));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void updateRejectsASeriesWithoutARegistrationDeadline() throws Exception {
         Map<String, Object> stored = seriesDocument(true, false);
