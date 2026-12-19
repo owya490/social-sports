@@ -15,3 +15,6 @@ jobs:
 
       - name: Compile firestore.rules in the Firestore emulator
         run: firebase emulators:exec --only firestore --project demo-rules-check "scripts/validate-firestore-rules.sh firestore.rules"
+
+      - name: Test firestore.rules decisions in the Firestore emulator
+        run: firebase emulators:exec --only firestore --project demo-rules-check "python3 scripts/test-firestore-rules.py firestore.rules"
