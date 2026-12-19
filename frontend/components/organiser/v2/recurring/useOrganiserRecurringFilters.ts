@@ -7,8 +7,7 @@ import {
 } from "@/components/Filter/OrganiserFilterDialog";
 import { TimeSegment } from "@/components/organiser/v2/events/useOrganiserEventFilters";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
-import { calculateRecurrenceEnded } from "@/services/src/recurringEvents/recurringEventsService";
-import { Timestamp } from "firebase/firestore";
+import { getRecurrenceOverview } from "@/services/src/recurringEvents/recurringEventsService";
 import { useCallback, useMemo, useState } from "react";
 
 function filterTemplatesBySearch(templates: RecurrenceTemplate[], searchValue: string): RecurrenceTemplate[] {
@@ -26,20 +25,11 @@ function filterTemplatesBySearch(templates: RecurrenceTemplate[], searchValue: s
   });
 }
 
-function splitTemplatesByTime(templates: RecurrenceTemplate[]) {
-  const upcoming: RecurrenceTemplate[] = [];
-  const past: RecurrenceTemplate[] = [];
-  for (const template of templates) {
-    if (calculateRecurrenceEnded(template)) {
-      past.push(template);
-    } else {
-      upcoming.push(template);
-    }
-  }
-  return { upcoming, past };
-}
-
-function sortTemplates(templates: RecurrenceTemplate[], sortByCategory: SortByCategory): RecurrenceTemplate[] {
+function sortTemplates(
+  templates: RecurrenceTemplate[],
+  sortByCategory: SortByCategory,
+  nextDates: Map<RecurrenceTemplate, number | undefined>
+): RecurrenceTemplate[] {
   const list = [...templates];
   switch (sortByCategory) {
     case SortByCategory.HOT:
@@ -56,7 +46,7 @@ function sortTemplates(templates: RecurrenceTemplate[], sortByCategory: SortByCa
       break;
     case SortByCategory.TOP_RATED:
       return list
-        .filter((template) => template.eventData.startDate > Timestamp.now())
+        .filter((template) => nextDates.get(template) !== undefined)
         .sort((a, b) => b.eventData.accessCount - a.eventData.accessCount);
     case SortByCategory.PRICE_ASCENDING:
       list.sort((a, b) => a.eventData.price - b.eventData.price);
@@ -65,11 +55,18 @@ function sortTemplates(templates: RecurrenceTemplate[], sortByCategory: SortByCa
       list.sort((a, b) => b.eventData.price - a.eventData.price);
       break;
     case SortByCategory.DATE_ASCENDING:
-      list.sort((a, b) => a.eventData.startDate.toMillis() - b.eventData.startDate.toMillis());
+    case SortByCategory.DATE_DESCENDING: {
+      const direction = sortByCategory === SortByCategory.DATE_ASCENDING ? 1 : -1;
+      list.sort((a, b) => {
+        const aDate = nextDates.get(a);
+        const bDate = nextDates.get(b);
+        if (aDate === bDate) return 0;
+        if (aDate === undefined) return 1;
+        if (bDate === undefined) return -1;
+        return (aDate - bDate) * direction;
+      });
       break;
-    case SortByCategory.DATE_DESCENDING:
-      list.sort((a, b) => b.eventData.startDate.toMillis() - a.eventData.startDate.toMillis());
-      break;
+    }
     default:
       break;
   }
@@ -88,17 +85,15 @@ export function useOrganiserRecurringFilters(allTemplates: RecurrenceTemplate[])
   }, []);
 
   const filteredTemplates = useMemo(() => {
-    let list = [...allTemplates];
-
-    list = filterTemplatesBySearch(list, search);
-
-    if (timeSegment === "upcoming") {
-      list = splitTemplatesByTime(list).upcoming;
-    } else if (timeSegment === "past") {
-      list = splitTemplatesByTime(list).past;
-    }
-
-    return sortTemplates(list, sortBy);
+    const nextDates = new Map<RecurrenceTemplate, number | undefined>();
+    const list = filterTemplatesBySearch(allTemplates, search).filter((template) => {
+      const { status, upcoming } = getRecurrenceOverview(template);
+      nextDates.set(template, upcoming[0]?.getTime());
+      if (timeSegment === "upcoming") return status === "Active" || status === "Paused";
+      if (timeSegment === "past") return status === "Ended";
+      return true;
+    });
+    return sortTemplates(list, sortBy, nextDates);
   }, [allTemplates, search, timeSegment, sortBy]);
 
   const handleTimeSegmentChange = useCallback((segment: TimeSegment) => {

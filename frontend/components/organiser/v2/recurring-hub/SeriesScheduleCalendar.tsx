@@ -30,8 +30,8 @@ export type SeriesScheduleCalendarProps = {
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onToday: () => void;
-  onCancelDate: (date: RecurrenceDateKey) => void;
-  onUndoCancelDate: (date: RecurrenceDateKey) => void;
+  onCancelDate?: (date: RecurrenceDateKey) => void;
+  onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 };
 
@@ -91,8 +91,8 @@ function DateRow({
   entry: SeriesDateEntry;
   timeZone: string;
   readOnly: boolean;
-  onCancelDate: (date: RecurrenceDateKey) => void;
-  onUndoCancelDate: (date: RecurrenceDateKey) => void;
+  onCancelDate?: (date: RecurrenceDateKey) => void;
+  onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 }) {
   const longDate = formatSeriesDate(entry.date, "long");
@@ -121,14 +121,14 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {entry.kind === "scheduled" ? (
+          {entry.kind === "scheduled" && onCancelDate ? (
             <SeriesDateActionButton
               label="Cancel date"
               ariaLabel={`Cancel ${longDate}`}
               onClick={() => onCancelDate(entry.date)}
             />
           ) : null}
-          {entry.canUndoCancel ? (
+          {entry.canUndoCancel && onUndoCancelDate ? (
             <SeriesDateActionButton
               label="Undo cancel"
               ariaLabel={`Undo cancel for ${longDate}`}

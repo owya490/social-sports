@@ -64,8 +64,8 @@ export async function getEventIdFromCustomEventLink(userId: UserId, customEventL
   customEventLinksServiceLogger.info(`getEventIdFromCustomEventLink, ${customEventLink}`);
   try {
     const customEventLinkDoc = await getCustomEventLink(userId, customEventLink);
-    if (customEventLinkDoc.eventReference === null) {
-      throw new Error("EventId is undefined");
+    if (!customEventLinkDoc.eventReference) {
+      throw new Error("Custom event link has no event");
     }
     return customEventLinkDoc.eventReference as EventId;
   } catch (error) {

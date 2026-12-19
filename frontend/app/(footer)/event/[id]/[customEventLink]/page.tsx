@@ -5,6 +5,7 @@ import { getEventById } from "@/services/src/events/eventsService";
 import { generateEventPageMetadata } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { getUsernameMapping } from "@/services/src/users/usersService";
 import { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 type EventPageParams = Promise<{ id: string; customEventLink: string }>;
 
@@ -41,8 +42,7 @@ async function getEventIdFromUserAndEventLink(username: string, customEventLink:
     const userId = (await getUsernameMapping(username)).userId;
     const eventId = await getEventIdFromCustomEventLink(userId, customEventLink);
     return eventId;
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (error) {
-    return "404" as EventId;
+  } catch {
+    notFound();
   }
 }

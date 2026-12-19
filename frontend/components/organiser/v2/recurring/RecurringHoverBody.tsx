@@ -1,30 +1,13 @@
 "use client";
 
 import { HoverList } from "@/components/organiser/v2/shared/EntityHoverPreview";
-import { Frequency, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
+import {
+  getRecurrenceOverview,
+  getRecurrencePatternLabel,
+} from "@/services/src/recurringEvents/recurringEventsService";
 import { Timestamp } from "firebase/firestore";
-
-function frequencyLabel(frequency: Frequency): string {
-  switch (frequency) {
-    case Frequency.WEEKLY:
-      return "Weekly";
-    case Frequency.FORTNIGHTLY:
-      return "Fortnightly";
-    case Frequency.MONTHLY:
-      return "Monthly";
-    default:
-      return frequency;
-  }
-}
-
-function upcomingRecurrences(allRecurrences: Timestamp[], limit = 2): Timestamp[] {
-  const now = Date.now();
-  return allRecurrences
-    .filter((ts) => ts.toMillis() >= now)
-    .sort((a, b) => a.toMillis() - b.toMillis())
-    .slice(0, limit);
-}
 
 type RecurringHoverBodyProps = {
   template: RecurrenceTemplate;
@@ -32,20 +15,21 @@ type RecurringHoverBodyProps = {
 
 /** Schedule settings + next two dates — the glance the row cadence line cannot hold. */
 export function RecurringHoverBody({ template }: RecurringHoverBodyProps) {
-  const { recurrenceData } = template;
-  const upcoming = upcomingRecurrences(recurrenceData.allRecurrences ?? [], 2);
-  const settings = `${frequencyLabel(recurrenceData.frequency)} · ${recurrenceData.recurrenceAmount} times · creates ${recurrenceData.createDaysBefore}d before`;
+  const { schedule } = template;
+  if (!schedule) return <p className="text-foreground-secondary">Updating</p>;
+
+  const upcoming = getRecurrenceOverview(template).upcoming.slice(0, 2);
 
   return (
     <div className="space-y-2.5">
-      <p className="text-foreground font-medium leading-snug">{settings}</p>
+      <p className="text-foreground font-medium leading-snug">{getRecurrencePatternLabel(schedule)}</p>
       <HoverList label="Next dates">
         {upcoming.length === 0 ? (
           <p className="text-foreground-secondary">No upcoming dates in this series.</p>
         ) : (
-          upcoming.map((ts) => (
-            <p key={ts.toMillis()} className="text-foreground font-medium tabular-nums">
-              {timestampToEventCardDateString(ts)}
+          upcoming.map((start) => (
+            <p key={start.getTime()} className="text-foreground font-medium tabular-nums">
+              {timestampToEventCardDateString(Timestamp.fromDate(start))}
             </p>
           ))
         )}

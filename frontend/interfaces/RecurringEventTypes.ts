@@ -35,6 +35,7 @@ export interface RecurrenceTemplate {
   recurrenceTemplateId: RecurrenceTemplateId;
   eventData: NewEventData;
   recurrenceData: RecurrenceData;
+  schedule?: RecurrenceSchedule;
 }
 
 export interface NewRecurrenceData extends RecurrenceData {}

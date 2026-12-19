@@ -7,63 +7,36 @@ import {
 } from "@/components/organiser/v2/shared/EntityHoverPreview";
 import { EntityRowThumbnail } from "@/components/organiser/v2/shared/EntityRowThumbnail";
 import { EntityRowStatuses } from "@/components/organiser/v2/shared/EntityRowStatuses";
-import { Frequency, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
-import { calculateRecurrenceEnded } from "@/services/src/recurringEvents/recurringEventsService";
+import {
+  getRecurrenceOverview,
+  getRecurrencePatternLabel,
+} from "@/services/src/recurringEvents/recurringEventsService";
 import { getEventPriceDisplay } from "@/utilities/priceUtils";
 import { ArrowPathIcon, CalendarDaysIcon, MapPinIcon } from "@heroicons/react/24/outline";
+import { Timestamp } from "firebase/firestore";
 import Link from "next/link";
 import Skeleton from "react-loading-skeleton";
 
-function frequencyLabel(frequency: Frequency): string {
-  switch (frequency) {
-    case Frequency.WEEKLY:
-      return "Weekly";
-    case Frequency.FORTNIGHTLY:
-      return "Fortnightly";
-    case Frequency.MONTHLY:
-      return "Monthly";
-    default:
-      return frequency;
-  }
-}
-
-function statusMeta(template: RecurrenceTemplate): {
-  label: string;
-  dotClass: string;
-  ariaLabel: string;
-} {
-  const ended = calculateRecurrenceEnded(template);
-  if (ended) {
-    return {
-      label: "Ended",
-      dotClass: "bg-surface-muted border border-border",
-      ariaLabel: "Recurrence ended",
-    };
-  }
-  if (template.recurrenceData.recurrenceEnabled) {
-    return {
-      label: "Active",
-      dotClass: "bg-foreground",
-      ariaLabel: "Recurrence enabled",
-    };
-  }
-  return {
-    label: "Paused",
-    dotClass: "bg-foreground-secondary",
-    ariaLabel: "Recurrence paused",
-  };
-}
+const STATUS_STYLES = {
+  Updating: "bg-surface-muted border border-border",
+  Ended: "bg-surface-muted border border-border",
+  Active: "bg-foreground",
+  Paused: "bg-foreground-secondary",
+};
 
 type RecurringTemplateRowProps = {
   template: RecurrenceTemplate;
 };
 
 export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
-  const { eventData, recurrenceData, recurrenceTemplateId } = template;
+  const { eventData, schedule, recurrenceTemplateId } = template;
   const thumbnailSrc = eventData.thumbnail || eventData.image;
-  const status = statusMeta(template);
-  const scheduleLine = `${frequencyLabel(recurrenceData.frequency)} · ${recurrenceData.recurrenceAmount} times · creates ${recurrenceData.createDaysBefore}d before`;
+  const { status, upcoming: [next] } = getRecurrenceOverview(template);
+  const scheduleLine = schedule
+    ? `${getRecurrencePatternLabel(schedule)} · ${Object.keys(schedule.dates).length} dates · creates ${schedule.createDaysBefore}d before`
+    : "";
 
   return (
     <EntityHoverPreview
@@ -91,17 +64,18 @@ export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
                 {getEventPriceDisplay(eventData.price, true)}
               </span>
               <span
-                className={`h-2.5 w-2.5 rounded-full shrink-0 ${status.dotClass}`}
-                aria-label={status.ariaLabel}
-                title={status.label}
+                className={`h-2.5 w-2.5 rounded-full shrink-0 ${STATUS_STYLES[status]}`}
+                title={status}
               />
             </div>
           </div>
 
-          <p className="text-xs text-foreground-muted font-sans truncate mt-1 flex items-center gap-1">
-            <CalendarDaysIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
-            Next: {timestampToEventCardDateString(eventData.startDate)}
-          </p>
+          {next && (
+            <p className="text-xs text-foreground-muted font-sans truncate mt-1 flex items-center gap-1">
+              <CalendarDaysIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
+              Next: {timestampToEventCardDateString(Timestamp.fromDate(next))}
+            </p>
+          )}
           <p className="text-xs text-foreground-muted font-sans truncate mt-0.5 flex items-center gap-1">
             <MapPinIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
             {eventData.location}
@@ -110,7 +84,7 @@ export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
           <p className="text-xs text-foreground-muted font-sans truncate mt-1.5 flex items-center gap-1">
             <ArrowPathIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="truncate">
-              {status.label} · {scheduleLine}
+              {[status, scheduleLine].filter(Boolean).join(" · ")}
             </span>
           </p>
         </div>

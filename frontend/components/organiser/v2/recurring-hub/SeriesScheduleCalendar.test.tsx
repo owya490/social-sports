@@ -2,6 +2,7 @@ import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { RecurringHubPastEvents } from "./RecurringHubPastEvents";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import { SeriesReadOnlyNotice } from "./SeriesReadOnlyNotice";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
@@ -33,6 +34,18 @@ const schedule: RecurrenceSchedule = {
   version: 4,
   lastPattern: null,
 };
+
+describe("RecurringHubPastEvents", () => {
+  it("lists created and cancelled dates and links only to created sessions", () => {
+    const markup = renderToStaticMarkup(<RecurringHubPastEvents schedule={schedule} />);
+
+    expect(markup).toContain('href="/organiser/v2/event/event-1"');
+    expect(markup).toContain("22 March 2027");
+    expect(markup).toContain("Cancelled");
+    expect(markup).not.toContain("event-22b");
+    expect(markup).not.toContain("8 March 2027");
+  });
+});
 
 describe("SeriesScheduleCalendar", () => {
   const props: ComponentProps<typeof SeriesScheduleCalendar> = {

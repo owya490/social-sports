@@ -171,12 +171,13 @@ describe("RecurringHubSettings booking control", () => {
     expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
   });
 
-  it("disables settings controls and skips autosave when read-only", () => {
-    const markup = renderToStaticMarkup(<RecurringHubSettings {...props} readOnly />);
+  it.each(["active", "unavailable"] as const)("disables settings controls when read-only and status is %s", (seriesStatus) => {
+    const markup = renderToStaticMarkup(<RecurringHubSettings {...props} readOnly seriesStatus={seriesStatus} />);
 
     expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
     expect(preferenceRow.mock.calls.every(([row]) => row.disabled)).toBe(true);
     expect(markup).toMatch(/<select[^>]* disabled=""/);
+    expect(markup).not.toContain("Reload page");
 
     settingTile.mock.calls[0][0].onChange(false);
     expect(mockRun).not.toHaveBeenCalled();
