@@ -267,8 +267,7 @@ public class RecurrenceScheduleCronService {
 
         boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
         List<LocalDate> due = DueRule.dueDates(schedule, enabled, offset, today, now);
-        Map<String, StoredEvent> storedEvents = EventsRepository.getStoredEventsInTransaction(
-                createdEventIds(schedule), transaction);
+        Map<String, StoredEvent> storedEvents = readCreatedEvents(schedule, transaction);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                 eventData.getOrganiserId(), seriesId, transaction);
         RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
@@ -405,6 +404,12 @@ public class RecurrenceScheduleCronService {
         return sessions;
     }
 
+    public static Optional<String> resolveLinkTarget(RecurrenceSchedule schedule, Instant now, Transaction transaction)
+            throws Exception {
+        return RecurrenceCustomLinkResolver.resolveTarget(
+                linkSessions(schedule, readCreatedEvents(schedule, transaction), null, null), now);
+    }
+
     /**
      * A scheduled date, with generation on, whose create date is today or later: it can still become
      * missed, and its report needs generation on, so the series stays Active until that day.
@@ -426,14 +431,15 @@ public class RecurrenceScheduleCronService {
         return projected.allRecurrences().equals(allRecurrences) && projected.pastRecurrences().equals(pastRecurrences);
     }
 
-    private static Set<String> createdEventIds(RecurrenceSchedule schedule) {
+    private static Map<String, StoredEvent> readCreatedEvents(RecurrenceSchedule schedule, Transaction transaction)
+            throws Exception {
         Set<String> eventIds = new HashSet<>();
         schedule.getDates().values().forEach(recurrenceDate -> {
             if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && recurrenceDate.getEventId() != null) {
                 eventIds.add(recurrenceDate.getEventId());
             }
         });
-        return eventIds;
+        return EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
     }
 
     private static List<String> cancelledDates(RecurrenceSchedule before, RecurrenceSchedule after) {
