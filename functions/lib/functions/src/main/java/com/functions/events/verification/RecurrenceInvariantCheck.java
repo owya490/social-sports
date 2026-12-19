@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -23,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
@@ -52,8 +54,11 @@ import com.google.cloud.Timestamp;
  */
 public final class RecurrenceInvariantCheck {
     static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
+    private static final Set<String> REGION_TIME_ZONES = ZoneId.getAvailableZoneIds();
+    private static final Pattern START_TIME_FORMAT = Pattern.compile("^\\d{2}:\\d{2}$");
     private static final DateTimeFormatter PAST_RECURRENCE_KEY_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss O", Locale.ROOT);
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss O", Locale.ROOT)
+                    .withResolverStyle(ResolverStyle.STRICT);
 
     private RecurrenceInvariantCheck() {
     }
@@ -151,6 +156,20 @@ public final class RecurrenceInvariantCheck {
     }
 
     public static Report check(RecurrenceSnapshot snapshot, Context context) {
+        Map<String, Set<String>> ownersByEventId = new HashMap<>();
+        snapshot.series().forEach((seriesId, copies) -> {
+            for (SeriesCopy copy : copies) {
+                if (copy.schedule() == null || copy.schedule().getDates() == null) {
+                    continue;
+                }
+                for (RecurrenceDate date : copy.schedule().getDates().values()) {
+                    if (date != null && date.getEventId() != null) {
+                        ownersByEventId.computeIfAbsent(date.getEventId(), ignored -> new TreeSet<>()).add(seriesId);
+                    }
+                }
+            }
+        });
+
         Map<String, List<LiveEvent>> backlinkedSessions = new HashMap<>();
         for (LiveEvent event : snapshot.liveEvents().values()) {
             if (event.recurrenceTemplateId() != null) {
@@ -176,7 +195,7 @@ public final class RecurrenceInvariantCheck {
                     backlinkedSessions.getOrDefault(seriesId, List.of()),
                     linksBySeries.getOrDefault(seriesId, List.of()),
                     creationRecords.getOrDefault(seriesId, List.of()));
-            results.put(seriesId, checkSeries(snapshot, context, input));
+            results.put(seriesId, checkSeries(snapshot, context, input, ownersByEventId));
         }
         for (Map.Entry<String, List<CustomLink>> entry : linksBySeries.entrySet()) {
             if (!results.containsKey(entry.getKey())) {
@@ -191,11 +210,60 @@ public final class RecurrenceInvariantCheck {
         return new Report(results);
     }
 
+    /**
+     * Converts legacy series in memory and projects the old fields as of the cron run.
+     * The check reports any holds on the returned snapshot.
+     */
+    public static RecurrenceSnapshot convertedAsTheCronWould(RecurrenceSnapshot snapshot, Instant cronRun) {
+        LocalDate today = cronRun.atZone(SYDNEY).toLocalDate();
+        Map<String, List<SeriesCopy>> series = new HashMap<>(snapshot.series());
+        for (Map.Entry<String, List<SeriesCopy>> entry : snapshot.series().entrySet()) {
+            List<SeriesCopy> copies = entry.getValue();
+            if (copies.stream().anyMatch(copy -> copy.schedule() != null)) {
+                continue;
+            }
+            List<RecurrenceTemplate> templates = copies.stream().map(SeriesCopy::template).toList();
+            RecurrenceScheduleConversion.Result result;
+            try {
+                result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates), today);
+            } catch (RuntimeException e) {
+                // The check runs the conversion again and reports the failure.
+                continue;
+            }
+            if (!result.isHeld()) {
+                SeriesCopy copy = copies.get(0);
+                series.put(entry.getKey(), List.of(new SeriesCopy(copy.path(),
+                        withProjectedOldFields(copy.template(), result.schedule(), cronRun), result.schedule())));
+            }
+        }
+        return new RecurrenceSnapshot(series, snapshot.liveEvents(), snapshot.deletedEventIds(),
+                snapshot.eventsMetadataIds(), snapshot.customLinks());
+    }
+
+    private static RecurrenceTemplate withProjectedOldFields(RecurrenceTemplate template, RecurrenceSchedule schedule,
+            Instant cronRun) {
+        NewEventData eventData = template.getEventData();
+        if (eventData.getRegistrationDeadline() == null) {
+            // Without a deadline the cron cannot write the series; the check reports it as invalid.
+            return template;
+        }
+        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
+                eventData.getRegistrationDeadline());
+        OldFieldProjection.OldFields oldFields = OldFieldProjection.project(schedule, offset, cronRun);
+        return template.toBuilder()
+                .recurrenceData(template.getRecurrenceData().toBuilder()
+                        .allRecurrences(oldFields.allRecurrences())
+                        .pastRecurrences(oldFields.pastRecurrences())
+                        .build())
+                .build();
+    }
+
     private record SeriesInput(String seriesId, List<SeriesCopy> copies, List<LiveEvent> backlinkedSessions,
             List<CustomLink> links, List<CreationRecord> creationRecords) {
     }
 
-    private static SeriesResult checkSeries(RecurrenceSnapshot snapshot, Context context, SeriesInput input) {
+    private static SeriesResult checkSeries(RecurrenceSnapshot snapshot, Context context, SeriesInput input,
+            Map<String, Set<String>> ownersByEventId) {
         List<StoragePath> paths = input.copies().stream().map(SeriesCopy::path).sorted().toList();
         List<Violation> violations = new ArrayList<>();
         SeriesCopy converted = input.copies().stream().filter(copy -> copy.schedule() != null).findFirst()
@@ -208,14 +276,19 @@ public final class RecurrenceInvariantCheck {
                     "converted series has " + input.copies().size() + " copies: " + paths));
         }
 
+        checkEventOwnership(snapshot, input, ownersByEventId, violations);
         RecurrenceSchedule schedule = converted.schedule();
         RecurrenceTemplate template = converted.template();
+        NewEventData eventData = template.getEventData();
         List<String> invalid = validate(schedule, template);
+        invalid.forEach(detail -> violations.add(new Violation(Rule.SCHEDULE_VALID, null, detail)));
+        checkOldFieldInputs(schedule, template.getRecurrenceData(), violations);
+        if (eventData != null) {
+            checkCustomLinkOwners(input.links(), eventData.getOrganiserId(), violations);
+        }
         if (!invalid.isEmpty()) {
-            invalid.forEach(detail -> violations.add(new Violation(Rule.SCHEDULE_VALID, null, detail)));
             return new SeriesResult(input.seriesId(), paths, SeriesState.CONVERTED, null, null, violations);
         }
-        NewEventData eventData = template.getEventData();
         Duration deadlineOffset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
                 eventData.getRegistrationDeadline());
 
@@ -230,7 +303,7 @@ public final class RecurrenceInvariantCheck {
             }
         }
         checkCreationRecords(input, schedule, violations);
-        checkOldFields(schedule, template, deadlineOffset, context.now(), violations);
+        checkOldFields(schedule, template, deadlineOffset, context, violations);
         checkCustomLinks(snapshot, context, input, schedule, violations);
         return new SeriesResult(input.seriesId(), paths, SeriesState.CONVERTED, null, null, violations);
     }
@@ -286,18 +359,18 @@ public final class RecurrenceInvariantCheck {
 
     private static List<String> validate(RecurrenceSchedule schedule, RecurrenceTemplate template) {
         List<String> problems = new ArrayList<>();
-        try {
-            ZoneId.of(String.valueOf(schedule.getTimeZone()));
-        } catch (DateTimeException e) {
-            problems.add("timeZone is not an IANA zone: " + schedule.getTimeZone());
+        String timeZone = schedule.getTimeZone();
+        if (timeZone == null || !REGION_TIME_ZONES.contains(timeZone)) {
+            problems.add("timeZone is not an IANA zone: " + timeZone);
         }
+        String startTime = String.valueOf(schedule.getStartTime());
         try {
-            LocalTime startTime = LocalTime.parse(String.valueOf(schedule.getStartTime()));
-            if (!startTime.toString().equals(schedule.getStartTime())) {
-                problems.add("startTime is not HH:mm: " + schedule.getStartTime());
+            LocalTime.parse(startTime);
+            if (!START_TIME_FORMAT.matcher(startTime).matches()) {
+                problems.add("startTime is not HH:mm: " + startTime);
             }
         } catch (DateTimeException e) {
-            problems.add("startTime is not HH:mm: " + schedule.getStartTime());
+            problems.add("startTime is not HH:mm: " + startTime);
         }
         if (schedule.getCreateDaysBefore() == null || schedule.getCreateDaysBefore() < 0) {
             problems.add("createDaysBefore is missing or negative: " + schedule.getCreateDaysBefore());
@@ -317,6 +390,9 @@ public final class RecurrenceInvariantCheck {
         NewEventData eventData = template.getEventData();
         if (eventData == null || eventData.getStartDate() == null || eventData.getRegistrationDeadline() == null) {
             problems.add("eventData.startDate or eventData.registrationDeadline is missing");
+        }
+        if (eventData != null && eventData.getEndDate() == null) {
+            problems.add("eventData.endDate is missing");
         }
         if (template.getRecurrenceData() == null) {
             problems.add("recurrenceData is missing");
@@ -428,6 +504,34 @@ public final class RecurrenceInvariantCheck {
         }
     }
 
+    private static void checkEventOwnership(RecurrenceSnapshot snapshot, SeriesInput input,
+            Map<String, Set<String>> ownersByEventId, List<Violation> violations) {
+        Set<Violation> ownershipViolations = new LinkedHashSet<>();
+        for (SeriesCopy copy : input.copies()) {
+            if (copy.schedule() == null || copy.schedule().getDates() == null) {
+                continue;
+            }
+            new TreeMap<>(copy.schedule().getDates()).forEach((date, recurrenceDate) -> {
+                if (recurrenceDate == null || recurrenceDate.getEventId() == null) {
+                    return;
+                }
+                String eventId = recurrenceDate.getEventId();
+                Set<String> owners = ownersByEventId.get(eventId);
+                if (owners.size() > 1) {
+                    ownershipViolations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
+                            "event " + eventId + " is named by multiple series: " + owners));
+                }
+                LiveEvent event = snapshot.liveEvents().get(eventId);
+                if (event != null && event.recurrenceTemplateId() != null
+                        && !input.seriesId().equals(event.recurrenceTemplateId())) {
+                    ownershipViolations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
+                            "event " + eventId + " links back to series " + event.recurrenceTemplateId()));
+                }
+            });
+        }
+        violations.addAll(ownershipViolations);
+    }
+
     private static void checkCreationRecords(SeriesInput input, RecurrenceSchedule schedule,
             List<Violation> violations) {
         for (CreationRecord record : input.creationRecords()) {
@@ -453,11 +557,37 @@ public final class RecurrenceInvariantCheck {
         }
     }
 
+    private static void checkOldFieldInputs(RecurrenceSchedule schedule, @Nullable RecurrenceData recurrenceData,
+            List<Violation> violations) {
+        if (recurrenceData == null) {
+            return;
+        }
+        if (recurrenceData.getRecurrenceEnabled() == null) {
+            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.recurrenceEnabled is missing"));
+        }
+        Integer oldCreateDaysBefore = recurrenceData.getCreateDaysBefore();
+        if (!Objects.equals(oldCreateDaysBefore, schedule.getCreateDaysBefore())) {
+            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                    "recurrenceData.createDaysBefore is " + oldCreateDaysBefore + ", expected "
+                            + schedule.getCreateDaysBefore()));
+        }
+        List<Timestamp> storedAllRecurrences = recurrenceData.getAllRecurrences();
+        if (storedAllRecurrences == null) {
+            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing"));
+        } else {
+            for (Timestamp timestamp : storedAllRecurrences) {
+                if (timestamp == null) {
+                    violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences has a null entry"));
+                }
+            }
+        }
+    }
+
     private static void checkOldFields(RecurrenceSchedule schedule, RecurrenceTemplate template,
-            Duration deadlineOffset, Instant now, List<Violation> violations) {
+            Duration deadlineOffset, Context context, List<Violation> violations) {
         OldFieldProjection.OldFields expected;
         try {
-            expected = OldFieldProjection.project(schedule, deadlineOffset, now);
+            expected = OldFieldProjection.project(schedule, deadlineOffset, context.now());
         } catch (IllegalStateException e) {
             violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
                     "the date map cannot be projected: " + e.getMessage()));
@@ -479,23 +609,28 @@ public final class RecurrenceInvariantCheck {
         }
 
         Set<Instant> storedAll = new TreeSet<>();
-        List<Timestamp> storedAllRecurrences = recurrenceData.getAllRecurrences() == null
-                ? List.of() : recurrenceData.getAllRecurrences();
-        for (Timestamp timestamp : storedAllRecurrences) {
-            if (timestamp != null) {
-                storedAll.add(toInstant(timestamp));
-            }
+        if (recurrenceData.getAllRecurrences() != null) {
+            recurrenceData.getAllRecurrences().stream().filter(Objects::nonNull)
+                    .map(RecurrenceInvariantCheck::toInstant).forEach(storedAll::add);
         }
         Set<Instant> expectedAll = new TreeSet<>();
         expected.allRecurrences().forEach(timestamp -> expectedAll.add(toInstant(timestamp)));
-        // A scheduled date can expire after the last write, so the old fields may still hold it.
+        // A stale entry can cause a future daily cron run to create a session if its old create day is still ahead.
         Set<Instant> expiredSinceLastWrite = new HashSet<>();
-        schedule.getDates().forEach((date, recurrenceDate) -> {
-            LocalDate localDate = LocalDate.parse(date);
-            if (RecurrenceScheduleTimes.isExpired(schedule, localDate, deadlineOffset, now)) {
-                expiredSinceLastWrite.add(RecurrenceScheduleTimes.startInstant(schedule, localDate));
+        Integer oldCreateDaysBefore = recurrenceData.getCreateDaysBefore();
+        if (oldCreateDaysBefore != null) {
+            LocalDate today = context.today();
+            for (String date : schedule.getDates().keySet()) {
+                LocalDate localDate = LocalDate.parse(date);
+                if (RecurrenceScheduleTimes.isExpired(schedule, localDate, deadlineOffset, context.now())) {
+                    Instant start = RecurrenceScheduleTimes.startInstant(schedule, localDate);
+                    LocalDate oldCreateDay = start.atZone(SYDNEY).toLocalDate().minusDays(oldCreateDaysBefore);
+                    if (!oldCreateDay.isAfter(today)) {
+                        expiredSinceLastWrite.add(start);
+                    }
+                }
             }
-        });
+        }
         for (Instant instant : expectedAll) {
             if (!storedAll.contains(instant)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
@@ -505,7 +640,16 @@ public final class RecurrenceInvariantCheck {
         for (Instant instant : storedAll) {
             if (!expectedAll.contains(instant) && !expiredSinceLastWrite.contains(instant)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has " + instant + ", which is not a scheduled or created date"));
+                        "allRecurrences has " + instant + ", which the date map does not allow"));
+            }
+        }
+    }
+
+    private static void checkCustomLinkOwners(List<CustomLink> links, String organiserId, List<Violation> violations) {
+        for (CustomLink link : links) {
+            if (!Objects.equals(link.organiserId(), organiserId)) {
+                violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, null,
+                        "link " + link.linkId() + " belongs to a different organiser"));
             }
         }
     }
@@ -537,15 +681,15 @@ public final class RecurrenceInvariantCheck {
 
     /**
      * The targets the link rule gives at any moment from {@code from} to {@code to}. The rule changes
-     * only when a session starts, so it is enough to evaluate it at {@code from} and just after each
-     * start in between.
+     * only when a session starts, so it is enough to evaluate it at {@code from} and at each
+     * start after {@code from} through {@code to}.
      */
     static Set<String> acceptableLinkTargets(List<LiveEvent> sessions, Instant from, Instant to) {
         Set<String> targets = new LinkedHashSet<>();
         targets.add(linkTarget(sessions, from));
         for (LiveEvent session : sessions) {
-            if (!session.startDate().isBefore(from) && !session.startDate().isAfter(to)) {
-                targets.add(linkTarget(sessions, session.startDate().plusNanos(1)));
+            if (session.startDate().isAfter(from) && !session.startDate().isAfter(to)) {
+                targets.add(linkTarget(sessions, session.startDate()));
             }
         }
         return targets;
@@ -559,7 +703,7 @@ public final class RecurrenceInvariantCheck {
     static String linkTarget(List<LiveEvent> sessions, Instant at) {
         Comparator<LiveEvent> byStart = Comparator.comparing(LiveEvent::startDate).thenComparing(LiveEvent::eventId);
         return sessions.stream()
-                .filter(session -> !session.startDate().isBefore(at))
+                .filter(session -> session.startDate().isAfter(at))
                 .min(byStart)
                 .or(() -> sessions.stream().max(byStart))
                 .map(LiveEvent::eventId)

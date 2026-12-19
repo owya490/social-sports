@@ -37,26 +37,10 @@ public record RecurrenceSnapshot(
 
     /** The four paths that hold both series and events. */
     public enum StoragePath {
-        ACTIVE_PUBLIC("Active", "Public"),
-        ACTIVE_PRIVATE("Active", "Private"),
-        INACTIVE_PUBLIC("InActive", "Public"),
-        INACTIVE_PRIVATE("InActive", "Private");
-
-        private final String activeSegment;
-        private final String privateSegment;
-
-        StoragePath(String activeSegment, String privateSegment) {
-            this.activeSegment = activeSegment;
-            this.privateSegment = privateSegment;
-        }
-
-        public String seriesCollection() {
-            return "RecurringEvents/" + activeSegment + "/" + privateSegment;
-        }
-
-        public String eventCollection() {
-            return "Events/" + activeSegment + "/" + privateSegment;
-        }
+        ACTIVE_PUBLIC,
+        ACTIVE_PRIVATE,
+        INACTIVE_PUBLIC,
+        INACTIVE_PRIVATE
     }
 
     /**
