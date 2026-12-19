@@ -198,7 +198,18 @@ public class RecurrenceInvariantCheckTest {
         fixture.dropProjectedPastRecurrences = true;
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "pastRecurrences[2026-12-21 19:00:00 GMT+11] is null, expected event-1")),
+                        "pastRecurrences[2026-12-21 19:00:00 GMT+11] is absent, expected event-1")),
+                violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsPastRecurrenceKeyWithNoEventId() {
+        // The old cron skips a present key, so after a rollback it would never create 28 Dec.
+        Fixture fixture = new Fixture().scheduled("2026-12-28");
+        fixture.extraPastRecurrences.put("2026-12-28 19:00:00 GMT+11", null);
+
+        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                        "pastRecurrences[2026-12-28 19:00:00 GMT+11] is null, expected absent")),
                 violations(check(fixture)));
     }
 
@@ -238,6 +249,19 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
                 Context.anyTime(evening))));
+    }
+
+    @Test
+    public void acceptsLinkThatMovedPastASessionStartingExactlyAtTheCronRun() {
+        // event-1 starts at 00:00 Sydney on 19 Dec, the moment of the cron run, so the run moves on.
+        Fixture fixture = new Fixture()
+                .created("2026-12-19", "event-1")
+                .created("2026-12-26", "event-2")
+                .live("event-1", "2026-12-18T13:00:00Z")
+                .live("event-2", "2026-12-26T08:00:00Z")
+                .link("link-1", "event-2");
+
+        assertEquals(List.of(), violations(check(fixture)));
     }
 
     @Test
