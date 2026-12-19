@@ -63,10 +63,13 @@ describe("SeriesScheduleCalendar", () => {
 
     expect(markup).toContain("March 2027");
     expect(markup).toContain("Starts 7:00 pm · Australia/Sydney");
+    expect(markup).toContain('role="columnheader" aria-label="Mon"');
+    expect(markup).toContain('aria-label="Monday 1 March 2027, Session, Moved to Tue 2 Mar"');
     expect(markup).toContain('aria-label="Monday 8 March 2027, Scheduled"');
     expect(markup).toContain('aria-label="Tuesday 2 March 2027, Cancelled"');
     expect(markup).toContain('aria-label="Monday 22 March 2027, Session deleted"');
     expect(markup).toContain('href="/organiser/v2/event/event-1"');
+    expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved to Tue 2 Mar");
     expect(markup).not.toContain("February");
   });

@@ -194,24 +194,21 @@ describe("diffSeriesSchedule", () => {
     expect(diff.hasChanges).toBe(true);
   });
 
-  it("lists created dates on or after today that are outside the new pattern", () => {
-    const diff = diffSeriesSchedule(
-      input({
-        before: schedule({
-          "2027-02-22": created("event-0"),
-          "2027-03-01": created("event-1"),
-          "2027-03-04": created("event-4"),
-        }),
-        after: schedule({
-          "2027-02-22": created("event-0"),
-          "2027-03-01": created("event-1"),
-          "2027-03-04": created("event-4"),
-        }),
-        patternDates: ["2027-03-03", "2027-03-10"],
-      })
-    );
+  it("lists created dates outside the new pattern from its start date or today", () => {
+    const unchanged = schedule({
+      "2027-02-22": created("event-0"),
+      "2027-03-04": created("event-4"),
+      "2027-03-05": created("event-5"),
+    });
+    const patternChange = input({ before: unchanged, after: unchanged, patternDates: ["2027-03-03", "2027-03-10"] });
 
-    expect(diff.createdOutsidePattern).toEqual([{ date: "2027-03-04", eventId: "event-4" }]);
+    expect(diffSeriesSchedule(patternChange).createdOutsidePattern).toEqual([
+      { date: "2027-03-04", eventId: "event-4" },
+      { date: "2027-03-05", eventId: "event-5" },
+    ]);
+    expect(diffSeriesSchedule({ ...patternChange, patternFromDate: "2027-03-05" }).createdOutsidePattern).toEqual([
+      { date: "2027-03-05", eventId: "event-5" },
+    ]);
   });
 
   it.each<[number, number, boolean]>([

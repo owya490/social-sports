@@ -63,8 +63,12 @@ function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: strin
   if (entry.kind === "created" && entry.eventId) {
     return (
       <Link href={sessionHref(entry.eventId)} className={`${className} ${FOCUS_RING}`}>
-        <span className="truncate">
-          {entry.session ? formatSeriesTime(entry.session.start, timeZone) : SERIES_DATE_LABELS.created}
+        <span className={entry.sessionDate ? "min-w-0 break-words" : "truncate"}>
+          {entry.sessionDate
+            ? `Moved to ${formatSeriesDate(entry.sessionDate, "short")}`
+            : entry.session
+              ? formatSeriesTime(entry.session.start, timeZone)
+              : SERIES_DATE_LABELS.created}
         </span>
       </Link>
     );
@@ -215,6 +219,7 @@ export function SeriesScheduleCalendar({
               <div
                 key={label}
                 role="columnheader"
+                aria-label={label}
                 className="truncate px-2 py-1.5 text-xs font-medium text-foreground-muted"
               >
                 <span className="hidden sm:inline">{label}</span>
@@ -228,13 +233,15 @@ export function SeriesScheduleCalendar({
             <div key={week[0]} role="row" className="grid grid-cols-7 [&>*:nth-child(7n)]:border-e-0">
               {week.map((date) => {
                 const entry = entriesByDate.get(date);
+                const status = entry ? `, ${SERIES_DATE_LABELS[entry.kind]}` : "";
+                const moved = entry?.sessionDate ? `, Moved to ${formatSeriesDate(entry.sessionDate, "short")}` : "";
                 const outside = !date.startsWith(`${month}-`);
                 const isToday = date === today;
                 return (
                   <div
                     key={date}
                     role="gridcell"
-                    aria-label={`${formatSeriesDate(date, "long")}${entry ? `, ${SERIES_DATE_LABELS[entry.kind]}` : ""}`}
+                    aria-label={`${formatSeriesDate(date, "long")}${status}${moved}`}
                     data-date={date}
                     className={`flex min-h-[4.5rem] min-w-0 flex-col gap-1 border-b border-e border-border p-1 sm:min-h-[5.5rem] ${
                       outside ? "bg-surface/60" : "bg-background"
