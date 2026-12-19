@@ -66,7 +66,7 @@ public class UpdateRecurrenceSeriesHandler
     }
 
     protected void publish(String recurrenceTemplateId) throws Exception {
-        new RecurrenceScheduleCronService(Clock.systemUTC()).runSeries(recurrenceTemplateId);
+        new RecurrenceScheduleCronService(Clock.systemUTC(), null).runSeries(recurrenceTemplateId);
     }
 
     protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) throws Exception {
