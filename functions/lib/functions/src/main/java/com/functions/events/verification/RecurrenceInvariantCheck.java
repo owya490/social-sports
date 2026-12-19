@@ -91,7 +91,7 @@ public final class RecurrenceInvariantCheck {
         HELD,
         /** Not converted, and the conversion would convert it. */
         NOT_CONVERTED,
-        /** No copy of the series exists, but a custom link names it. */
+        /** No copy of the series exists, but a custom link or creation record names it. */
         MISSING
     }
 
@@ -124,8 +124,8 @@ public final class RecurrenceInvariantCheck {
 
     /**
      * @param now             when the check runs; {@code today} is its Sydney date
-     * @param lastCronRun     the start of the most recent cron run; custom links may still point where
-     *                        the link rule pointed at any moment since then
+     * @param lastCronRun     the instant used to determine which dates were due; custom links may still
+     *                        point where the link rule pointed at any moment since then
      * @param afterCronRun    whether a cron run on {@code today} has finished. Only then must no date be
      *                        due, and must every series be converted or held.
      * @param creationRecords sessions created by the new code, as the cron wrote them
@@ -197,14 +197,19 @@ public final class RecurrenceInvariantCheck {
                     creationRecords.getOrDefault(seriesId, List.of()));
             results.put(seriesId, checkSeries(snapshot, context, input, ownersByEventId));
         }
-        for (Map.Entry<String, List<CustomLink>> entry : linksBySeries.entrySet()) {
-            if (!results.containsKey(entry.getKey())) {
-                List<Violation> violations = entry.getValue().stream()
-                        .map(link -> new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                                "link " + link.linkId() + " names a series that does not exist"))
-                        .toList();
-                results.put(entry.getKey(), new SeriesResult(entry.getKey(), List.of(), SeriesState.MISSING,
-                        null, null, violations));
+        for (String seriesId : union(linksBySeries.keySet(), creationRecords.keySet())) {
+            if (results.containsKey(seriesId)) {
+                continue;
+            }
+            List<Violation> violations = new ArrayList<>();
+            for (CustomLink link : linksBySeries.getOrDefault(seriesId, List.of())) {
+                violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, null,
+                        "link " + link.linkId() + " names a series that does not exist"));
+            }
+            checkCreationRecords(snapshot, creationRecords.getOrDefault(seriesId, List.of()), null, violations);
+            if (!violations.isEmpty()) {
+                results.put(seriesId, new SeriesResult(seriesId, List.of(), SeriesState.MISSING, null, null,
+                        List.copyOf(violations)));
             }
         }
         return new Report(results);
@@ -296,13 +301,14 @@ public final class RecurrenceInvariantCheck {
         checkCreatedDatesHaveSessions(snapshot, input, schedule, context.afterCronRun(), violations);
         if (context.afterCronRun()) {
             boolean recurrenceEnabled = Boolean.TRUE.equals(template.getRecurrenceData().getRecurrenceEnabled());
-            for (LocalDate date : DueRule.dueDates(schedule, recurrenceEnabled, deadlineOffset, context.today(),
-                    context.now())) {
+            Instant cronRun = context.lastCronRun();
+            LocalDate cronDay = cronRun.atZone(SYDNEY).toLocalDate();
+            for (LocalDate date : DueRule.dueDates(schedule, recurrenceEnabled, deadlineOffset, cronDay, cronRun)) {
                 violations.add(new Violation(Rule.NO_DUE_DATE_LEFT, date.toString(),
                         "date is due after the cron run but is not created"));
             }
         }
-        checkCreationRecords(input, schedule, violations);
+        checkCreationRecords(snapshot, input.creationRecords(), schedule, violations);
         checkOldFields(schedule, template, deadlineOffset, context, violations);
         checkCustomLinks(snapshot, context, input, schedule, violations);
         return new SeriesResult(input.seriesId(), paths, SeriesState.CONVERTED, null, null, violations);
@@ -360,16 +366,18 @@ public final class RecurrenceInvariantCheck {
     private static List<String> validate(RecurrenceSchedule schedule, RecurrenceTemplate template) {
         List<String> problems = new ArrayList<>();
         String timeZone = schedule.getTimeZone();
-        if (timeZone == null || !REGION_TIME_ZONES.contains(timeZone)) {
+        boolean validTimeZone = timeZone != null && REGION_TIME_ZONES.contains(timeZone);
+        if (!validTimeZone) {
             problems.add("timeZone is not an IANA zone: " + timeZone);
         }
         String startTime = String.valueOf(schedule.getStartTime());
+        boolean validStartTime = START_TIME_FORMAT.matcher(startTime).matches();
         try {
             LocalTime.parse(startTime);
-            if (!START_TIME_FORMAT.matcher(startTime).matches()) {
-                problems.add("startTime is not HH:mm: " + startTime);
-            }
         } catch (DateTimeException e) {
+            validStartTime = false;
+        }
+        if (!validStartTime) {
             problems.add("startTime is not HH:mm: " + startTime);
         }
         if (schedule.getCreateDaysBefore() == null || schedule.getCreateDaysBefore() < 0) {
@@ -379,11 +387,19 @@ public final class RecurrenceInvariantCheck {
             problems.add("dates is missing");
         } else {
             for (Map.Entry<String, RecurrenceDate> entry : new TreeMap<>(schedule.getDates()).entrySet()) {
-                if (!isDateKey(entry.getKey())) {
-                    problems.add("date key is not YYYY-MM-DD: " + entry.getKey());
+                String key = entry.getKey();
+                if (!isDateKey(key)) {
+                    problems.add("date key is not YYYY-MM-DD: " + key);
+                } else if (validTimeZone && validStartTime) {
+                    try {
+                        Instant start = RecurrenceScheduleTimes.startInstant(schedule, LocalDate.parse(key));
+                        RecurrenceScheduleTimes.toTimestamp(start);
+                    } catch (DateTimeException | IllegalArgumentException e) {
+                        problems.add("date " + key + " starts outside the Firestore Timestamp range");
+                    }
                 }
                 if (entry.getValue() == null || entry.getValue().getStatus() == null) {
-                    problems.add("date " + entry.getKey() + " has no status");
+                    problems.add("date " + key + " has no status");
                 }
             }
         }
@@ -532,9 +548,9 @@ public final class RecurrenceInvariantCheck {
         violations.addAll(ownershipViolations);
     }
 
-    private static void checkCreationRecords(SeriesInput input, RecurrenceSchedule schedule,
-            List<Violation> violations) {
-        for (CreationRecord record : input.creationRecords()) {
+    private static void checkCreationRecords(RecurrenceSnapshot snapshot, List<CreationRecord> records,
+            @Nullable RecurrenceSchedule schedule, List<Violation> violations) {
+        for (CreationRecord record : records) {
             Instant expected;
             try {
                 expected = ZonedDateTime.of(LocalDate.parse(record.date()), LocalTime.parse(record.startTime()),
@@ -549,10 +565,18 @@ public final class RecurrenceInvariantCheck {
                         "event " + record.eventId() + " was created at " + record.startDate() + ", expected "
                                 + expected + " (" + record.startTime() + " " + record.timeZone() + ")"));
             }
+            if (schedule == null) {
+                continue;
+            }
             RecurrenceDate recurrenceDate = schedule.getDates().get(record.date());
             if (recurrenceDate == null || !record.eventId().equals(recurrenceDate.getEventId())) {
                 violations.add(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, record.date(),
                         "event " + record.eventId() + " was created for this date, but the map does not point to it"));
+            }
+            LiveEvent event = snapshot.liveEvents().get(record.eventId());
+            if (event != null && (event.recurrenceTemplateId() == null || event.recurrenceDate() == null)) {
+                violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, record.date(),
+                        "event " + record.eventId() + " is missing its recurrence backlink"));
             }
         }
     }
@@ -615,7 +639,7 @@ public final class RecurrenceInvariantCheck {
         }
         Set<Instant> expectedAll = new TreeSet<>();
         expected.allRecurrences().forEach(timestamp -> expectedAll.add(toInstant(timestamp)));
-        // A stale entry can cause a future daily cron run to create a session if its old create day is still ahead.
+        // The old cron can still create an expired session until its create day's cron run finishes.
         Set<Instant> expiredSinceLastWrite = new HashSet<>();
         Integer oldCreateDaysBefore = recurrenceData.getCreateDaysBefore();
         if (oldCreateDaysBefore != null) {
@@ -625,7 +649,7 @@ public final class RecurrenceInvariantCheck {
                 if (RecurrenceScheduleTimes.isExpired(schedule, localDate, deadlineOffset, context.now())) {
                     Instant start = RecurrenceScheduleTimes.startInstant(schedule, localDate);
                     LocalDate oldCreateDay = start.atZone(SYDNEY).toLocalDate().minusDays(oldCreateDaysBefore);
-                    if (!oldCreateDay.isAfter(today)) {
+                    if (oldCreateDay.isBefore(today) || (oldCreateDay.equals(today) && context.afterCronRun())) {
                         expiredSinceLastWrite.add(start);
                     }
                 }
@@ -656,19 +680,32 @@ public final class RecurrenceInvariantCheck {
 
     private static void checkCustomLinks(RecurrenceSnapshot snapshot, Context context, SeriesInput input,
             RecurrenceSchedule schedule, List<Violation> violations) {
+        List<LiveEvent> sessions = new ArrayList<>();
+        boolean missingStart = false;
+        for (Map.Entry<String, RecurrenceDate> entry : new TreeMap<>(schedule.getDates()).entrySet()) {
+            RecurrenceDate recurrenceDate = entry.getValue();
+            if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && recurrenceDate.getEventId() != null) {
+                LiveEvent event = snapshot.liveEvents().get(recurrenceDate.getEventId());
+                if (event == null) {
+                    continue;
+                }
+                sessions.add(event);
+                if (event.startDate() == null) {
+                    violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, entry.getKey(), "session start is missing"));
+                    missingStart = true;
+                }
+            }
+        }
         if (input.links().isEmpty()) {
             return;
         }
-        List<LiveEvent> sessions = new ArrayList<>();
-        schedule.getDates().values().forEach(recurrenceDate -> {
-            if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && recurrenceDate.getEventId() != null) {
-                LiveEvent event = snapshot.liveEvents().get(recurrenceDate.getEventId());
-                if (event != null && event.startDate() != null) {
-                    sessions.add(event);
-                }
-            }
-        });
-        Set<String> acceptable = acceptableLinkTargets(sessions, context.lastCronRun(), context.now());
+        Set<String> acceptable;
+        if (missingStart) {
+            acceptable = new LinkedHashSet<>();
+            sessions.forEach(session -> acceptable.add(session.eventId()));
+        } else {
+            acceptable = acceptableLinkTargets(sessions, context.lastCronRun(), context.now());
+        }
         for (CustomLink link : input.links()) {
             String target = link.eventReference() == null || link.eventReference().isEmpty()
                     ? null : link.eventReference();

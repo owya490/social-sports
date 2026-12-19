@@ -194,6 +194,16 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsDateThatWasDueAtCronButExpiredBeforeTheCheck() {
+        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
+        fixture.startTime = "00:02";
+
+        assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-19",
+                        "date is due after the cron run but is not created")),
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
+    }
+
+    @Test
     public void acceptsDueDateWhenGenerationIsOff() {
         Fixture fixture = new Fixture().createDaysBefore(3).recurrenceEnabled(false).scheduled("2026-12-21");
 
@@ -205,7 +215,7 @@ public class RecurrenceInvariantCheckTest {
     public void reportsSessionCreatedAtTheWrongTime() {
         Fixture fixture = new Fixture()
                 .created("2027-04-12", "event-1")
-                .live("event-1", "2027-04-12T08:00:00Z");
+                .backlinked("event-1", "2027-04-12T08:00:00Z", "2027-04-12");
         // 08:00Z is 18:00 AEST: the old UTC stepping, not 19:00 on 12 April.
         CreationRecord drifted = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
                 Instant.parse("2027-04-12T08:00:00Z"));
@@ -219,6 +229,31 @@ public class RecurrenceInvariantCheckTest {
                         List.of(drifted)))));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
                 Context.afterCronRun(NOW, List.of(correct)))));
+    }
+
+    @Test
+    public void reportsWrongCreationTimeForAMissingSeries() {
+        RecurrenceSnapshot snapshot = new RecurrenceSnapshot(Map.of(), Map.of(), Set.of(), Set.of(), List.of());
+        CreationRecord record = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
+                Instant.parse("2027-04-12T08:00:00Z"));
+
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, List.of(record)));
+
+        assertEquals(SeriesState.MISSING, report.series().get(SERIES).state());
+        assertEquals(List.of(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, "2027-04-12",
+                "event event-1 was created at 2027-04-12T08:00:00Z, expected 2027-04-12T09:00:00Z "
+                        + "(19:00 Australia/Sydney)")), violations(report));
+    }
+
+    @Test
+    public void reportsNewSessionWithoutABacklink() {
+        Fixture fixture = new Fixture().created("2027-04-12", "event-1").live("event-1", "2027-04-12T09:00:00Z");
+        CreationRecord record = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
+                Instant.parse("2027-04-12T09:00:00Z"));
+
+        assertEquals(List.of(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2027-04-12",
+                        "event event-1 is missing its recurrence backlink")),
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of(record)))));
     }
 
     @Test
@@ -286,6 +321,19 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsExpiredOldFieldOnItsCreateDayBeforeCron() {
+        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
+        fixture.deadlineOffset = Duration.ofDays(-1);
+        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-19T08:00:00Z"));
+
+        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                "allRecurrences has 2026-12-19T08:00:00Z, which the date map does not allow")),
+                violations(check(fixture)));
+        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                Context.afterCronRun(NOW, List.of()))));
+    }
+
+    @Test
     public void reportsOldFieldsThatHoldADateThatExpiredBeforeItsOldCreateDay() {
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-21");
         fixture.deadlineOffset = Duration.ofDays(-3);
@@ -318,6 +366,23 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
                 "link link-1 belongs to a different organiser")), violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsMissingStartOfACreatedSessionWhenCheckingLinks() {
+        Fixture fixture = new Fixture()
+                .created("2026-12-21", "event-1")
+                .created("2026-12-28", "event-2")
+                .live("event-2", "2026-12-28T08:00:00Z")
+                .link("link-1", null)
+                .link("link-2", "event-1");
+        fixture.liveEvents.put("event-1", new LiveEvent("event-1", StoragePath.ACTIVE_PUBLIC, null, null, null));
+        fixture.metadata.add("event-1");
+
+        assertEquals(List.of(
+                new Violation(Rule.CUSTOM_LINK_TARGET, "2026-12-21", "session start is missing"),
+                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 opens null, expected one of [event-1, event-2]")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -421,6 +486,17 @@ public class RecurrenceInvariantCheckTest {
                 new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing"),
                 new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 belongs to a different organiser")),
                 violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsScheduleStartOutsideTheTimestampRange() {
+        RecurrenceSnapshot snapshot = new Fixture().snapshot();
+        snapshot.series().get(SERIES).get(0).schedule().getDates().put("0000-01-01",
+                RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build());
+
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null,
+                        "date 0000-01-01 starts outside the Firestore Timestamp range")),
+                violations(RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW))));
     }
 
     @Test
