@@ -2,12 +2,12 @@
 
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
+import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import {
   buildSeriesDateEntries,
-  canUndoCancel,
   formatSeriesDate,
   formatSeriesTime,
   formatStartTime,
@@ -15,7 +15,6 @@ import {
   SeriesDateEntry,
   SeriesDateKind,
   SeriesSession,
-  seriesToday,
 } from "./seriesSchedule";
 
 export type SeriesScheduleCalendarProps = {
@@ -80,7 +79,6 @@ function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: strin
 function DateRow({
   entry,
   timeZone,
-  today,
   readOnly,
   onCancelDate,
   onUndoCancelDate,
@@ -88,7 +86,6 @@ function DateRow({
 }: {
   entry: SeriesDateEntry;
   timeZone: string;
-  today: RecurrenceDateKey;
   readOnly: boolean;
   onCancelDate: (date: RecurrenceDateKey) => void;
   onUndoCancelDate: (date: RecurrenceDateKey) => void;
@@ -127,7 +124,7 @@ function DateRow({
               onClick={() => onCancelDate(entry.date)}
             />
           ) : null}
-          {canUndoCancel(entry, today) ? (
+          {entry.canUndoCancel ? (
             <SeriesDateActionButton
               label="Undo cancel"
               ariaLabel={`Undo cancel for ${longDate}`}
@@ -164,7 +161,7 @@ export function SeriesScheduleCalendar({
   onUndoCancelDate,
   onDeleteSession,
 }: SeriesScheduleCalendarProps) {
-  const today = seriesToday(schedule, now);
+  const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, registrationDeadlineBeforeStartMs, now);
   const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]));
   const monthEntries = entries.filter((entry) => entry.date.startsWith(`${month}-`));
@@ -274,7 +271,6 @@ export function SeriesScheduleCalendar({
                 key={entry.date}
                 entry={entry}
                 timeZone={schedule.timeZone}
-                today={today}
                 readOnly={readOnly}
                 onCancelDate={onCancelDate}
                 onUndoCancelDate={onUndoCancelDate}

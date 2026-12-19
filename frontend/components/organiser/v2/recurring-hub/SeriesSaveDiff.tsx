@@ -63,8 +63,8 @@ export function SeriesSaveDiff({
           role="alert"
           className="rounded-xl border border-border bg-background px-4 py-3 text-sm text-danger font-sans"
         >
-          A series can have at most {MAX_SCHEDULED_DATES} scheduled dates. This schedule has {diff.scheduledCount}.
-          Remove dates or choose an earlier end date.
+          This change would increase the number of scheduled dates to {diff.scheduledCount}, above the limit of{" "}
+          {MAX_SCHEDULED_DATES}. Remove dates or choose an earlier end date.
         </p>
       ) : null}
 

@@ -26,7 +26,7 @@ export type SeriesSession = {
  * - `scheduled`: the cron creates the session on its create date.
  * - `notCreated`: the registration deadline passed before a session was created.
  * - `created`: the session exists.
- * - `cancelled`: cancelled before a session existed, so it can be undone.
+ * - `cancelled`: cancelled before a session existed.
  * - `deleted`: the session was deleted, which cannot be undone.
  */
 export type SeriesDateKind = "scheduled" | "notCreated" | "created" | "cancelled" | "deleted";
@@ -36,6 +36,7 @@ export type SeriesDateEntry = {
   kind: SeriesDateKind;
   eventId: EventId | null;
   session: SeriesSession | null;
+  canUndoCancel: boolean;
   /**
    * Set when the organiser moved the session to another day.
    */
@@ -70,14 +71,6 @@ function seriesDateKind(
   }
 }
 
-export function canUndoCancel(entry: SeriesDateEntry, today: RecurrenceDateKey): boolean {
-  return entry.kind === "cancelled" && entry.date >= today;
-}
-
-export function seriesToday(schedule: RecurrenceSchedule, now: Date): RecurrenceDateKey {
-  return dateKeyInTimeZone(now, schedule.timeZone);
-}
-
 export function buildSeriesDateEntries(
   schedule: RecurrenceSchedule,
   sessions: SeriesSession[],
@@ -92,7 +85,10 @@ export function buildSeriesDateEntries(
       const eventId = value.eventId ?? null;
       const session = kind === "created" && eventId ? (sessionsById.get(eventId) ?? null) : null;
       const sessionDate = session ? dateKeyInTimeZone(session.start, schedule.timeZone) : null;
-      return { date, kind, eventId, session, sessionDate: sessionDate !== date ? sessionDate : null };
+      const canUndoCancel =
+        kind === "cancelled" &&
+        registrationDeadline(date, schedule, registrationDeadlineBeforeStartMs).getTime() > now.getTime();
+      return { date, kind, eventId, session, sessionDate: sessionDate !== date ? sessionDate : null, canUndoCancel };
     });
 }
 
@@ -235,8 +231,12 @@ export function diffSeriesSchedule({
     createdOutsidePattern,
     startTimeChanged,
     scheduledCount,
-    tooManyDates: scheduledCount > MAX_SCHEDULED_DATES,
+    tooManyDates: scheduledCount > MAX_SCHEDULED_DATES && scheduledCount > countScheduledDates(before.dates),
     hasChanges:
-      added.length > 0 || removed.length > 0 || startTimeChanged || before.createDaysBefore !== after.createDaysBefore,
+      added.length > 0 ||
+      removed.length > 0 ||
+      createdImmediately.size > 0 ||
+      startTimeChanged ||
+      before.createDaysBefore !== after.createDaysBefore,
   };
 }

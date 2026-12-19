@@ -45,6 +45,15 @@ function dateRow(markup: string, date: RecurrenceDateKey) {
 }
 
 describe("SeriesSaveDiff", () => {
+  const scheduleWith100Dates = {
+    ...schedule,
+    dates: Object.fromEntries(
+      Array.from({ length: 100 }, (_, day) => [
+        new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
+        scheduled,
+      ])
+    ),
+  };
   const props: SeriesSaveDiffProps = {
     before: schedule,
     after: schedule,
@@ -117,12 +126,20 @@ describe("SeriesSaveDiff", () => {
     expect(markup).toContain("Sessions are created 1 day before instead of 6.");
   });
 
-  it("shows the new start time for scheduled dates and says published sessions keep their time", () => {
-    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={{ ...schedule, startTime: "20:30" }} />);
+  it("allows a start-time change for a schedule that already has 100 dates", () => {
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff
+        {...props}
+        before={scheduleWith100Dates}
+        after={{ ...scheduleWith100Dates, startTime: "20:30" }}
+      />
+    );
 
     expect(markup).toContain(
       "Scheduled dates start at 8:30 pm instead of 7:00 pm. Published sessions keep their time."
     );
+    expect(markup).not.toContain('role="alert"');
+    expect(saveButton.mock.calls[0][0].disabled).toBe(false);
   });
 
   it("keeps a published session outside the new pattern and offers to cancel it", () => {
@@ -162,17 +179,11 @@ describe("SeriesSaveDiff", () => {
     expect(props.onBack).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an alert and disables Save when there are more than 99 scheduled dates", () => {
-    const dates = Object.fromEntries(
-      Array.from({ length: 100 }, (_, day) => [
-        new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
-        scheduled,
-      ])
-    );
-    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={{ ...schedule, dates }} />);
+  it("shows an alert and disables Save when the scheduled count increases above 99", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={scheduleWith100Dates} />);
 
     expect(markup).toContain('role="alert"');
-    expect(markup).toContain("A series can have at most 99 scheduled dates. This schedule has 100.");
+    expect(markup).toContain("This change would increase the number of scheduled dates to 100, above the limit of 99.");
     expect(saveButton.mock.calls[0][0].disabled).toBe(true);
     expect(backButton.mock.calls[0][0].disabled).toBe(false);
   });
@@ -196,5 +207,13 @@ describe("SeriesSaveDiff", () => {
     const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} />);
 
     expect(markup).toContain("This save does not change any dates.");
+  });
+
+  it("reports a change when the save opens an existing date for booking", () => {
+    const dueSchedule = { ...schedule, dates: { "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} before={dueSchedule} after={dueSchedule} />);
+
+    expect(dateRow(markup, "2027-03-09")).toContain(opensImmediately);
+    expect(markup).not.toContain("This save does not change any dates.");
   });
 });

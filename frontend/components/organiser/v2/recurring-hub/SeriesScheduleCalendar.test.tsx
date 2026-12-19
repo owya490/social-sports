@@ -98,6 +98,18 @@ describe("SeriesScheduleCalendar", () => {
     expect(actionButton).not.toHaveBeenCalled();
   });
 
+  it("offers undo only for a cancelled date whose registration deadline is still ahead", () => {
+    const cancelledSchedule = {
+      ...schedule,
+      startTime: "10:30",
+      dates: { "2027-03-03": cancelled, "2027-03-04": cancelled },
+    };
+    const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} schedule={cancelledSchedule} />);
+
+    expect(markup).toContain('aria-label="Wednesday 3 March 2027, Cancelled"');
+    expect(buttons().map(({ ariaLabel }) => ariaLabel)).toEqual(["Undo cancel for Thursday 4 March 2027"]);
+  });
+
   it("offers no delete when the page does not handle it and no actions when read only", () => {
     renderToStaticMarkup(<SeriesScheduleCalendar {...props} onDeleteSession={undefined} />);
     expect(buttons().some(({ label }) => label === "Delete session")).toBe(false);

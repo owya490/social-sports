@@ -2,7 +2,6 @@ import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import {
   buildSeriesDateEntries,
-  canUndoCancel,
   diffSeriesSchedule,
   formatSeriesDate,
   monthGridDates,
@@ -60,9 +59,7 @@ describe("buildSeriesDateEntries", () => {
       ["2027-03-08", "deleted"],
       ["2027-03-15", "cancelled"],
     ]);
-    expect(entries.filter((entry) => canUndoCancel(entry, "2027-03-03")).map((entry) => entry.date)).toEqual([
-      "2027-03-15",
-    ]);
+    expect(entries.filter((entry) => entry.canUndoCancel).map((entry) => entry.date)).toEqual(["2027-03-15"]);
   });
 
   it.each([
@@ -147,8 +144,12 @@ describe("diffSeriesSchedule", () => {
     ...overrides,
   });
 
-  it("reports no changes for the same schedule", () => {
-    expect(diffSeriesSchedule(input({}))).toMatchObject({ added: [], removed: [], hasChanges: false });
+  it("reports no changes for the same schedule when no dates are due", () => {
+    expect(diffSeriesSchedule(input({ now: new Date("2027-03-01T00:00:00Z") }))).toMatchObject({
+      added: [],
+      removed: [],
+      hasChanges: false,
+    });
   });
 
   it("lists added, restored, removed and cancelled dates and the sessions created immediately", () => {
@@ -213,22 +214,24 @@ describe("diffSeriesSchedule", () => {
     expect(diff.createdOutsidePattern).toEqual([{ date: "2027-03-04", eventId: "event-4" }]);
   });
 
-  it("reports a schedule with more than 99 scheduled dates", () => {
-    const dates = Object.fromEntries(
-      Array.from({ length: 100 }, (_, day) => [
-        new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
-        scheduled,
-      ])
+  it.each<[number, number, boolean]>([
+    [99, 99, false],
+    [99, 100, true],
+    [100, 101, true],
+    [101, 100, false],
+  ])("checks the limit when the scheduled count goes from %i to %i", (beforeCount, afterCount, tooManyDates) => {
+    const dates = Array.from({ length: 101 }, (_, day) => [
+      new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
+      scheduled,
+    ]);
+
+    const diff = diffSeriesSchedule(
+      input({
+        before: schedule(Object.fromEntries(dates.slice(0, beforeCount))),
+        after: schedule(Object.fromEntries(dates.slice(0, afterCount))),
+      })
     );
 
-    expect(diffSeriesSchedule(input({ after: schedule(dates) }))).toMatchObject({
-      scheduledCount: 100,
-      tooManyDates: true,
-    });
-    delete dates["2027-04-01"];
-    expect(diffSeriesSchedule(input({ after: schedule(dates) }))).toMatchObject({
-      scheduledCount: 99,
-      tooManyDates: false,
-    });
+    expect(diff).toMatchObject({ scheduledCount: afterCount, tooManyDates });
   });
 });
