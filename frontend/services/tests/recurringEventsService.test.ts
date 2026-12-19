@@ -1,9 +1,10 @@
 import { EventId, NewEventData } from "@/interfaces/EventTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
-import { Frequency, NewRecurrenceFormData, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import { EMPTY_RECURRENCE_TEMPLATE, Frequency, NewRecurrenceFormData, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { DocumentData, QueryDocumentSnapshot, Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
+  calculateRecurrenceEnded,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
   updateRecurrenceTemplate,
@@ -28,6 +29,15 @@ const executeGac = executeGlobalAppControllerFunction as jest.MockedFunction<
   typeof executeGlobalAppControllerFunction
 >;
 const findTemplate = findRecurrenceTemplateDoc as jest.MockedFunction<typeof findRecurrenceTemplateDoc>;
+
+describe("calculateRecurrenceEnded", () => {
+  it("treats an active series with no recurrences as ended", () => {
+    expect(calculateRecurrenceEnded({
+      ...EMPTY_RECURRENCE_TEMPLATE,
+      eventData: { ...EMPTY_RECURRENCE_TEMPLATE.eventData, isActive: true },
+    })).toBe(true);
+  });
+});
 
 describe("recurringEventsService GAC calls", () => {
   const date = Timestamp.fromDate(new Date("2026-09-21T10:00:00.000Z"));

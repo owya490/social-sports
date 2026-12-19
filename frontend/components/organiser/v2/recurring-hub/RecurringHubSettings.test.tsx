@@ -170,4 +170,15 @@ describe("RecurringHubSettings booking control", () => {
     expect(renderBookingTile().disabled).toBe(true);
     expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
   });
+
+  it("disables settings controls and skips autosave when read-only", () => {
+    const markup = renderToStaticMarkup(<RecurringHubSettings {...props} readOnly />);
+
+    expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
+    expect(preferenceRow.mock.calls.every(([row]) => row.disabled)).toBe(true);
+    expect(markup).toMatch(/<select[^>]* disabled=""/);
+
+    settingTile.mock.calls[0][0].onChange(false);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
 });
