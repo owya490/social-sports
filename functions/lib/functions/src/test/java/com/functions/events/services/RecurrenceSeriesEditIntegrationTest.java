@@ -52,6 +52,8 @@ public class RecurrenceSeriesEditIntegrationTest {
     private static final String ACTIVE_PUBLIC = "RecurringEvents/Active/Public/" + ID;
     private static final String ACTIVE_PRIVATE = "RecurringEvents/Active/Private/" + ID;
     private static final String INACTIVE_PUBLIC = "RecurringEvents/InActive/Public/" + ID;
+    private static final String TICKET_ID = "general-admission";
+    private static final String TICKET_FIELD = "eventData.eventTicketTypes." + TICKET_ID;
     private static final String NEXT_DATE = "2027-01-25";
     private static final String NEW_DATE = "2027-02-01";
     private static final String CANCELLED_DATE = "2027-02-08";
@@ -194,16 +196,16 @@ public class RecurrenceSeriesEditIntegrationTest {
     @Test
     public void reprojectsOldFieldsAndWritesOnlySuppliedEventSettings() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
-        EventTicketType ticket = new EventTicketType();
-        ticket.setName("General admission");
-        ticket.setCapacity(10);
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, generalAdmissionTicket()).get();
+        EventTicketType ticket = generalAdmissionTicket();
+        ticket.setName("Evening admission");
         Map<String, Object> eventData = new HashMap<>();
         eventData.put("formId", null);
-        eventData.put("eventTicketTypes", Map.of("general-admission", ticket));
+        eventData.put("eventTicketTypes", Map.of(TICKET_ID, ticket));
         RecurrencePattern pattern = new RecurrencePattern(RecurrenceData.Frequency.FORTNIGHTLY, NEW_DATE, NEW_DATE);
         List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 2));
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of(NEW_DATE), null, null,
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of(NEW_DATE), List.of(NEXT_DATE), null,
                 "18:30", pattern, 5, null, slots, eventData));
 
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
@@ -213,7 +215,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         assertEquals(slots, schedule.getReservedSlots());
         assertEquals(RecurrenceDateStatus.CREATED, schedule.getDates().get("2027-01-04").getStatus());
         assertEquals(RecurrenceDateStatus.CANCELLED, schedule.getDates().get(CANCELLED_DATE).getStatus());
-        assertFalse(schedule.getDates().containsKey(NEXT_DATE));
+        assertEquals("CANCELLED", saved.getString("schedule.dates." + NEXT_DATE + ".status"));
         assertEquals(List.of(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"),
                 Timestamp.parseTimestamp("2027-02-01T07:30:00Z")), saved.get("recurrenceData.allRecurrences"));
         assertEquals(Map.of("2027-01-04 18:30:00 GMT+11", "event-1"), saved.get("recurrenceData.pastRecurrences"));
@@ -230,8 +232,31 @@ public class RecurrenceSeriesEditIntegrationTest {
         assertEquals("Weekly social", saved.getString("eventData.name"));
         assertEquals("keep", saved.getString("eventData.unknownNested"));
         assertFalse(saved.contains("eventData.waitlistEnabled"));
-        assertEquals("General admission", saved.getString("eventData.eventTicketTypes.general-admission.name"));
-        assertEquals(Long.valueOf(10L), saved.getLong("eventData.eventTicketTypes.general-admission.capacity"));
+        assertEquals("Evening admission", saved.getString(TICKET_FIELD + ".name"));
+        assertEquals(TICKET_ID, saved.getString(TICKET_FIELD + ".id"));
+        assertEquals(Long.valueOf(1000L), saved.getLong(TICKET_FIELD + ".price"));
+        assertEquals(Long.valueOf(10L), saved.getLong(TICKET_FIELD + ".capacity"));
+        assertEquals(Long.valueOf(10L), saved.getLong(TICKET_FIELD + ".vacancy"));
+    }
+
+    @Test
+    public void rejectsIncompleteReplacementsForAnExistingTicketWithoutWriting() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, generalAdmissionTicket()).get();
+        Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
+        Map<String, Object> ticket = Map.of("id", TICKET_ID, "name", "Renamed admission", "price", 1000,
+                "vacancy", 10, "capacity", 10);
+
+        for (String field : ticket.keySet()) {
+            Map<String, Object> incomplete = new HashMap<>(ticket);
+            incomplete.remove(field);
+            try {
+                save(edit(1L, null, null, null, Map.of("eventTicketTypes", Map.of(TICKET_ID, incomplete))));
+                fail("The edit saved a ticket without " + field);
+            } catch (IllegalArgumentException expected) {
+                assertEquals(before, snapshot(ACTIVE_PUBLIC).getData());
+            }
+        }
     }
 
     @Test
@@ -243,6 +268,22 @@ public class RecurrenceSeriesEditIntegrationTest {
         expectConflict(edit(1L, null, null, null, null), "not converted");
 
         assertEquals(unconverted, snapshot(ACTIVE_PUBLIC).getData());
+    }
+
+    @Test
+    public void reportsAConflictWhenEventDataIsMissing() throws Exception {
+        Map<String, Object> stored = seriesDocument(true);
+        stored.remove("eventData");
+        db.document(ACTIVE_PUBLIC).set(stored).get();
+
+        expectConflict(edit(1L, null, null, null, null), "not converted");
+        assertEquals(stored, snapshot(ACTIVE_PUBLIC).getData());
+
+        stored.remove("schedule");
+        db.document(ACTIVE_PUBLIC).set(stored).get();
+
+        expectConflict(edit(1L, null, null, null, null), "not converted");
+        assertEquals(stored, snapshot(ACTIVE_PUBLIC).getData());
     }
 
     @Test
@@ -292,13 +333,31 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     @Test
-    public void rejectsBaseEventTimesWithoutWriting() throws Exception {
+    public void keepsEditedBaseTimesAndProjectsDatesUsingTheNewDeadlineOffset() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        String end = "2027-01-04T10:30:00Z";
+        String deadline = "2027-01-04T07:00:00Z";
+
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
+                "18:30", null, null, null, null, Map.of("endDate", end, "registrationDeadline", deadline)));
+
+        DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), saved.getTimestamp("eventData.startDate"));
+        assertEquals(Timestamp.parseTimestamp(end), saved.getTimestamp("eventData.endDate"));
+        assertEquals(Timestamp.parseTimestamp(deadline), saved.getTimestamp("eventData.registrationDeadline"));
+        assertEquals(List.of(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"),
+                Timestamp.parseTimestamp("2027-01-11T07:30:00Z"), Timestamp.parseTimestamp("2027-01-25T07:30:00Z")),
+                saved.get("recurrenceData.allRecurrences"));
+    }
+
+    @Test
+    public void rejectsBaseStartDateWithoutWriting() throws Exception {
         Map<String, Object> stored = seriesDocument(true);
         db.document(ACTIVE_PUBLIC).set(stored).get();
 
         try {
-            save(edit(1L, null, null, null, Map.of("endDate", Timestamp.parseTimestamp("2027-01-04T10:30:00Z"))));
-            fail("The edit changed the base end time");
+            save(edit(1L, null, null, null, Map.of("startDate", "2027-01-04T10:30:00Z")));
+            fail("The edit changed the base start time");
         } catch (IllegalArgumentException expected) {
             assertEquals(stored, snapshot(ACTIVE_PUBLIC).getData());
         }
@@ -340,6 +399,16 @@ public class RecurrenceSeriesEditIntegrationTest {
 
     private static DocumentSnapshot snapshot(String path) throws Exception {
         return db.document(path).get().get();
+    }
+
+    private static EventTicketType generalAdmissionTicket() {
+        EventTicketType ticket = new EventTicketType();
+        ticket.setId(TICKET_ID);
+        ticket.setName(EventTicketTypeService.GENERAL_TICKET_TYPE_NAME);
+        ticket.setPrice(1000);
+        ticket.setCapacity(10);
+        ticket.setVacancy(10);
+        return ticket;
     }
 
     private static Map<String, Object> seriesDocument(boolean active) {

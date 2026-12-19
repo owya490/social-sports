@@ -98,14 +98,18 @@ public class EventTicketTypeService {
             return Optional.empty();
         }
         EventTicketType ticketType = event.getEventTicketTypes().get(eventTicketTypeId);
-        // Inventory writes use the stored ID as one segment in a dotted field path.
-        if (ticketType == null || !eventTicketTypeId.equals(ticketType.getId())
-                || eventTicketTypeId.chars().anyMatch(character -> ".~*/[]".indexOf(character) >= 0)
-                || ticketType.getName() == null || ticketType.getName().isBlank()
-                || ticketType.getPrice() == null || ticketType.getPrice() < 0 || ticketType.getVacancy() == null) {
+        if (!hasPublicSaleFields(eventTicketTypeId, ticketType)) {
             return Optional.empty();
         }
         return Optional.of(toResolved(ticketType, false));
+    }
+
+    static boolean hasPublicSaleFields(String eventTicketTypeId, EventTicketType ticketType) {
+        // Inventory writes use the stored ID as one segment in a dotted field path.
+        return ticketType != null && eventTicketTypeId.equals(ticketType.getId())
+                && eventTicketTypeId.chars().noneMatch(character -> ".~*/[]".indexOf(character) >= 0)
+                && ticketType.getName() != null && !ticketType.getName().isBlank()
+                && ticketType.getPrice() != null && ticketType.getPrice() >= 0 && ticketType.getVacancy() != null;
     }
 
     /**

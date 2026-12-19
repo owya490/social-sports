@@ -6,6 +6,7 @@ import static org.junit.Assert.fail;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -13,12 +14,15 @@ import java.util.Map;
 
 import org.junit.Test;
 
+import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.utils.RecurrenceScheduleTimes;
 
 public class RecurrenceSeriesEditServiceTest {
     private static final Instant NOW = Instant.parse("2027-01-05T14:30:00Z");
@@ -113,7 +117,7 @@ public class RecurrenceSeriesEditServiceTest {
                 List.of("2027-01-08", "2027-01-22"), null, null, null, pattern, null, null, null, null);
 
         assertEquals(Map.of(FUTURE, CREATED, NEW, CANCELLED, "2027-01-08", SCHEDULED, "2027-01-22", SCHEDULED),
-                RecurringEventsService.mergeSeriesDates(stored, request, NOW, Duration.ZERO));
+                merge(stored, request, NOW, Duration.ZERO));
     }
 
     @Test
@@ -145,16 +149,16 @@ public class RecurrenceSeriesEditServiceTest {
 
     @Test
     public void todayUsesTheSeriesZoneAtMidnight() {
-        Instant justBeforePerthMidnight = Instant.parse("2027-01-05T15:59:00Z");
-        Instant perthMidnight = justBeforePerthMidnight.plusSeconds(60);
+        Instant justBeforeSession = Instant.parse("2027-01-05T15:58:59Z");
+        Instant perthMidnight = Instant.parse("2027-01-05T16:00:00Z");
         RecurrenceSchedule stored = schedule(Map.of());
         UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L, List.of(TODAY),
                 null, null, "23:59", null, null, null, null, null);
 
         assertEquals(Map.of(TODAY, SCHEDULED),
-                RecurringEventsService.mergeSeriesDates(stored, request, justBeforePerthMidnight, Duration.ofHours(1)));
+                merge(stored, request, justBeforeSession, Duration.ofHours(1)));
         try {
-            RecurringEventsService.mergeSeriesDates(stored, request, perthMidnight, Duration.ofHours(1));
+            merge(stored, request, perthMidnight, Duration.ofHours(1));
             fail("The edit added a date from the previous day in Perth");
         } catch (IllegalArgumentException expected) {
             assertEquals(Map.of(), stored.getDates());
@@ -168,21 +172,32 @@ public class RecurrenceSeriesEditServiceTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void cannotAddADateAtItsRegistrationDeadline() {
-        RecurringEventsService.mergeSeriesDates(schedule(Map.of()),
+        merge(schedule(Map.of()),
                 request(List.of(TODAY), null, null, "23:00", null), NOW, Duration.ofMinutes(-30));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void cannotRestoreADateAfterItsDeadline() {
-        RecurringEventsService.mergeSeriesDates(schedule(Map.of(TODAY, CANCELLED)),
-                request(null, null, List.of(TODAY), "22:00", null), NOW, Duration.ZERO);
+        merge(schedule(Map.of(TODAY, CANCELLED)),
+                request(null, null, List.of(TODAY), "23:00", null), NOW, Duration.ofHours(-1));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void cannotAddADateAtItsStartWithAnOpenDeadline() {
+        merge(schedule(Map.of()), request(List.of(TODAY), null, null, "22:30", null), NOW, Duration.ofHours(1));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void cannotRestoreADateAfterItsStartWithAnOpenDeadline() {
+        merge(schedule(Map.of(TODAY, CANCELLED)),
+                request(null, null, List.of(TODAY), "22:00", null), NOW, Duration.ofHours(1));
     }
 
     @Test
     public void usesTheEditedStartTimeWhenValidatingARestore() {
         RecurrenceSchedule stored = schedule(Map.of(TODAY, CANCELLED)).toBuilder().startTime("22:00").build();
 
-        assertEquals(Map.of(TODAY, SCHEDULED), RecurringEventsService.mergeSeriesDates(stored,
+        assertEquals(Map.of(TODAY, SCHEDULED), merge(stored,
                 request(null, null, List.of(TODAY), "23:00", null), NOW, Duration.ZERO));
     }
 
@@ -201,32 +216,35 @@ public class RecurrenceSeriesEditServiceTest {
         merge(Map.of(), null, Collections.singletonList(null), null);
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void rejectsNullReservedSlotEntries() {
-        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L, null, null, null,
-                null, null, null, null, Collections.singletonList(null), null);
-
-        RecurringEventsService.mergeSeriesDates(schedule(Map.of()), request, NOW, Duration.ZERO);
+    @Test
+    public void rejectsInvalidReservedSlots() {
+        for (ReservedSlot slot : Arrays.asList(null, new ReservedSlot("player@example.com", " ", 1),
+                new ReservedSlot(" ", "Player", 1), new ReservedSlot("player@example.com", "Player", 0),
+                new ReservedSlot("player@example.com", "Player", null))) {
+            UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L, null, null, null,
+                    null, null, null, null, Collections.singletonList(slot), null);
+            assertInvalidEdit(() -> merge(schedule(Map.of()), request, NOW, Duration.ZERO), "Accepted slot " + slot);
+        }
     }
 
     @Test
     public void requiresStrictHourAndMinute() {
         for (String invalid : List.of("9:00", "09:0", "09:00:00", "24:00", "13:60", "09:00Z")) {
-            assertInvalidEdit(() -> RecurringEventsService.mergeSeriesDates(schedule(Map.of()),
+            assertInvalidEdit(() -> merge(schedule(Map.of()),
                     request(null, null, null, invalid, null), NOW, Duration.ZERO), "Accepted start time " + invalid);
         }
-        assertEquals(Map.of(), RecurringEventsService.mergeSeriesDates(schedule(Map.of()),
+        assertEquals(Map.of(), merge(schedule(Map.of()),
                 request(null, null, null, "00:00", null), NOW, Duration.ZERO));
     }
 
     @Test
     public void createDaysBeforeMustBeBetweenZeroAnd365() {
         for (int invalid : List.of(-1, 366)) {
-            assertInvalidEdit(() -> RecurringEventsService.mergeSeriesDates(schedule(Map.of()),
+            assertInvalidEdit(() -> merge(schedule(Map.of()),
                     request(null, null, null, null, invalid), NOW, Duration.ZERO), "Accepted createDaysBefore " + invalid);
         }
         for (int valid : List.of(0, 365)) {
-            assertEquals(Map.of(), RecurringEventsService.mergeSeriesDates(schedule(Map.of()),
+            assertEquals(Map.of(), merge(schedule(Map.of()),
                     request(null, null, null, null, valid), NOW, Duration.ZERO));
         }
     }
@@ -242,8 +260,16 @@ public class RecurrenceSeriesEditServiceTest {
 
     private static Map<String, RecurrenceDate> merge(Map<String, RecurrenceDate> dates, List<String> scheduled,
             List<String> cancel, List<String> restore) {
-        return RecurringEventsService.mergeSeriesDates(schedule(dates), request(scheduled, cancel, restore, null, null),
-                NOW, Duration.ZERO);
+        return merge(schedule(dates), request(scheduled, cancel, restore, null, null), NOW, Duration.ZERO);
+    }
+
+    private static Map<String, RecurrenceDate> merge(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
+            Instant now, Duration offset) {
+        NewEventData baseEvent = new NewEventData();
+        Instant baseStart = RecurrenceScheduleTimes.startInstant(stored, LocalDate.parse(TODAY));
+        baseEvent.setStartDate(RecurrenceScheduleTimes.toTimestamp(baseStart));
+        baseEvent.setRegistrationDeadline(RecurrenceScheduleTimes.toTimestamp(baseStart.plus(offset)));
+        return RecurringEventsService.mergeSeriesSchedule(stored, request, now, baseEvent, null).getDates();
     }
 
     private static RecurrenceSchedule schedule(Map<String, RecurrenceDate> dates) {
