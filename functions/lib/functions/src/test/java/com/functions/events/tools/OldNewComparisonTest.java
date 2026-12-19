@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.Test;
 
@@ -45,6 +46,11 @@ public class OldNewComparisonTest {
         assertEquals(Instant.parse("2027-04-05T09:00:00Z"), april.newStart());
         assertTrue(april.within90Days());
         assertFalse(diff(result, "2027-07-05", DiffType.DST_TIME_CHANGE).within90Days());
+
+        Comparison firstRun = compare(series, Instant.parse("2027-04-03T00:00:00Z"), Map.of());
+        DateDiff firstRunApril = diff(firstRun, "2027-04-05", DiffType.OPENS_AT_FIRST_RUN);
+        assertEquals(Set.of(DiffType.DST_TIME_CHANGE, DiffType.OPENS_AT_FIRST_RUN), firstRunApril.types());
+        assertTrue(firstRunApril.within90Days());
     }
 
     @Test

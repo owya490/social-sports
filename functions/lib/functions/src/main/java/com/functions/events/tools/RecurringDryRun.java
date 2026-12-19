@@ -54,6 +54,7 @@ public final class RecurringDryRun {
     private static final String EMULATOR_HOST = "FIRESTORE_EMULATOR_HOST";
     private static final String KEY_FILE = "RECURRING_DRY_RUN_KEY_FILE";
     private static final String ACCESS_TOKEN = "RECURRING_DRY_RUN_ACCESS_TOKEN";
+    private static final String EXPECTED_SA = "RECURRING_DRY_RUN_EXPECTED_SA";
     private static final String ADC_KEY_FILE = "GOOGLE_APPLICATION_CREDENTIALS";
     private static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final Pattern DATE_KEY = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
@@ -117,6 +118,7 @@ public final class RecurringDryRun {
             err.println(e.getMessage());
             err.println("Usage: ./recurringDryRun.sh --project <id> --out <dir> [--now <ISO instant>]"
                     + " [--cutover-date YYYY-MM-DD]");
+            err.println("For production, set " + ACCESS_TOKEN + " and " + EXPECTED_SA + ".");
             return 2;
         }
 
@@ -206,7 +208,7 @@ public final class RecurringDryRun {
             if (env.containsKey(KEY_FILE)) {
                 throw new IllegalStateException("Unset RECURRING_DRY_RUN_KEY_FILE for production.");
             }
-            prodGuard.check(token);
+            prodGuard.check(token, env.get(EXPECTED_SA));
         }
         GoogleCredentials credentials;
         if (env.containsKey(KEY_FILE)) {
@@ -278,7 +280,6 @@ public final class RecurringDryRun {
         ids.addAll(unreadablePaths.keySet());
         ids.addAll(invariant.series().keySet());
         for (String id : ids) {
-            String reportId = safeId(id);
             SeriesResult result = invariant.series().get(id);
             List<SeriesCopy> copies = snapshot.series().getOrDefault(id, List.of());
             Set<String> seriesPaths = new TreeSet<>(unreadablePaths.getOrDefault(id, Set.of()));
@@ -302,6 +303,7 @@ public final class RecurringDryRun {
                 case NOT_CONVERTED -> State.NOT_CONVERTED;
                 case MISSING -> State.MISSING;
             };
+            String reportId = state == State.MISSING ? hashedId(id) : safeId(id);
             states.merge(state.name(), 1, Integer::sum);
 
             HoldReason reason = state == State.HELD ? result.holdReason() : null;
@@ -452,7 +454,7 @@ public final class RecurringDryRun {
     }
 
     private static Violation safeViolation(Violation violation) {
-        String detail = switch (violation.rule()) {
+        String detail = violation.reportDetail() != null ? violation.reportDetail() : switch (violation.rule()) {
             case SCHEDULE_VALID -> "The series schedule is invalid";
             case ONE_LIVE_SESSION_PER_DATE -> "More than one live session is on the same date";
             case CREATED_DATE_HAS_SESSION -> "A session and its date entry do not match";
@@ -477,7 +479,11 @@ public final class RecurringDryRun {
     }
 
     private static String safeId(String id) {
-        return REPORT_ID.matcher(id).matches() ? id : "id-" + RecurrenceSnapshotLoader.hashId(id);
+        return REPORT_ID.matcher(id).matches() ? id : hashedId(id);
+    }
+
+    private static String hashedId(String id) {
+        return "id-" + RecurrenceSnapshotLoader.hashId(id);
     }
 
     private static String safeTime(String time) {

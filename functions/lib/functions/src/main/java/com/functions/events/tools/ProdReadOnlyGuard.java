@@ -8,12 +8,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 final class ProdReadOnlyGuard {
-    private static final String REFUSAL = "Production requires a valid access token from a readonly service account.";
+    private static final String REFUSAL = "Production requires a valid access token from the specified readonly service account.";
     private static final String PROD_SERVICE_ACCOUNT_SUFFIX = "@socialsportsprod.iam.gserviceaccount.com";
     private final TokenInfoClient client;
 
@@ -29,9 +30,12 @@ final class ProdReadOnlyGuard {
         this.client = client;
     }
 
-    void check(String accessToken) {
+    void check(String accessToken, String expectedServiceAccount) {
         if (accessToken == null || accessToken.isBlank()) {
             throw new IllegalStateException("Set RECURRING_DRY_RUN_ACCESS_TOKEN for production.");
+        }
+        if (expectedServiceAccount == null || expectedServiceAccount.isBlank()) {
+            throw new IllegalStateException("Set RECURRING_DRY_RUN_EXPECTED_SA for production.");
         }
 
         JsonNode info;
@@ -47,10 +51,11 @@ final class ProdReadOnlyGuard {
         if (info == null || info.has("error")) {
             throw new IllegalStateException(REFUSAL);
         }
-        String email = info.path("email").asText();
+        String email = info.path("email").asText().toLowerCase(Locale.ROOT);
         JsonNode expires = info.path("expires_in");
         int separator = email.indexOf('@');
-        if (separator < 0 || !email.substring(separator).equals(PROD_SERVICE_ACCOUNT_SUFFIX)
+        if (!email.equals(expectedServiceAccount.toLowerCase(Locale.ROOT))
+                || separator < 0 || !email.substring(separator).equals(PROD_SERVICE_ACCOUNT_SUFFIX)
                 || !email.substring(0, separator).contains("readonly")
                 || !(expires.isTextual() || expires.isIntegralNumber()) || expires.asLong(0) <= 0) {
             throw new IllegalStateException(REFUSAL);

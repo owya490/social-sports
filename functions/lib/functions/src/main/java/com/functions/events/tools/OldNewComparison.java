@@ -137,13 +137,14 @@ public final class OldNewComparison {
                 boolean opensAtFirstRun = !DueRule.createDate(schedule, newDate).isAfter(today);
                 if (!newDate.equals(oldDate) || (!oldCreates && !opensAtFirstRun)) {
                     types.add(DiffType.DATE_CHANGE);
+                } else if (!newStart.truncatedTo(ChronoUnit.SECONDS).equals(oldStart.truncatedTo(ChronoUnit.SECONDS))) {
+                    types.add(DiffType.DST_TIME_CHANGE);
                 }
                 if (opensAtFirstRun) {
                     types.add(DiffType.OPENS_AT_FIRST_RUN);
                 }
                 if (types.isEmpty()) {
-                    types.add(newStart.truncatedTo(ChronoUnit.SECONDS).equals(oldStart.truncatedTo(ChronoUnit.SECONDS))
-                            ? DiffType.SAME : DiffType.DST_TIME_CHANGE);
+                    types.add(DiffType.SAME);
                 }
             } else if (oldCreates) {
                 types.add(switch (status) {

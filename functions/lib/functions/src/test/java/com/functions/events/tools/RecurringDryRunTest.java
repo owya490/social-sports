@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -36,6 +38,7 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.tools.ProdReadOnlyGuard.TokenInfoClient;
+import com.functions.events.tools.ReadOnlyFirestore.Document;
 import com.functions.events.tools.RecurrenceSnapshotLoader.Loaded;
 import com.functions.events.verification.RecurrenceSnapshot;
 import com.functions.events.verification.RecurrenceSnapshot.CustomLink;
@@ -90,6 +93,12 @@ public class RecurringDryRunTest {
     }
 
     @Test
+    public void refusesProductionWithoutExpectedServiceAccount() {
+        assertRefused(args(PROD), Map.of("RECURRING_DRY_RUN_ACCESS_TOKEN", "test-token"),
+                "Set RECURRING_DRY_RUN_EXPECTED_SA for production.");
+    }
+
+    @Test
     public void refusesApplicationCredentialsForEveryProject() {
         Map<String, String> env = Map.of("GOOGLE_APPLICATION_CREDENTIALS", "");
         assertRefused(args(PROD), env, "Unset GOOGLE_APPLICATION_CREDENTIALS");
@@ -118,22 +127,40 @@ public class RecurringDryRunTest {
         Path dir = temp.newFolder().toPath();
         List<String> args = List.of("--project", DEV, "--out", dir.toString(), "--now", "2026-12-19T13:00:00Z");
         Map<String, String> env = Map.of("RECURRING_DRY_RUN_ACCESS_TOKEN", "test-token");
+        Timestamp start = Timestamp.parseTimestamp("2026-12-21T08:00:00Z");
+        NewEventData event = new NewEventData();
+        event.setLocation("Sydney NSW 2000, Australia");
+        event.setStartDate(start);
+        event.setEndDate(Timestamp.parseTimestamp("2026-12-21T09:00:00Z"));
+        event.setRegistrationDeadline(start);
+        RecurrenceData recurrence = RecurrenceData.builder().createDaysBefore(2).recurrenceEnabled(true)
+                .frequency(RecurrenceData.Frequency.WEEKLY).allRecurrences(List.of(start)).build();
+        Document document = mock(Document.class);
+        when(document.id()).thenReturn("series");
+        when(document.template()).thenReturn(RecurrenceTemplate.builder()
+                .eventData(event).recurrenceData(recurrence).build());
         Function<FirestoreOptions, ReadOnlyFirestore> connect = options -> {
             assertEquals(DEV, options.getQuotaProjectId());
-            return mock(ReadOnlyFirestore.class);
+            ReadOnlyFirestore firestore = mock(ReadOnlyFirestore.class);
+            when(firestore.stream("RecurringEvents/Active/Public")).thenReturn(Stream.of(document));
+            return firestore;
         };
         Path aggregate = dir.resolve("aggregate.json");
         ObjectMapper mapper = new ObjectMapper();
         try (PrintStream output = new PrintStream(new ByteArrayOutputStream())) {
             assertEquals(0, RecurringDryRun.run(args.toArray(String[]::new), env, output, output,
                     new ProdReadOnlyGuard(), connect));
-            assertEquals("2026-12-20", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
+            JsonNode defaultReport = mapper.readTree(aggregate.toFile());
+            assertEquals("2026-12-20", defaultReport.path("cutoverDate").asText());
+            assertEquals(1, defaultReport.at("/diffTypes/MISSED_TO_CANCELLED").asInt(-1));
 
             var explicit = new ArrayList<>(args);
             explicit.addAll(List.of("--cutover-date", "2026-12-17"));
             assertEquals(0, RecurringDryRun.run(explicit.toArray(String[]::new), env, output, output,
                     new ProdReadOnlyGuard(), connect));
             assertEquals("2026-12-17", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
+            JsonNode series = mapper.readTree(dir.resolve("series.json").toFile());
+            assertEquals(1, series.at("/series/dateCounts/SCHEDULED").asInt(-1));
         }
     }
 
@@ -162,7 +189,7 @@ public class RecurringDryRunTest {
         SeriesCopy invalid = new SeriesCopy(StoragePath.INACTIVE_PUBLIC,
                 RecurrenceTemplate.builder().eventData(sydney).recurrenceData(recurrence).build(), null);
         var snapshot = new RecurrenceSnapshot(Map.of("qld", List.of(qld), "invalid", List.of(invalid)), Map.of(),
-                Set.of(), Set.of(), List.of(new CustomLink(event.getOrganiserId(), "link-test", "missing-series", null)));
+                Set.of(), Set.of(), List.of(new CustomLink(event.getOrganiserId(), "link-test", event.getEventLink(), null)));
         Path dir = temp.newFolder().toPath();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
@@ -181,10 +208,11 @@ public class RecurringDryRunTest {
         assertEquals("NO_DAYLIGHT_SAVING", qldReport.path("holdReason").asText());
         assertEquals("QLD", qldReport.path("holdDetail").asText());
         assertEquals("NO_TICKET_TYPE", qldReport.path("reservedSlotProblem").asText());
-        JsonNode missing = mapper.readTree(series).path("missing-series");
+        JsonNode missing = mapper.readTree(series).path("id-" + RecurrenceSnapshotLoader.hashId(event.getEventLink()));
         assertEquals("MISSING", missing.path("state").asText());
         assertTrue(missing.path("paths").isEmpty());
         assertEquals(List.of("CUSTOM_LINK_TARGET"), missing.path("violations").findValuesAsText("rule"));
+        assertEquals("Link names a missing series", missing.at("/violations/0/detail").asText());
         JsonNode aggregateReport = mapper.readTree(aggregate);
         assertEquals("2026-12-19", aggregateReport.path("cutoverDate").asText());
         assertEquals(3, aggregateReport.path("seriesTotal").asInt());
@@ -232,7 +260,7 @@ public class RecurringDryRunTest {
                 "event", new LiveEvent("event", StoragePath.ACTIVE_PUBLIC, start, "series", date),
                 sharedId, new LiveEvent(sharedId, StoragePath.ACTIVE_PUBLIC, Instant.parse("2027-01-18T08:00:00Z"),
                         "other-series", sharedDate)),
-                Set.of(), Set.of(sharedId), List.of());
+                Set.of(), Set.of(sharedId), List.of(new CustomLink(null, "link-test", "series", "private-wrong-slug")));
         Path dir = temp.newFolder().toPath();
 
         RecurringDryRun.writeReport("demo-report", dir, Instant.parse("2026-12-19T00:00:00Z"),
@@ -245,20 +273,20 @@ public class RecurringDryRunTest {
         assertFalse(json.contains(invalidSeriesId));
         assertFalse(json.contains(otherInvalidId));
         assertFalse(json.contains(sharedId));
+        assertFalse(json.contains("private-wrong-slug"));
         JsonNode rows = new ObjectMapper().readTree(json);
         JsonNode result = rows.path("series");
         assertEquals("ALREADY_CONVERTED", result.path("state").asText());
         List<String> details = result.path("violations").findValuesAsText("detail");
-        assertTrue(details.contains("A session and its date entry do not match"));
+        assertTrue(details.contains("Session is missing"));
+        assertTrue(details.contains("More than one series claims the session"));
+        assertTrue(details.contains("Session points to a different series"));
+        assertTrue(details.contains("Link points to the wrong session"));
         assertTrue(details.contains("More than one live session is on the same date"));
         JsonNode violations = rows.at("/id-ed1ceba1e289/violations");
         assertEquals(2, Collections.frequency(violations.findValuesAsText("rule"), "SCHEDULE_VALID"));
-        violations.forEach(violation -> {
-            assertTrue(violation.path("date").isNull());
-            if ("SCHEDULE_VALID".equals(violation.path("rule").asText())) {
-                assertEquals("The series schedule is invalid", violation.path("detail").asText());
-            }
-        });
+        assertTrue(violations.findValuesAsText("detail").containsAll(List.of("Date key is invalid", "Date status is missing")));
+        violations.forEach(violation -> assertTrue(violation.path("date").isNull()));
     }
 
     @Test
@@ -291,9 +319,9 @@ public class RecurringDryRunTest {
 
     @Test
     public void refusesToWriteReportsWithDuplicateSeriesKeys() throws Exception {
-        var snapshot = new RecurrenceSnapshot(Map.of(), Map.of(), Set.of(), Set.of(), List.of(
-                new CustomLink("organiser", "link-one", "private-series@example.com", null),
-                new CustomLink("organiser", "link-two", "id-ed1ceba1e289", null)));
+        SeriesCopy copy = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, RecurrenceTemplate.builder().build(), null);
+        var snapshot = new RecurrenceSnapshot(Map.of("id-ed1ceba1e289", List.of(copy)), Map.of(), Set.of(), Set.of(),
+                List.of(new CustomLink("organiser", "link-one", "private-series@example.com", null)));
         Path dir = temp.newFolder().toPath();
 
         try (PrintStream output = new PrintStream(new ByteArrayOutputStream())) {
