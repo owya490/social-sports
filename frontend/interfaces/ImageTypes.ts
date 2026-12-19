@@ -1,6 +1,7 @@
 export enum ImageType {
   THUMBNAIL = "thumbnail",
   IMAGE = "image",
+  PASS = "pass",
   FORM = "form",
   PROFILE_PICTURE = "profile_picture",
 }
@@ -27,7 +28,7 @@ interface TypeConfig {
   defaultAspectRatio: number; // For non-form types
   aspectText: string;
   displayName: string;
-  containerAspect: "aspect-square" | "aspect-video" | "aspect-[5/4]";
+  containerAspect: "aspect-square" | "aspect-video" | "aspect-[5/4]" | "aspect-[4/5]";
   defaultImageWidth: number;
   defaultImageHeight: number;
   title: string;
@@ -79,6 +80,27 @@ export const ImageConfig: Record<ImageType, TypeConfig> = {
     defaultImageHeight: 225,
     title: "Event Images",
     description: "16:9 aspect ratio - Used for event detail pages",
+    supportedTypes: ["image/jpeg", "image/png"],
+  },
+  [ImageType.PASS]: {
+    allowedOrientations: [ImageOrientation.PORTRAIT],
+    orientationConfigs: {
+      [ImageOrientation.PORTRAIT]: {
+        aspectText: "4:5 portrait",
+        aspectRatio: 4 / 5,
+        minCropWidth: 480,
+        minCropHeight: 600,
+        displayWidth: "w-full",
+      },
+    },
+    defaultAspectRatio: 4 / 5,
+    aspectText: "4:5 portrait",
+    displayName: "Pass photo",
+    containerAspect: "aspect-[4/5]",
+    defaultImageWidth: 480,
+    defaultImageHeight: 600,
+    title: "Passes",
+    description: "One photo for all your wallet tickets.",
     supportedTypes: ["image/jpeg", "image/png"],
   },
   [ImageType.FORM]: {

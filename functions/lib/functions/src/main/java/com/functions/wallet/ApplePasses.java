@@ -79,9 +79,17 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
 
     byte[] download(WalletOrder data) throws Exception {
         String firstName = organiserFirstName(data.event().getOrganiserId());
+        var photo = PassPhoto.find(data.event().getOrganiserId());
+        var artwork = photo.flatMap(PassPhoto::artwork);
         Map<String, byte[]> bundle = new LinkedHashMap<>();
         for (int index = 0; index < data.tickets().size(); index++) {
-            byte[] pass = pass(data, index, firstName);
+            var description = description(data, index, firstName);
+            Map<String, byte[]> files = new LinkedHashMap<>();
+            if (artwork.isPresent()) {
+                addPoster(description, data, photo.orElseThrow());
+                files.put("artwork.png", artwork.get());
+            }
+            byte[] pass = pass(description, files);
             if (data.tickets().size() == 1) return pass;
             bundle.put("ticket-" + (index + 1) + ".pkpass", pass);
         }
@@ -101,9 +109,26 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         }
     }
 
-    private byte[] pass(WalletOrder data, int index, String firstName) throws Exception {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("pass.json", JSON.writeValueAsBytes(description(data, index, firstName)));
+    private static void addPoster(Map<String, Object> pass, WalletOrder data, PassPhoto photo) {
+        pass.put("preferredStyleSchemes", List.of("posterEventTicket", "eventTicket"));
+        pass.put("backgroundColor", PassPhoto.rgb(photo.background()));
+        pass.put("foregroundColor", PassPhoto.rgb(photo.foreground()));
+        pass.put("labelColor", PassPhoto.rgb(photo.foreground()));
+        String start = data.start().toInstant().toString();
+        String end = (data.end() == null ? data.expires() : data.end().toInstant()).toString();
+        pass.put("relevantDates", List.of(Map.of("startDate", start, "endDate", end)));
+        var semantics = new LinkedHashMap<String, Object>();
+        semantics.put("eventName", data.event().getName());
+        semantics.put("eventType", "PKEventTypeSports");
+        semantics.put("eventStartDate", start);
+        if (data.end() != null) semantics.put("eventEndDate", end);
+        String location = data.event().getLocation();
+        if (location != null && !location.isBlank()) semantics.put("venueName", shortVenue(location));
+        pass.put("semantics", semantics);
+    }
+
+    private byte[] pass(Map<String, Object> description, Map<String, byte[]> files) throws Exception {
+        files.put("pass.json", JSON.writeValueAsBytes(description));
         for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
             try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
                 files.put(file, resource.readAllBytes());
