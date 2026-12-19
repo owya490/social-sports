@@ -10,16 +10,17 @@ import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDiffInput } from "./seriesSchedule";
 
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
+  paused: boolean;
   saving?: boolean;
   onConfirm: () => void;
   onBack: () => void;
   onCancelSession: (date: RecurrenceDateKey, eventId: EventId) => void;
 };
 
-function OpensImmediatelyLabel() {
+function CreatedImmediatelyLabel({ paused }: { paused: boolean }) {
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-foreground font-sans">
-      Opens for booking immediately
+      {paused ? "Created immediately, bookings paused" : "Opens for booking immediately"}
     </span>
   );
 }
@@ -36,9 +37,17 @@ function DiffSection({ title, count, children }: { title: string; count: number;
   );
 }
 
-export function SeriesSaveDiff({ saving = false, onConfirm, onBack, onCancelSession, ...input }: SeriesSaveDiffProps) {
+export function SeriesSaveDiff({
+  paused,
+  saving = false,
+  onConfirm,
+  onBack,
+  onCancelSession,
+  ...input
+}: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
-  const unchangedOpening = [...diff.opensImmediately].filter((date) => !diff.added.includes(date)).sort();
+  const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
+  const { createDaysBefore } = input.after;
 
   return (
     <div className="space-y-6">
@@ -66,12 +75,19 @@ export function SeriesSaveDiff({ saving = false, onConfirm, onBack, onCancelSess
         </p>
       ) : null}
 
+      {createDaysBefore !== input.before.createDaysBefore ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          Sessions are created {createDaysBefore} {createDaysBefore === 1 ? "day" : "days"} before instead of{" "}
+          {input.before.createDaysBefore}.
+        </p>
+      ) : null}
+
       {diff.added.length > 0 ? (
         <DiffSection title="Dates added" count={diff.added.length}>
           {diff.added.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              {diff.opensImmediately.has(date) ? <OpensImmediatelyLabel /> : null}
+              {diff.createdImmediately.has(date) ? <CreatedImmediatelyLabel paused={paused} /> : null}
             </li>
           ))}
         </DiffSection>
@@ -87,12 +103,15 @@ export function SeriesSaveDiff({ saving = false, onConfirm, onBack, onCancelSess
         </DiffSection>
       ) : null}
 
-      {unchangedOpening.length > 0 ? (
-        <DiffSection title="Also opens for booking when you save" count={unchangedOpening.length}>
-          {unchangedOpening.map((date) => (
+      {unchangedDueDates.length > 0 ? (
+        <DiffSection
+          title={paused ? "Also created when you save" : "Also opens for booking when you save"}
+          count={unchangedDueDates.length}
+        >
+          {unchangedDueDates.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              <OpensImmediatelyLabel />
+              <CreatedImmediatelyLabel paused={paused} />
             </li>
           ))}
         </DiffSection>
@@ -109,6 +128,7 @@ export function SeriesSaveDiff({ saving = false, onConfirm, onBack, onCancelSess
                 label="Cancel session"
                 ariaLabel={`Cancel the session on ${formatSeriesDate(date, "long")}`}
                 tone="danger"
+                disabled={saving}
                 onClick={() => onCancelSession(date, eventId)}
               />
             </li>

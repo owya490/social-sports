@@ -9,10 +9,10 @@ import {
   addDays,
   addMonthsClamped,
   countScheduledDates,
+  createsSessionImmediately,
   dateKeyInTimeZone,
   dayOfWeek,
   MAX_SCHEDULED_DATES,
-  opensForBookingImmediately,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
 
@@ -24,7 +24,7 @@ export type SeriesSession = {
 
 /**
  * - `scheduled`: the cron creates the session on its create date.
- * - `notCreated`: a scheduled date that has passed without a session.
+ * - `notCreated`: the registration deadline passed before a session was created.
  * - `created`: the session exists.
  * - `cancelled`: cancelled before a session existed, so it can be undone.
  * - `deleted`: the session was deleted, which cannot be undone.
@@ -42,10 +42,21 @@ export type SeriesDateEntry = {
   sessionDate: RecurrenceDateKey | null;
 };
 
-export function seriesDateKind(
+function registrationDeadline(
+  date: RecurrenceDateKey,
+  schedule: RecurrenceSchedule,
+  registrationDeadlineBeforeStartMs: number
+): Date {
+  const start = sessionStartInstant(date, schedule.startTime, schedule.timeZone);
+  return new Date(start.getTime() - registrationDeadlineBeforeStartMs);
+}
+
+function seriesDateKind(
   date: RecurrenceDateKey,
   value: RecurrenceDate,
-  today: RecurrenceDateKey
+  schedule: RecurrenceSchedule,
+  registrationDeadlineBeforeStartMs: number,
+  now: Date
 ): SeriesDateKind {
   switch (value.status) {
     case RecurrenceDateStatus.CREATED:
@@ -53,12 +64,10 @@ export function seriesDateKind(
     case RecurrenceDateStatus.CANCELLED:
       return value.eventId ? "deleted" : "cancelled";
     default:
-      return date < today ? "notCreated" : "scheduled";
+      return registrationDeadline(date, schedule, registrationDeadlineBeforeStartMs).getTime() <= now.getTime()
+        ? "notCreated"
+        : "scheduled";
   }
-}
-
-export function canCancelDate(entry: SeriesDateEntry): boolean {
-  return entry.kind === "scheduled";
 }
 
 export function canUndoCancel(entry: SeriesDateEntry, today: RecurrenceDateKey): boolean {
@@ -69,21 +78,17 @@ export function seriesToday(schedule: RecurrenceSchedule, now: Date): Recurrence
   return dateKeyInTimeZone(now, schedule.timeZone);
 }
 
-/**
- * The series dates in date order. "Today" is the date in the series time zone, because a date key is a date
- * in that zone.
- */
 export function buildSeriesDateEntries(
   schedule: RecurrenceSchedule,
   sessions: SeriesSession[],
+  registrationDeadlineBeforeStartMs: number,
   now: Date
 ): SeriesDateEntry[] {
-  const today = seriesToday(schedule, now);
   const sessionsById = new Map(sessions.map((session) => [session.eventId, session]));
   return Object.entries(schedule.dates)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, value]) => {
-      const kind = seriesDateKind(date, value, today);
+      const kind = seriesDateKind(date, value, schedule, registrationDeadlineBeforeStartMs, now);
       const eventId = value.eventId ?? null;
       const session = kind === "created" && eventId ? (sessionsById.get(eventId) ?? null) : null;
       const sessionDate = session ? dateKeyInTimeZone(session.start, schedule.timeZone) : null;
@@ -106,10 +111,6 @@ export function monthGridDates(month: string): RecurrenceDateKey[] {
     dates.push(date);
   }
   return dates;
-}
-
-export function shiftMonth(month: string, months: number): string {
-  return addMonthsClamped(`${month}-01`, months).slice(0, 7);
 }
 
 const DATE_FORMATS = {
@@ -152,9 +153,9 @@ export type SeriesScheduleDiff = {
   added: RecurrenceDateKey[];
   removed: RecurrenceDateKey[];
   /**
-   * Every scheduled date that the save publishes at once, whether or not the edit added it.
+   * Includes existing dates because a lead-time change can make them due.
    */
-  opensImmediately: Set<RecurrenceDateKey>;
+  createdImmediately: Set<RecurrenceDateKey>;
   createdOutsidePattern: CreatedDateOutsidePattern[];
   startTimeChanged: boolean;
   scheduledCount: number;
@@ -196,17 +197,16 @@ export function diffSeriesSchedule({
   const added = keys.filter((date) => isScheduled(after.dates[date]) && !isScheduled(before.dates[date]));
   const removed = keys.filter((date) => isScheduled(before.dates[date]) && !isScheduled(after.dates[date]));
 
-  const opensImmediately = new Set(
+  const createdImmediately = new Set(
     keys.filter((date) => {
       if (!isScheduled(after.dates[date])) {
         return false;
       }
-      const start = sessionStartInstant(date, after.startTime, after.timeZone);
-      return opensForBookingImmediately({
+      return createsSessionImmediately({
         date,
         createDaysBefore: after.createDaysBefore,
         recurrenceEnabled,
-        registrationDeadline: new Date(start.getTime() - registrationDeadlineBeforeStartMs),
+        registrationDeadline: registrationDeadline(date, after, registrationDeadlineBeforeStartMs),
         now,
       });
     })
@@ -231,7 +231,7 @@ export function diffSeriesSchedule({
   return {
     added,
     removed,
-    opensImmediately,
+    createdImmediately,
     createdOutsidePattern,
     startTimeChanged,
     scheduledCount,

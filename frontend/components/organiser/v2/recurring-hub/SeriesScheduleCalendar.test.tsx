@@ -39,6 +39,7 @@ describe("SeriesScheduleCalendar", () => {
     schedule,
     sessions: [{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }],
     month: "2027-03",
+    registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
     // 10:00 on Wednesday 3 March 2027 in Sydney.
     now: new Date("2027-03-02T23:00:00Z"),
     onPrevMonth: jest.fn(),
@@ -74,7 +75,7 @@ describe("SeriesScheduleCalendar", () => {
     renderToStaticMarkup(<SeriesScheduleCalendar {...props} />);
 
     expect(buttons().map(({ ariaLabel }) => ariaLabel)).toEqual([
-      "Delete the session on Monday 1 March 2027",
+      "Delete the session on Tuesday 2 March 2027",
       "Cancel Monday 8 March 2027",
       "Undo cancel for Monday 15 March 2027",
       "Cancel Monday 29 March 2027",
@@ -87,6 +88,14 @@ describe("SeriesScheduleCalendar", () => {
     expect(props.onCancelDate).toHaveBeenCalledWith("2027-03-08");
     expect(props.onUndoCancelDate).toHaveBeenCalledWith("2027-03-15");
     expect(props.onDeleteSession).toHaveBeenCalledWith("2027-03-01", "event-1");
+  });
+
+  it("shows an expired date as not created and offers no cancel action", () => {
+    const expiredSchedule = { ...schedule, startTime: "10:30", dates: { "2027-03-03": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} schedule={expiredSchedule} />);
+
+    expect(markup).toContain('aria-label="Wednesday 3 March 2027, Not created"');
+    expect(actionButton).not.toHaveBeenCalled();
   });
 
   it("offers no delete when the page does not handle it and no actions when read only", () => {

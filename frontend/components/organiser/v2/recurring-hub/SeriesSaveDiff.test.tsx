@@ -49,6 +49,7 @@ describe("SeriesSaveDiff", () => {
     before: schedule,
     after: schedule,
     recurrenceEnabled: true,
+    paused: false,
     registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
     // Sydney has reached 3 March, so a 9 March date is due even though it is still 2 March in UTC.
     now: new Date("2027-03-02T23:00:00Z"),
@@ -96,6 +97,24 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(alsoOpens, "2027-03-15")).toContain("Monday 15 March 2027");
     expect(dateRow(alsoOpens, "2027-03-15")).toContain(opensImmediately);
     expect(markup).not.toContain('aria-label="Dates added"');
+    expect(markup).toContain("Sessions are created 12 days before instead of 6.");
+  });
+
+  it("shows immediate creation for added and unchanged dates when bookings are paused", () => {
+    const after = { ...schedule, createDaysBefore: 12, dates: { ...schedule.dates, "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} paused />);
+
+    const alsoCreated = markup.match(/<section aria-label="Also created when you save">.*?<\/section>/)?.[0] ?? "";
+    expect(dateRow(alsoCreated, "2027-03-15")).toContain("Created immediately, bookings paused");
+    expect(dateRow(markup, "2027-03-09")).toContain("Created immediately, bookings paused");
+    expect(markup).not.toContain(opensImmediately);
+  });
+
+  it("uses singular day when the new lead time is one day", () => {
+    const after = { ...schedule, createDaysBefore: 1 };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
+
+    expect(markup).toContain("Sessions are created 1 day before instead of 6.");
   });
 
   it("shows the new start time for scheduled dates and says published sessions keep their time", () => {
@@ -123,6 +142,7 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(markup, "2027-03-08")).toContain(">Cancel session</button>");
     expect(markup).not.toContain('data-date="2027-03-22"');
     expect(actionButton).toHaveBeenCalledTimes(1);
+    expect(actionButton.mock.calls[0][0].disabled).toBe(false);
     actionButton.mock.calls[0][0].onClick();
     expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-08", eventId);
   });
@@ -157,12 +177,19 @@ describe("SeriesSaveDiff", () => {
     expect(backButton.mock.calls[0][0].disabled).toBe(false);
   });
 
-  it("disables Save and Back while saving", () => {
-    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} saving />);
+  it("disables Save, Back and Cancel session while saving", () => {
+    const before = {
+      ...schedule,
+      dates: { "2027-03-08": { status: RecurrenceDateStatus.CREATED, eventId: "event-8" as EventId } },
+    };
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-15"]} saving />
+    );
 
     expect(markup).toContain("Saving…");
     expect(saveButton.mock.calls[0][0].disabled).toBe(true);
     expect(backButton.mock.calls[0][0].disabled).toBe(true);
+    expect(markup).toMatch(/<button[^>]*\bdisabled=""[^>]*>Cancel session<\/button>/);
   });
 
   it("says when the save does not change any dates", () => {

@@ -7,7 +7,6 @@ import Link from "next/link";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import {
   buildSeriesDateEntries,
-  canCancelDate,
   canUndoCancel,
   formatSeriesDate,
   formatSeriesTime,
@@ -26,6 +25,7 @@ export type SeriesScheduleCalendarProps = {
    * The month to show, formatted as YYYY-MM.
    */
   month: string;
+  registrationDeadlineBeforeStartMs: number;
   now: Date;
   readOnly?: boolean;
   onPrevMonth: () => void;
@@ -120,7 +120,7 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {canCancelDate(entry) ? (
+          {entry.kind === "scheduled" ? (
             <SeriesDateActionButton
               label="Cancel date"
               ariaLabel={`Cancel ${longDate}`}
@@ -137,7 +137,7 @@ function DateRow({
           {sessionId && onDeleteSession ? (
             <SeriesDateActionButton
               label="Delete session"
-              ariaLabel={`Delete the session on ${longDate}`}
+              ariaLabel={`Delete the session on ${formatSeriesDate(entry.sessionDate ?? entry.date, "long")}`}
               tone="danger"
               onClick={() => onDeleteSession(entry.date, sessionId)}
             />
@@ -154,6 +154,7 @@ export function SeriesScheduleCalendar({
   schedule,
   sessions,
   month,
+  registrationDeadlineBeforeStartMs,
   now,
   readOnly = false,
   onPrevMonth,
@@ -164,7 +165,7 @@ export function SeriesScheduleCalendar({
   onDeleteSession,
 }: SeriesScheduleCalendarProps) {
   const today = seriesToday(schedule, now);
-  const entries = buildSeriesDateEntries(schedule, sessions, now);
+  const entries = buildSeriesDateEntries(schedule, sessions, registrationDeadlineBeforeStartMs, now);
   const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]));
   const monthEntries = entries.filter((entry) => entry.date.startsWith(`${month}-`));
   const gridDates = monthGridDates(month);

@@ -7,7 +7,6 @@ import {
   formatSeriesDate,
   monthGridDates,
   SeriesScheduleDiffInput,
-  shiftMonth,
 } from "./seriesSchedule";
 
 const scheduled: RecurrenceDate = { status: RecurrenceDateStatus.SCHEDULED, eventId: null };
@@ -35,6 +34,7 @@ function schedule(
 
 // 10:00 on Wednesday 3 March 2027 in Sydney.
 const now = new Date("2027-03-02T23:00:00Z");
+const oneHourMs = 60 * 60 * 1000;
 
 describe("buildSeriesDateEntries", () => {
   it("sorts dates and tells scheduled, past, created, cancelled and deleted dates apart", () => {
@@ -48,6 +48,7 @@ describe("buildSeriesDateEntries", () => {
         "2027-02-22": cancelled,
       }),
       [],
+      oneHourMs,
       now
     );
 
@@ -64,7 +65,22 @@ describe("buildSeriesDateEntries", () => {
     ]);
   });
 
-  it("uses the series time zone for today and for a moved session", () => {
+  it.each([
+    ["2027-03-02T23:00:00Z", "notCreated"],
+    ["2027-03-02T22:30:00Z", "notCreated"],
+    ["2027-03-02T22:29:00Z", "scheduled"],
+  ])("marks a date %s as %s for a 09:30 Sydney deadline", (instant, kind) => {
+    const entries = buildSeriesDateEntries(
+      schedule({ "2027-03-03": scheduled }, { startTime: "10:30" }),
+      [],
+      oneHourMs,
+      new Date(instant)
+    );
+
+    expect(entries[0].kind).toBe(kind);
+  });
+
+  it("uses the series time zone for deadlines and moved sessions", () => {
     const sessions = [
       { eventId: "event-1" as EventId, name: "Badminton", start: new Date("2027-03-01T11:00:00Z") },
       { eventId: "event-2" as EventId, name: "Badminton", start: new Date("2027-03-09T11:00:00Z") },
@@ -78,6 +94,7 @@ describe("buildSeriesDateEntries", () => {
         }
       ),
       sessions,
+      oneHourMs,
       now
     );
 
@@ -108,11 +125,6 @@ describe("month grid", () => {
     expect(dates[dates.length - 1]).toBe(last);
   });
 
-  it("moves between months across a year end", () => {
-    expect(shiftMonth("2027-12", 1)).toBe("2028-01");
-    expect(shiftMonth("2027-01", -1)).toBe("2026-12");
-  });
-
   it("formats a date key without the browser time zone", () => {
     expect(formatSeriesDate("2027-02-22", "short")).toBe("Mon 22 Feb");
     expect(formatSeriesDate("2027-02-22", "long")).toBe("Monday 22 February 2027");
@@ -130,7 +142,7 @@ describe("diffSeriesSchedule", () => {
     before,
     after: before,
     recurrenceEnabled: true,
-    registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
+    registrationDeadlineBeforeStartMs: oneHourMs,
     now,
     ...overrides,
   });
@@ -139,7 +151,7 @@ describe("diffSeriesSchedule", () => {
     expect(diffSeriesSchedule(input({}))).toMatchObject({ added: [], removed: [], hasChanges: false });
   });
 
-  it("lists added, restored, removed and cancelled dates and the dates that open at once", () => {
+  it("lists added, restored, removed and cancelled dates and the sessions created immediately", () => {
     const diff = diffSeriesSchedule(
       input({
         after: schedule({
@@ -154,18 +166,18 @@ describe("diffSeriesSchedule", () => {
 
     expect(diff.added).toEqual(["2027-03-09", "2027-03-22", "2027-04-05"]);
     expect(diff.removed).toEqual(["2027-03-08", "2027-03-15"]);
-    expect([...diff.opensImmediately]).toEqual(["2027-03-09"]);
+    expect([...diff.createdImmediately]).toEqual(["2027-03-09"]);
     expect(diff.hasChanges).toBe(true);
   });
 
-  it("shows no date as opening at once while the series does not create sessions", () => {
+  it("shows no immediate creation while the series does not create sessions", () => {
     const diff = diffSeriesSchedule(input({ after: schedule({ "2027-03-04": scheduled }), recurrenceEnabled: false }));
 
     expect(diff.added).toEqual(["2027-03-04"]);
-    expect(diff.opensImmediately.size).toBe(0);
+    expect(diff.createdImmediately.size).toBe(0);
   });
 
-  it("opens existing dates at once when the create days grow, and not a date whose deadline passed", () => {
+  it("shows existing dates due after a lead-time increase and skips expired dates", () => {
     const after = schedule(
       { "2027-03-03": scheduled, "2027-03-08": scheduled, "2027-03-15": scheduled },
       {
@@ -176,7 +188,7 @@ describe("diffSeriesSchedule", () => {
 
     const diff = diffSeriesSchedule(input({ before: { ...after, createDaysBefore: 6, startTime: "19:00" }, after }));
 
-    expect([...diff.opensImmediately]).toEqual(["2027-03-08", "2027-03-15"]);
+    expect([...diff.createdImmediately]).toEqual(["2027-03-08", "2027-03-15"]);
     expect(diff.startTimeChanged).toBe(true);
     expect(diff.hasChanges).toBe(true);
   });
