@@ -469,9 +469,12 @@ public final class RecurrenceInvariantCheck {
         for (String key : union(storedPast.keySet(), expected.pastRecurrences().keySet())) {
             String stored = storedPast.get(key);
             String wanted = expected.pastRecurrences().get(key);
-            if (!Objects.equals(stored, wanted)) {
+            // The old cron skips a key that is present, even with no event ID.
+            if (storedPast.containsKey(key) != expected.pastRecurrences().containsKey(key) || stored == null
+                    || !Objects.equals(stored, wanted)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "pastRecurrences[" + key + "] is " + stored + ", expected " + wanted));
+                        "pastRecurrences[" + key + "] is " + describe(storedPast, key) + ", expected "
+                                + describe(expected.pastRecurrences(), key)));
             }
         }
 
@@ -541,7 +544,7 @@ public final class RecurrenceInvariantCheck {
         Set<String> targets = new LinkedHashSet<>();
         targets.add(linkTarget(sessions, from));
         for (LiveEvent session : sessions) {
-            if (session.startDate().isAfter(from) && !session.startDate().isAfter(to)) {
+            if (!session.startDate().isBefore(from) && !session.startDate().isAfter(to)) {
                 targets.add(linkTarget(sessions, session.startDate().plusNanos(1)));
             }
         }
@@ -570,6 +573,10 @@ public final class RecurrenceInvariantCheck {
         } catch (DateTimeException e) {
             return null;
         }
+    }
+
+    private static String describe(Map<String, String> pastRecurrences, String key) {
+        return pastRecurrences.containsKey(key) ? String.valueOf(pastRecurrences.get(key)) : "absent";
     }
 
     private static Instant toInstant(Timestamp timestamp) {
