@@ -58,6 +58,7 @@ describe("SeriesSaveDiff", () => {
     before: schedule,
     after: schedule,
     recurrenceEnabled: true,
+    seriesActive: true,
     paused: false,
     registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
     // Sydney has reached 3 March, so a 9 March date is due even though it is still 2 March in UTC.
@@ -172,6 +173,22 @@ describe("SeriesSaveDiff", () => {
     expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-08", eventId);
   });
 
+  it("shows the actual day for a published session moved to today", () => {
+    const eventId = "moved-event" as EventId;
+    const before = {
+      ...schedule,
+      dates: { "2027-03-02": { status: RecurrenceDateStatus.CREATED, eventId } },
+    };
+    const sessionStarts = new Map([[eventId, new Date("2027-03-03T08:00:00Z")]]);
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-10"]} sessionStarts={sessionStarts} />
+    );
+
+    expect(dateRow(markup, "2027-03-03")).toContain("Wed 3 Mar is already published and stays.");
+    actionButton.mock.calls[0][0].onClick();
+    expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-02", eventId);
+  });
+
   it("calls onConfirm and onBack from the enabled buttons", () => {
     const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} />);
 
@@ -223,5 +240,16 @@ describe("SeriesSaveDiff", () => {
 
     expect(dateRow(markup, "2027-03-09")).toContain(opensImmediately);
     expect(markup).not.toContain("This save does not change any dates.");
+  });
+
+  it("does not promise immediate publication when enabling an inactive series without adding dates", () => {
+    const before = { ...schedule, createDaysBefore: 0, dates: { "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={{ ...before, createDaysBefore: 6 }} seriesActive={false} />
+    );
+
+    expect(markup).not.toContain(opensImmediately);
+    expect(markup).toContain("Add or restore a date to create sessions again.");
+    expect(saveButton.mock.calls[0][0].disabled).toBe(false);
   });
 });

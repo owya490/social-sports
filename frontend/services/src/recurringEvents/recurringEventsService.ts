@@ -142,14 +142,6 @@ export async function deleteRecurrenceTemplate(
   return response.recurrenceTemplateId;
 }
 
-export function updateRecurrenceTemplateEventData(
-  recurrenceTemplateId: RecurrenceTemplateId,
-  version: number,
-  eventData: Partial<NewEventData>
-) {
-  return updateRecurrenceTemplate(recurrenceTemplateId, version, { eventData });
-}
-
 export function calculateRecurrenceDates(newRecurrenceFormData: NewRecurrenceFormData, startDate: Timestamp) {
   switch (newRecurrenceFormData.frequency) {
     case Frequency.WEEKLY:

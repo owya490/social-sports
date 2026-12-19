@@ -144,6 +144,7 @@ export function formatStartTime(startTime: string): string {
 export type CreatedDateOutsidePattern = {
   date: RecurrenceDateKey;
   eventId: EventId;
+  sessionDate: RecurrenceDateKey;
 };
 
 export type SeriesScheduleDiff = {
@@ -169,7 +170,9 @@ export type SeriesScheduleDiffInput = {
    */
   patternDates?: RecurrenceDateKey[];
   patternFromDate?: RecurrenceDateKey;
+  sessionStarts?: ReadonlyMap<EventId, Date>;
   recurrenceEnabled: boolean;
+  seriesActive: boolean;
   /**
    * How long before its start each session closes registration, as on the series base event.
    */
@@ -186,7 +189,9 @@ export function diffSeriesSchedule({
   after,
   patternDates,
   patternFromDate,
+  sessionStarts,
   recurrenceEnabled,
+  seriesActive,
   registrationDeadlineBeforeStartMs,
   now,
 }: SeriesScheduleDiffInput): SeriesScheduleDiff {
@@ -194,6 +199,7 @@ export function diffSeriesSchedule({
   const added = keys.filter((date) => isScheduled(after.dates[date]) && !isScheduled(before.dates[date]));
   const removed = keys.filter((date) => isScheduled(before.dates[date]) && !isScheduled(after.dates[date]));
 
+  const generationWillRun = recurrenceEnabled && (seriesActive || added.length > 0);
   const createdImmediately = new Set(
     keys.filter((date) => {
       if (!isScheduled(after.dates[date])) {
@@ -202,7 +208,7 @@ export function diffSeriesSchedule({
       return createsSessionImmediately({
         date,
         createDaysBefore: after.createDaysBefore,
-        recurrenceEnabled,
+        recurrenceEnabled: generationWillRun,
         registrationDeadline: registrationDeadline(date, after, registrationDeadlineBeforeStartMs),
         now,
       });
@@ -214,12 +220,10 @@ export function diffSeriesSchedule({
   const createdOutsidePattern = patternSet
     ? keys.flatMap((date) => {
         const value = after.dates[date];
-        return value?.status === RecurrenceDateStatus.CREATED &&
-          value.eventId &&
-          date >= fromDate &&
-          !patternSet.has(date)
-          ? [{ date, eventId: value.eventId }]
-          : [];
+        if (value?.status !== RecurrenceDateStatus.CREATED || !value.eventId) return [];
+        const start = sessionStarts?.get(value.eventId);
+        const sessionDate = start ? dateKeyInTimeZone(start, after.timeZone) : date;
+        return sessionDate >= fromDate && !patternSet.has(sessionDate) ? [{ date, eventId: value.eventId, sessionDate }] : [];
       })
     : [];
 

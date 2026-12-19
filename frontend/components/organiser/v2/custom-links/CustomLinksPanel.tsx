@@ -6,6 +6,7 @@ import { CustomEventLink, CustomEventLinkType, EMPTY_CUSTOM_EVENT_LINK } from "@
 import { EventData } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { UserData } from "@/interfaces/UserTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   deleteCustomEventLink,
   saveCustomEventLink,
@@ -233,7 +234,7 @@ export const CustomLinksPanel = forwardRef<CustomLinksPanelHandle, CustomLinksPa
       closePanel();
     } catch (error) {
       console.error("Error saving custom event link:", error);
-      setFormError("Could not save this link. Try again.");
+      setFormError(error instanceof ConflictError ? error.message : "Could not save this link. Try again.");
     } finally {
       setSaving(false);
     }

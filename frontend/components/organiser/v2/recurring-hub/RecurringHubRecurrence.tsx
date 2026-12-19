@@ -2,6 +2,7 @@
 
 import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { ReservedSlotsForm } from "@/components/events/create/forms/ReservedSlotsForm";
+import { EventId } from "@/interfaces/EventTypes";
 import { Frequency, RecurrenceDateStatus, RecurrencePattern, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
@@ -22,12 +23,13 @@ const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py
 type Props = {
   template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
   sessions: SeriesSession[];
+  sessionStarts: ReadonlyMap<EventId, Date>;
   capacity: number;
   readOnly: boolean;
   onSave: (version: number, changes: UpdateRecurrenceTemplateData) => Promise<void>;
 };
 
-export function RecurringHubRecurrence({ template, sessions, capacity, readOnly, onSave }: Props) {
+export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave }: Props) {
   const { schedule, eventData, recurrenceData } = template;
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
@@ -148,7 +150,9 @@ export function RecurringHubRecurrence({ template, sessions, capacity, readOnly,
           before={schedule}
           after={draft}
           patternDates={appliedPattern?.dates}
+          sessionStarts={sessionStarts}
           recurrenceEnabled={recurrenceEnabled}
+          seriesActive={eventData.isActive}
           registrationDeadlineBeforeStartMs={deadlineOffset}
           now={now}
           paused={eventData.paused}

@@ -37,12 +37,11 @@ import {
   resolveEventInventory,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
-import { getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
+import { bustOrganiserEventsCache, getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
 import {
   getRecurrenceOverview,
   getRecurrenceTemplate,
   updateRecurrenceTemplate,
-  updateRecurrenceTemplateEventData,
   UpdateRecurrenceTemplateData,
 } from "@/services/src/recurringEvents/recurringEventsService";
 import { useParams, useRouter } from "next/navigation";
@@ -138,17 +137,25 @@ export default function OrganiserRecurringHubV2Page() {
     if (saving.current) throw new Error("A series save is already in progress.");
     saving.current = true;
     try {
-      const result = changes.eventData
-        ? await updateRecurrenceTemplateEventData(recurrenceTemplateId, version, changes.eventData)
-        : await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
+      const result = await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
       try {
         const refreshed = await getRecurrenceTemplate(recurrenceTemplateId);
         if (!refreshed.schedule || refreshed.schedule.version < result.version) {
           throw new Error("The saved version is not available yet.");
         }
+        if (currentSeries.current !== recurrenceTemplateId) return;
+        const hasNewSessions = Object.values(refreshed.schedule.dates).some(({ status, eventId }) =>
+          status === RecurrenceDateStatus.CREATED && eventId && !createdIds.has(eventId)
+        );
+        if (hasNewSessions) {
+          const refreshedEvents = await loadSessions(true);
+          if (!refreshedEvents) {
+            bustOrganiserEventsCache();
+            throw new Error("The saved sessions are not available yet.");
+          }
+          if (currentSeries.current === recurrenceTemplateId) setEvents(refreshedEvents);
+        }
         if (currentSeries.current === recurrenceTemplateId) setTemplate(refreshed);
-        const refreshedEvents = await loadSessions(true);
-        if (currentSeries.current === recurrenceTemplateId && refreshedEvents) setEvents(refreshedEvents);
       } catch (error) {
         logger.warn(`Failed to reload saved series ${recurrenceTemplateId}: ${error}`);
         if (currentSeries.current === recurrenceTemplateId) {
@@ -169,7 +176,8 @@ export default function OrganiserRecurringHubV2Page() {
 
   const saveEventData = (data: Partial<NewEventData>) => {
     if (!schedule) throw new Error("This series is being updated.");
-    return save(schedule.version, { eventData: data });
+    // New sessions still read inventory fields from the base event.
+    return save(schedule.version, { eventData: { ...inventory, ...data } });
   };
 
   const setLocal = <K extends keyof NewEventData,>(key: K, value: NewEventData[K]) => {
@@ -252,6 +260,7 @@ export default function OrganiserRecurringHubV2Page() {
             key={`${recurrenceTemplateId}-${schedule.version}`}
             template={{ ...template, schedule }}
             sessions={sessions}
+            sessionStarts={sessionStarts}
             capacity={inventory.capacity}
             readOnly={readOnly}
             onSave={save}

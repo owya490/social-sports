@@ -86,6 +86,12 @@ export function SeriesSaveDiff({
         </p>
       ) : null}
 
+      {input.recurrenceEnabled && !input.seriesActive && diff.added.length === 0 ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          This series is inactive. Add or restore a date to create sessions again.
+        </p>
+      ) : null}
+
       {diff.added.length > 0 ? (
         <DiffSection title="Dates added" count={diff.added.length}>
           {diff.added.map((date) => (
@@ -123,14 +129,14 @@ export function SeriesSaveDiff({
 
       {diff.createdOutsidePattern.length > 0 ? (
         <DiffSection title="Published sessions outside the new pattern" count={diff.createdOutsidePattern.length}>
-          {diff.createdOutsidePattern.map(({ date, eventId }) => (
-            <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          {diff.createdOutsidePattern.map(({ date, eventId, sessionDate }) => (
+            <li key={date} data-date={sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">
-                {formatSeriesDate(date, "short")} is already published and stays.
+                {formatSeriesDate(sessionDate, "short")} is already published and stays.
               </span>
               {onCancelSession && <SeriesDateActionButton
                 label="Cancel session"
-                ariaLabel={`Cancel the session on ${formatSeriesDate(date, "long")}`}
+                ariaLabel={`Cancel the session on ${formatSeriesDate(sessionDate, "long")}`}
                 tone="danger"
                 disabled={saving || readOnly}
                 onClick={() => onCancelSession(date, eventId)}

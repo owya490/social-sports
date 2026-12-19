@@ -17,7 +17,6 @@ import {
   getRecurrenceOverview,
   getRecurrencePatternLabel,
   updateRecurrenceTemplate,
-  updateRecurrenceTemplateEventData,
 } from "../src/recurringEvents/recurringEventsService";
 import { findRecurrenceTemplateDoc } from "../src/recurringEvents/recurringEventsUtils";
 
@@ -197,16 +196,19 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
-  it("sends only the event patch and the draft version without re-reading the series", async () => {
+  it("sends event and schedule edits together without re-reading the series", async () => {
     const id = "template-1" as RecurrenceTemplateId;
     const error = new Error("Conflict");
     executeGac.mockRejectedValue(error);
 
-    await expect(updateRecurrenceTemplateEventData(id, 6, { paused: true, endDate: date })).rejects.toBe(error);
+    await expect(updateRecurrenceTemplate(id, 6, {
+      eventData: { paused: true, endDate: date },
+      createDaysBefore: 4,
+    })).rejects.toBe(error);
     expect(findTemplate).not.toHaveBeenCalled();
     expect(executeGac).toHaveBeenCalledWith(
       EndpointType.UPDATE_RECURRENCE_TEMPLATE,
-      { recurrenceTemplateId: id, version: 6, eventData: { paused: true, endDate: date.toDate() } },
+      { recurrenceTemplateId: id, version: 6, createDaysBefore: 4, eventData: { paused: true, endDate: date.toDate() } },
       { attachAuth: true }
     );
   });

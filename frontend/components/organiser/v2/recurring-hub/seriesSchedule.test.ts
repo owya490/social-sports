@@ -139,6 +139,7 @@ describe("diffSeriesSchedule", () => {
     before,
     after: before,
     recurrenceEnabled: true,
+    seriesActive: true,
     registrationDeadlineBeforeStartMs: oneHourMs,
     now,
     ...overrides,
@@ -194,6 +195,14 @@ describe("diffSeriesSchedule", () => {
     expect(diff.hasChanges).toBe(true);
   });
 
+  it("includes due dates when an inactive series gains a scheduled date", () => {
+    const after = schedule({ "2027-03-08": scheduled, "2027-03-22": scheduled });
+    const diff = diffSeriesSchedule(input({ after, seriesActive: false }));
+
+    expect(diff.added).toEqual(["2027-03-22"]);
+    expect([...diff.createdImmediately]).toEqual(["2027-03-08"]);
+  });
+
   it("lists created dates outside the new pattern from its start date or today", () => {
     const unchanged = schedule({
       "2027-02-22": created("event-0"),
@@ -203,11 +212,28 @@ describe("diffSeriesSchedule", () => {
     const patternChange = input({ before: unchanged, after: unchanged, patternDates: ["2027-03-03", "2027-03-10"] });
 
     expect(diffSeriesSchedule(patternChange).createdOutsidePattern).toEqual([
-      { date: "2027-03-04", eventId: "event-4" },
-      { date: "2027-03-05", eventId: "event-5" },
+      { date: "2027-03-04", eventId: "event-4", sessionDate: "2027-03-04" },
+      { date: "2027-03-05", eventId: "event-5", sessionDate: "2027-03-05" },
     ]);
     expect(diffSeriesSchedule({ ...patternChange, patternFromDate: "2027-03-05" }).createdOutsidePattern).toEqual([
-      { date: "2027-03-05", eventId: "event-5" },
+      { date: "2027-03-05", eventId: "event-5", sessionDate: "2027-03-05" },
+    ]);
+  });
+
+  it("matches moved sessions to the new pattern by their actual dates", () => {
+    const movedOut = "moved-out" as EventId;
+    const movedIn = "moved-in" as EventId;
+    const unchanged = schedule({ "2027-03-04": created(movedOut), "2027-03-05": created(movedIn) });
+    const sessionStarts = new Map([
+      [movedOut, new Date("2027-03-06T08:00:00Z")],
+      [movedIn, new Date("2027-03-04T08:00:00Z")],
+    ]);
+    const diff = diffSeriesSchedule(input({
+      before: unchanged, after: unchanged, patternDates: ["2027-03-04"], sessionStarts,
+    }));
+
+    expect(diff.createdOutsidePattern).toEqual([
+      { date: "2027-03-04", eventId: movedOut, sessionDate: "2027-03-06" },
     ]);
   });
 
