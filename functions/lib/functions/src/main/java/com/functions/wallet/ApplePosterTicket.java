@@ -16,8 +16,11 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
     @Override
     public void addAssets(Map<String, byte[]> assets) throws IOException {
         assets.put("artwork.png", artwork);
-        for (String file : List.of("primaryLogo.png", "primaryLogo@2x.png", "primaryLogo@3x.png")) {
-            assets.put(file, ApplePasses.readAsset(file));
+        boolean black = !"#ffffff".equals(photo.foreground());
+        for (String suffix : List.of(".png", "@2x.png", "@3x.png")) {
+            String primary = "primaryLogo" + suffix;
+            assets.put(primary, ApplePasses.readAsset(black ? "black/" + primary : primary));
+            if (black) assets.put("logo" + suffix, ApplePasses.readAsset("black/logo" + suffix));
         }
     }
 

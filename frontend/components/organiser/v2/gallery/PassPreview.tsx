@@ -19,6 +19,7 @@ const ticket = {
 };
 
 function ApplePreview({ photo }: { photo: PassPhoto | null }) {
+  const color = photo?.foreground ?? "#ffffff";
   return (
     <div
       className={styles.apple}
@@ -28,12 +29,12 @@ function ApplePreview({ photo }: { photo: PassPhoto | null }) {
       <ApplePoster
         variant="poster"
         values={{
-          "logo.png": "/images/wallet/sportshub-wide.png",
+          "logo.png": color === "#ffffff" ? "/images/wallet/sportshub-wide.png" : "/images/wallet/sportshub-wide-black.png",
           "artwork.png": photo?.url,
           "pass.json": {
             backgroundColor: photo?.background ?? "#13232d",
-            foregroundColor: photo?.foreground ?? "#ffffff",
-            labelColor: photo?.foreground ?? "#ffffff",
+            foregroundColor: color,
+            labelColor: color,
             barcodes: [{ format: "PKBarcodeFormatQR", message: ticket.code, messageEncoding: "iso-8859-1" }],
             posterGeneric: {
               headerFields: [{ key: "date", label: "Date", value: ticket.date }],
