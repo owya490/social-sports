@@ -13,8 +13,7 @@ import {
 export const MAX_SCHEDULED_DATES = 99;
 
 /**
- * A pattern this long has far more than {@link MAX_SCHEDULED_DATES} scheduled dates after any merge, so
- * {@link generatePatternDates} stops here instead of building a list the save will reject anyway.
+ * Reject oversized patterns so a partial pattern cannot replace scheduled dates.
  */
 export const MAX_PATTERN_DATES = 1000;
 
@@ -141,6 +140,8 @@ export function dayOfWeek(key: RecurrenceDateKey): number {
  * monthly date counts whole months from the pattern start, so a series on the 31st returns to the 31st after
  * a shorter month. Check the scheduled count after the merge, because created and cancelled dates can take
  * some pattern dates.
+ *
+ * @throws {RangeError} If the returned range would contain more than {@link MAX_PATTERN_DATES} dates.
  */
 export function generatePatternDates(
   { frequency, startDate, endDate }: RecurrencePattern,
@@ -150,13 +151,16 @@ export function generatePatternDates(
   const endMs = toUtcMs(parseDateKey(endDate));
   const fromMs = toUtcMs(parseDateKey(fromDate));
   const dates: RecurrenceDateKey[] = [];
-  for (let index = 0; dates.length < MAX_PATTERN_DATES; index++) {
+  for (let index = 0; ; index++) {
     const date = nthPatternDate(frequency, start, index);
     const dateMs = toUtcMs(date);
     if (dateMs > endMs) {
       break;
     }
     if (dateMs >= fromMs) {
+      if (dates.length === MAX_PATTERN_DATES) {
+        throw new RangeError(`A pattern cannot have more than ${MAX_PATTERN_DATES} dates from ${fromDate}`);
+      }
       dates.push(formatDateKey(date));
     }
   }
@@ -219,11 +223,10 @@ export function createDate(date: RecurrenceDateKey, createDaysBefore: number): R
 }
 
 /**
- * True when a save would publish the scheduled `date` at once. It applies the cron's due rule: the series
- * creates sessions, the create date is the Sydney date of `now` or earlier, and the registration deadline of
- * the session is still ahead.
+ * Use the cron's due rule so the save preview shows when a session will be created.
+ * The UI uses the separate paused flag for the booking label.
  */
-export function opensForBookingImmediately({
+export function createsSessionImmediately({
   date,
   createDaysBefore,
   recurrenceEnabled,

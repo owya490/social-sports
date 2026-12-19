@@ -5,6 +5,7 @@ import {
   addMonthsClamped,
   countScheduledDates,
   createDate,
+  createsSessionImmediately,
   dateKeyInTimeZone,
   dayOfWeek,
   dueRuleToday,
@@ -13,7 +14,6 @@ import {
   isStartTime,
   MAX_PATTERN_DATES,
   MAX_SCHEDULED_DATES,
-  opensForBookingImmediately,
   replaceScheduledDatesFromPattern,
   sessionStartInstant,
 } from "../src/recurringEvents/recurrenceDates";
@@ -142,11 +142,22 @@ describe("generatePatternDates", () => {
     ).toEqual(["2027-03-31", "2027-04-30", "2027-05-31"]);
   });
 
-  it("stops at the pattern date limit", () => {
-    const dates = generatePatternDates({ frequency: Frequency.WEEKLY, startDate: "2027-01-04", endDate: "9999-12-27" });
+  it("rejects a pattern with one date over the limit", () => {
+    const startDate = "2027-01-04";
+    const endDate = addDays(startDate, 7 * MAX_PATTERN_DATES);
+
+    expect(() => generatePatternDates({ frequency: Frequency.WEEKLY, startDate, endDate })).toThrow(RangeError);
+  });
+
+  it("returns exactly the pattern date limit after skipping earlier dates", () => {
+    const startDate = "2027-01-04";
+    const fromDate = addDays(startDate, 7);
+    const endDate = addDays(startDate, 7 * MAX_PATTERN_DATES);
+    const dates = generatePatternDates({ frequency: Frequency.WEEKLY, startDate, endDate }, { fromDate });
 
     expect(dates).toHaveLength(MAX_PATTERN_DATES);
-    expect(dates[MAX_PATTERN_DATES - 1]).toBe(addDays("2027-01-04", 7 * (MAX_PATTERN_DATES - 1)));
+    expect(dates[0]).toBe(fromDate);
+    expect(dates[MAX_PATTERN_DATES - 1]).toBe(endDate);
   });
 
   it("stops at the last valid year", () => {
@@ -222,6 +233,28 @@ describe("replaceScheduledDatesFromPattern", () => {
     expect(result[patternDates[100]]).toEqual(scheduled);
   });
 
+  it("keeps created and cancelled dates with their event IDs when the pattern excludes them", () => {
+    const dates = {
+      "2027-03-15": created("event-15"),
+      "2027-03-22": { status: RecurrenceDateStatus.CANCELLED, eventId: "event-22" as EventId },
+    };
+
+    expect(replaceScheduledDatesFromPattern(dates, ["2027-03-29"], "2027-03-10")).toEqual({
+      "2027-03-15": { status: RecurrenceDateStatus.CREATED, eventId: "event-15" },
+      "2027-03-22": { status: RecurrenceDateStatus.CANCELLED, eventId: "event-22" },
+      "2027-03-29": scheduled,
+    });
+  });
+
+  it("removes an excluded scheduled date on fromDate and keeps the day before", () => {
+    const dates = { "2027-03-14": scheduled, "2027-03-15": scheduled };
+
+    expect(replaceScheduledDatesFromPattern(dates, ["2027-03-22"], "2027-03-15")).toEqual({
+      "2027-03-14": scheduled,
+      "2027-03-22": scheduled,
+    });
+  });
+
   it("adds no pattern date before the given date", () => {
     const weekly = generatePatternDates({
       frequency: Frequency.WEEKLY,
@@ -236,7 +269,7 @@ describe("replaceScheduledDatesFromPattern", () => {
   });
 });
 
-describe("create date and opening for booking", () => {
+describe("create date and immediate session creation", () => {
   it("counts the create date back across a month end", () => {
     expect(createDate("2027-03-02", 6)).toBe("2027-02-24");
     expect(createDate("2028-03-02", 6)).toBe("2028-02-25");
@@ -248,12 +281,12 @@ describe("create date and opening for booking", () => {
 
   // 2027-03-02T10:00Z is 21:00 on 2 March in Sydney.
   const now = new Date("2027-03-02T10:00:00Z");
-  const opens = (
+  const creates = (
     date: string,
     createDaysBefore: number,
     overrides: { recurrenceEnabled?: boolean; deadline?: string } = {}
   ) =>
-    opensForBookingImmediately({
+    createsSessionImmediately({
       date,
       createDaysBefore,
       recurrenceEnabled: overrides.recurrenceEnabled ?? true,
@@ -266,18 +299,18 @@ describe("create date and opening for booking", () => {
     ["2027-03-03", 6, true],
     ["2027-03-09", 6, false],
     ["2027-03-03", 0, false],
-  ])("date %s with create %i days before opens at once: %s", (date, createDaysBefore, expected) => {
-    expect(opens(date, createDaysBefore)).toBe(expected);
+  ])("date %s with create %i days before creates a session immediately: %s", (date, createDaysBefore, expected) => {
+    expect(creates(date, createDaysBefore)).toBe(expected);
   });
 
-  it("does not open a date whose registration deadline has passed", () => {
-    expect(opens("2027-03-02", 0, { deadline: "2027-03-02T08:00:00Z" })).toBe(false);
-    expect(opens("2027-03-02", 0, { deadline: "2027-03-02T10:00:00Z" })).toBe(false);
-    expect(opens("2027-03-02", 0, { deadline: "2027-03-02T11:00:00Z" })).toBe(true);
+  it("requires the registration deadline to be after now", () => {
+    expect(creates("2027-03-02", 0, { deadline: "2027-03-02T08:00:00Z" })).toBe(false);
+    expect(creates("2027-03-02", 0, { deadline: now.toISOString() })).toBe(false);
+    expect(creates("2027-03-02", 0, { deadline: "2027-03-02T11:00:00Z" })).toBe(true);
   });
 
-  it("does not open any date while the series does not create sessions", () => {
-    expect(opens("2027-03-08", 6, { recurrenceEnabled: false })).toBe(false);
+  it("does not create a session while generation is disabled", () => {
+    expect(creates("2027-03-08", 6, { recurrenceEnabled: false })).toBe(false);
   });
 
   it("uses the Sydney date for a Perth series, as the cron does", () => {
@@ -286,7 +319,7 @@ describe("create date and opening for booking", () => {
 
     expect(dateKeyInTimeZone(lateEvening, "Australia/Perth")).toBe("2027-03-02");
     expect(
-      opensForBookingImmediately({
+      createsSessionImmediately({
         date: "2027-03-04",
         createDaysBefore: 1,
         recurrenceEnabled: true,
