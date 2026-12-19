@@ -29,14 +29,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type CalendarDate = { year: number; month: number; day: number };
 
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
 function daysInMonth(year: number, month: number): number {
-  return month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-}
-
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const d = new Date(0);
+  d.setUTCFullYear(year, month, 0);
+  return d.getUTCDate();
 }
 
 function toUtcMs({ year, month, day }: CalendarDate): number {
@@ -92,19 +88,6 @@ function parseStartTime(startTime: string): { hour: number; minute: number } {
     throw new Error(`Invalid start time: ${startTime}`);
   }
   return { hour: Number(match[1]), minute: Number(match[2]) };
-}
-
-export function isDateKey(value: string): boolean {
-  try {
-    parseDateKey(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function isStartTime(value: string): boolean {
-  return START_TIME_PATTERN.test(value);
 }
 
 function requireInteger(value: number, name: string): void {

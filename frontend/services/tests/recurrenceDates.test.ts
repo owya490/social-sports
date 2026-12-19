@@ -10,8 +10,6 @@ import {
   dayOfWeek,
   dueRuleToday,
   generatePatternDates,
-  isDateKey,
-  isStartTime,
   MAX_PATTERN_DATES,
   MAX_SCHEDULED_DATES,
   replaceScheduledDatesFromPattern,
@@ -33,28 +31,15 @@ function localTime(instant: Date, timeZone: string): string {
 
 describe("recurrence date keys", () => {
   it.each(["2027-02-22", "2028-02-29", "2000-02-29"])("accepts %s", (key) => {
-    expect(isDateKey(key)).toBe(true);
+    expect(addDays(key, 0)).toBe(key);
   });
 
   it.each(["2027-02-29", "1900-02-29", "2027-13-01", "2027-04-31", "2027-2-22", "2027-02-22T00:00", ""])(
     "rejects %s",
     (key) => {
-      expect(isDateKey(key)).toBe(false);
-      expect(() => addDays(key, 1)).toThrow("Invalid date key");
+      expect(() => addDays(key, 0)).toThrow("Invalid date key");
     }
   );
-
-  it.each([
-    ["19:00", true],
-    ["00:00", true],
-    ["23:59", true],
-    ["7:00", false],
-    ["24:00", false],
-    ["19:60", false],
-    ["19:00:00", false],
-  ])("checks start time %s", (value, valid) => {
-    expect(isStartTime(value)).toBe(valid);
-  });
 
   it("adds days across month, year and leap day boundaries", () => {
     expect(addDays("2027-01-31", 1)).toBe("2027-02-01");
@@ -65,7 +50,7 @@ describe("recurrence date keys", () => {
   });
 
   it("rejects a date outside the years 0001 to 9999", () => {
-    expect(isDateKey("0000-01-01")).toBe(false);
+    expect(() => addDays("0000-01-01", 0)).toThrow("Invalid date key");
     expect(() => addDays("9999-12-31", 1)).toThrow(RangeError);
     expect(() => addDays("0001-01-01", -1)).toThrow(RangeError);
     expect(() => addMonthsClamped("9999-12-31", 1)).toThrow(RangeError);
@@ -348,6 +333,10 @@ describe("create date and immediate session creation", () => {
 });
 
 describe("sessionStartInstant", () => {
+  it.each(["19:00", "00:00", "23:59"])("accepts start time %s", (startTime) => {
+    expect(sessionStartInstant("2027-02-22", startTime, "UTC").toISOString()).toBe(`2027-02-22T${startTime}:00.000Z`);
+  });
+
   it.each([
     ["Australia/Sydney", "2027-02-22", "2027-02-22T08:00:00.000Z"],
     ["Australia/Sydney", "2027-07-05", "2027-07-05T09:00:00.000Z"],
@@ -408,7 +397,7 @@ describe("sessionStartInstant", () => {
     expect(dateKeyInTimeZone(instant, "Australia/Sydney")).toBe("2027-10-03");
   });
 
-  it.each(["7:00", "24:00", ""])("rejects start time %p", (startTime) => {
+  it.each(["7:00", "24:00", "19:60", "19:00:00", ""])("rejects start time %p", (startTime) => {
     expect(() => sessionStartInstant("2027-02-22", startTime, "Australia/Sydney")).toThrow("Invalid start time");
   });
 
