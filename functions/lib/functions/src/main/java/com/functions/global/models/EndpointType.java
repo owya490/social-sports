@@ -93,6 +93,7 @@ public enum EndpointType {
             AuthLevel.AUTHENTICATED),
     DELETE_RECURRENCE_TEMPLATE(DeleteRecurrenceTemplateRequest.class, DeleteRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),
+    DELETE_RECURRENCE_SESSION(GetEventByIdRequest.class, Boolean.class, AuthLevel.AUTHENTICATED),
     SAVE_RECURRENCE_CUSTOM_LINK(CustomEventLink.class, CustomEventLink.class, AuthLevel.AUTHENTICATED),
     INIT_FULFILMENT_SESSION(InitCheckoutFulfilmentSessionRequest.class, InitCheckoutFulfilmentSessionResponse.class,
             AuthLevel.PUBLIC),

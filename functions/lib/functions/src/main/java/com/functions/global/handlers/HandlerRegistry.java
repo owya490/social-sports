@@ -8,6 +8,7 @@ import com.functions.attendee.handlers.GetEventAttendeeNamesHandler;
 import com.functions.attendee.handlers.SetAttendeeTicketsHandler;
 import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.handlers.CreateRecurrenceTemplateHandler;
+import com.functions.events.handlers.DeleteRecurrenceSessionHandler;
 import com.functions.events.handlers.DeleteRecurrenceTemplateHandler;
 import com.functions.events.handlers.GetEventByIdHandler;
 import com.functions.events.handlers.GetPartnerEventCollectionHandler;
@@ -57,6 +58,7 @@ public class HandlerRegistry {
         handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceTemplateHandler());
         handlers.put(EndpointType.UPDATE_RECURRENCE_TEMPLATE, new UpdateRecurrenceTemplateHandler());
         handlers.put(EndpointType.DELETE_RECURRENCE_TEMPLATE, new DeleteRecurrenceTemplateHandler());
+        handlers.put(EndpointType.DELETE_RECURRENCE_SESSION, new DeleteRecurrenceSessionHandler());
         handlers.put(EndpointType.SAVE_RECURRENCE_CUSTOM_LINK, new SaveRecurrenceCustomLinkHandler());
         handlers.put(EndpointType.INIT_FULFILMENT_SESSION, new InitFulfilmentSessionHandler());
         handlers.put(EndpointType.INIT_PARTNER_FULFILMENT_SESSION, new InitPartnerFulfilmentSessionHandler());

@@ -16,6 +16,7 @@ interface ShareModalProps {
   orderTicketsMap: Map<Order, Ticket[]>;
   modalOpen: boolean;
   loading: boolean;
+  error?: string;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -26,6 +27,7 @@ const DeleteEventModal = ({
   orderTicketsMap,
   modalOpen,
   loading,
+  error,
   onClose,
   onConfirm,
 }: ShareModalProps) => {
@@ -120,9 +122,11 @@ const DeleteEventModal = ({
                     )}
                   </div>
 
+                  {error && <p role="alert" className="px-2 text-sm text-red-700">{error}</p>}
                   <div className="mt-2 px-2 flex justify-between">
                     <RedHighlightButton
                       text="Delete Event"
+                      disabled={loading}
                       onClick={() => {
                         onConfirm();
                       }}

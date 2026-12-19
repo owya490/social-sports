@@ -7,7 +7,7 @@ import { EventData, EventId } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
-import { archiveAndDeleteEvent, updateEventById } from "@/services/src/events/eventsService";
+import { archiveAndDeleteEvent, EVENT_DELETE_LOOKUP_ERROR, updateEventById } from "@/services/src/events/eventsService";
 import { bustEventsLocalStorageCache } from "@/services/src/events/eventsUtils/getEventsUtils";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
@@ -15,7 +15,6 @@ import {
   getOrganiserMaxTicketsPerTransactionLimit,
   getTicketCountOptions,
 } from "@/services/src/events/eventsUtils/ticketLimits";
-import { sendEmailOnDeleteEventV2 } from "@/services/src/loops/loopsService";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
 import { WAITLIST_ENABLED } from "@/services/src/waitlist/waitlistService";
 import { isFreeEvent } from "@/utilities/priceUtils";
@@ -116,6 +115,7 @@ export function EventHubSettings({
   const logger = useMemo(() => new Logger("EventHubSettings"), []);
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
   const { status: saveStatus, isSaving, run: runSave, retry: retrySave } = useSettingsAutosave();
 
   const maxTicketsAllowed = getOrganiserMaxTicketsPerTransactionLimit(eventCapacity);
@@ -160,20 +160,23 @@ export function EventHubSettings({
   const onConfirm = async () => {
     try {
       setDeleteLoading(true);
+      setDeleteError(undefined);
       await archiveAndDeleteEvent(eventId, user.userId, auth.currentUser?.email || "");
-      await sendEmailOnDeleteEventV2(eventId);
       bustEventsLocalStorageCache();
       bustOrganiserEventsCache();
-      setDeleteLoading(false);
       router.push("/organiser/v2/event/dashboard");
     } catch (error) {
-      if (error === "Rate Limited") {
+      if (error instanceof Error && error.message === EVENT_DELETE_LOOKUP_ERROR) {
+        setDeleteError(error.message);
+      } else if (error === "Rate Limited") {
         router.push("/error/Delete_UPDATE_EVENT_RATELIMITED");
       } else if (error == "Loops failed") {
         logger.error("Loops failed");
       } else {
         router.push("/error");
       }
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -310,7 +313,10 @@ export function EventHubSettings({
           <div className="py-4">
             <button
               type="button"
-              onClick={() => setModalOpen(true)}
+              onClick={() => {
+                setDeleteError(undefined);
+                setModalOpen(true);
+              }}
               className="text-sm font-medium text-danger font-sans hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded"
             >
               Delete event
@@ -330,6 +336,7 @@ export function EventHubSettings({
         onClose={() => setModalOpen(false)}
         onConfirm={onConfirm}
         loading={deleteLoading}
+        error={deleteError}
       />
     </EventHubStage>
   );

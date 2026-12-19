@@ -1,15 +1,20 @@
 import { EventId } from "@/interfaces/EventTypes";
+import { EndpointType } from "@/interfaces/FunctionsTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { archiveAndDeleteEvent } from "@/services/src/events/eventsService";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
+import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
+import { sendEmailOnDeleteEventV2 } from "@/services/src/loops/loopsService";
 import { getPublicUserById } from "@/services/src/users/usersService";
-import { DocumentData, DocumentReference, getDoc, writeBatch } from "firebase/firestore";
+import { DocumentData, DocumentReference, getDocFromServer, writeBatch } from "firebase/firestore";
 
 jest.mock("@/services/src/firebase", () => ({ db: {} }));
 jest.mock("@/observability/logger", () => ({
   Logger: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
 }));
 jest.mock("@/services/src/firebaseFunctionsService", () => ({}));
+jest.mock("@/services/src/functions/functionsUtils", () => ({ executeGlobalAppControllerFunction: jest.fn() }));
+jest.mock("@/services/src/loops/loopsService", () => ({ sendEmailOnDeleteEventV2: jest.fn() }));
 jest.mock("@/services/src/users/usersService", () => ({
   getPrivateUserById: jest.fn(),
   getPublicUserById: jest.fn(),
@@ -22,7 +27,7 @@ jest.mock("@/services/src/events/eventsUtils/getEventsUtils", () => ({}));
 jest.mock("firebase/firestore", () => ({
   ...jest.requireActual("firebase/firestore"),
   doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join("/") }),
-  getDoc: jest.fn(),
+  getDocFromServer: jest.fn(),
   writeBatch: jest.fn(),
   arrayRemove: (...values: unknown[]) => ({ arrayRemove: values }),
   arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
@@ -32,16 +37,23 @@ describe("archiveAndDeleteEvent", () => {
   const eventId = "event-1" as EventId;
   const userId = "organiser-1" as UserId;
   const eventData = { name: "Weekly Social", organiserId: userId, isPrivate: false };
+  const eventPath = "Events/Active/Public/event-1";
+  const organiserPath = "Users/Active/Private/organiser-1";
+  const seriesPath = "RecurringEvents/Active/Public/series-1";
   let operations: unknown[][];
   let commit: jest.Mock;
 
-  const mockDocuments = (documents: Record<string, object>) => {
-    (getDoc as jest.Mock).mockImplementation(({ path }: { path: string }) =>
-      Promise.resolve({ exists: () => path in documents, data: () => documents[path] })
-    );
+  const mockDocuments = (documents: Record<string, object>, unreadablePath?: string) => {
+    (getDocFromServer as jest.Mock).mockImplementation(({ path }: { path: string }) => {
+      if (path === unreadablePath) {
+        return Promise.reject(new Error("permission-denied"));
+      }
+      return Promise.resolve({ exists: () => path in documents, data: () => documents[path] });
+    });
   };
 
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.useFakeTimers({ now: new Date("2026-08-25T00:00:00.000Z") });
     operations = [];
     commit = jest.fn().mockResolvedValue(undefined);
@@ -52,8 +64,10 @@ describe("archiveAndDeleteEvent", () => {
       commit,
     });
     (findEventDocRef as jest.Mock).mockResolvedValue({
-      path: "Events/Active/Public/event-1",
+      path: eventPath,
     } as unknown as DocumentReference<DocumentData, DocumentData>);
+    jest.mocked(getPublicUserById).mockResolvedValue({ publicUpcomingOrganiserEvents: [] } as unknown as PublicUserData);
+    jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -62,8 +76,9 @@ describe("archiveAndDeleteEvent", () => {
 
   it("archives the event and removes it from the organiser lists in one batch", async () => {
     mockDocuments({
-      "Events/Active/Public/event-1": eventData,
-      "Users/Active/Private/organiser-1": { contactInformation: { email: "contact@example.com" } },
+      [eventPath]: eventData,
+      [organiserPath]: { contactInformation: { email: "contact@example.com" }, recurrenceTemplates: ["series-1"] },
+      [seriesPath]: { recurrenceData: { pastRecurrences: { "2026-08-24": "event-2" } } },
     });
     (getPublicUserById as jest.Mock).mockResolvedValue({
       publicUpcomingOrganiserEvents: ["event-1", "event-2"],
@@ -91,10 +106,13 @@ describe("archiveAndDeleteEvent", () => {
       ],
     ]);
     expect(commit).toHaveBeenCalledTimes(1);
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledTimes(1);
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledWith(eventId);
+    expect(executeGlobalAppControllerFunction).not.toHaveBeenCalled();
   });
 
-  it("uses the given email and leaves the public user when the event is not listed there", async () => {
-    mockDocuments({ "Events/Active/Public/event-1": eventData });
+  it("uses the browser batch for a session whose series was deleted", async () => {
+    mockDocuments({ [eventPath]: { ...eventData, recurrenceTemplateId: "removed-series" }, [organiserPath]: {} });
     (getPublicUserById as jest.Mock).mockResolvedValue({
       publicUpcomingOrganiserEvents: ["event-2"],
     } as unknown as PublicUserData);
@@ -107,6 +125,78 @@ describe("archiveAndDeleteEvent", () => {
       ["update", "Users/Active/Private/organiser-1"],
     ]);
     expect(operations[0][2]).toEqual(expect.objectContaining({ userEmail: "login@example.com" }));
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledWith(eventId);
+    expect(executeGlobalAppControllerFunction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { source: "the backlink", fields: { recurrenceTemplateId: "series-1" }, series: {} },
+    { source: "the schedule", fields: {}, series: { schedule: { dates: { "2026-08-24": { eventId } } } } },
+    { source: "the past recurrences map", fields: {}, series: { recurrenceData: { pastRecurrences: { "2026-08-24": eventId } } } },
+  ])("uses only authenticated GAC when $source identifies a session", async ({ fields, series }) => {
+    mockDocuments({
+      [eventPath]: { ...eventData, ...fields },
+      [organiserPath]: { recurrenceTemplates: ["series-1"] },
+      [seriesPath]: {},
+      "RecurringEvents/InActive/Private/series-1": series,
+    });
+
+    await archiveAndDeleteEvent(eventId, userId, "login@example.com");
+
+    expect(executeGlobalAppControllerFunction).toHaveBeenCalledTimes(1);
+    expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
+      EndpointType.DELETE_RECURRENCE_SESSION, { eventId }, { attachAuth: true }
+    );
+    expect(writeBatch).not.toHaveBeenCalled();
+    expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+  });
+
+  it("stops deletion when another series read fails after a match", async () => {
+    mockDocuments({
+      [eventPath]: eventData,
+      [organiserPath]: { recurrenceTemplates: ["series-1", "series-2"] },
+      [seriesPath]: { recurrenceData: { pastRecurrences: { "2026-08-24": eventId } } },
+    }, "RecurringEvents/Active/Private/series-2");
+
+    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow(
+      "Could not check this event. Try again."
+    );
+    expect(executeGlobalAppControllerFunction).not.toHaveBeenCalled();
+    expect(writeBatch).not.toHaveBeenCalled();
+    expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { schedule: "invalid" },
+    { schedule: { dates: { "2026-08-24": "invalid" } } },
+    { recurrenceData: { pastRecurrences: { "2026-08-24": { eventId } } } },
+  ])("stops deletion for malformed series data %j", async (series) => {
+    mockDocuments({
+      [eventPath]: eventData,
+      [organiserPath]: { recurrenceTemplates: ["series-1"] },
+      [seriesPath]: series,
+    });
+
+    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow(
+      "Could not check this event. Try again."
+    );
+    expect(executeGlobalAppControllerFunction).not.toHaveBeenCalled();
+    expect(writeBatch).not.toHaveBeenCalled();
+    expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+  });
+
+  it("does not send a browser email when GAC deletes the session but email fails", async () => {
+    mockDocuments({
+      [eventPath]: { ...eventData, recurrenceTemplateId: "series-1" },
+      [organiserPath]: { recurrenceTemplates: ["series-1"] },
+      [seriesPath]: {},
+    });
+    jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue(false);
+
+    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).resolves.toBeUndefined();
+
+    expect(writeBatch).not.toHaveBeenCalled();
+    expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
   });
 
   it("throws and commits nothing when the event does not exist", async () => {

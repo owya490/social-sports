@@ -15,9 +15,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
-import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.EventsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -207,18 +205,17 @@ public class RecurringEventsService {
         return requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id), uid).schedule();
     }
 
-    public static DeleteRecurrenceSessionResponse deleteRecurrenceSession(DeleteRecurrenceSessionRequest request,
-            String uid, Clock clock) throws Exception {
-        String eventId = request.eventId();
+    public static boolean deleteRecurrenceSession(String eventId, String uid, Clock clock) throws Exception {
         String fallbackEmail = UserProvisioningRepository.getAuthUser(uid).getEmail();
         Instant now = clock.instant();
-        String seriesId = FirebaseService.createFirestoreTransaction(
-                transaction -> archiveRecurrenceSession(eventId, uid, fallbackEmail, now, transaction));
-        boolean emailSent = EmailService.sendRecurrenceSessionDeleteEmails(eventId, uid, now);
-        return new DeleteRecurrenceSessionResponse(eventId, seriesId, emailSent);
+        FirebaseService.createFirestoreTransaction(transaction -> {
+            archiveRecurrenceSession(eventId, uid, fallbackEmail, now, transaction);
+            return null;
+        });
+        return EmailService.sendRecurrenceSessionDeleteEmails(eventId, uid, now);
     }
 
-    private static String archiveRecurrenceSession(String eventId, String uid, String fallbackEmail, Instant now,
+    private static void archiveRecurrenceSession(String eventId, String uid, String fallbackEmail, Instant now,
             Transaction transaction) throws Exception {
         List<DocumentSnapshot> events = EventsRepository.readEventCopiesInTransaction(List.of(eventId), true, transaction);
         if (events.isEmpty()) {
@@ -250,7 +247,7 @@ public class RecurringEventsService {
                     || !eventId.equals(session.getEventId()))) {
                 throw new NotFoundException("Cancelled series session not found: " + eventId);
             }
-            return copy.seriesId();
+            return;
         }
         if (!privateUser.exists() || !publicUser.exists()) {
             throw new IllegalStateException("Organiser profile is missing for event " + eventId);
@@ -291,7 +288,6 @@ public class RecurringEventsService {
             RecurrenceSeriesRepository.update(copy, seriesWrite, transaction);
             RecurrenceCustomLinkResolver.pointLinks(links, linkTarget, transaction);
         }
-        return copy.seriesId();
     }
 
     private static Map.Entry<SeriesCopy, String> findSessionSeries(DocumentSnapshot event, DocumentSnapshot privateUser,

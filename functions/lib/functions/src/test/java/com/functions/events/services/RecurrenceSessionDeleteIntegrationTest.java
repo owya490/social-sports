@@ -27,8 +27,6 @@ import org.mockito.MockedStatic;
 
 import com.functions.emails.EmailService;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
-import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
-import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
@@ -126,7 +124,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
             return true;
         });
 
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        assertTrue(delete());
 
         assertEquals(expectedArchive, snapshot(ARCHIVE).getData());
         assertFalse(snapshot(EVENT).exists());
@@ -155,7 +153,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(PUBLIC_USER).update("publicUpcomingOrganiserEvents", List.of(NEXT_ID)).get();
         DocumentSnapshot publicUser = snapshot(PUBLIC_USER);
 
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertTrue(delete());
 
         assertEquals("CANCELLED", snapshot(SERIES).getString("schedule.dates." + DATE + ".status"));
         assertEquals("login@example.com", snapshot(ARCHIVE).getString("userEmail"));
@@ -167,7 +165,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
     public void ignoresBacklinkThatDoesNotNameTheSession() throws Exception {
         seedEvent(OWNER, "stale-series");
         db.document(SERIES).set(series(OWNER, true)).get();
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertTrue(delete());
+        assertEquals("CANCELLED", snapshot(SERIES).getString("schedule.dates." + DATE + ".status"));
     }
 
     @Test
@@ -204,7 +203,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
     public void rejectsArchivedSessionRetryWhenSeriesIsHeld() throws Exception {
         seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        assertTrue(delete());
         db.document(SERIES).update("recurrenceData.pastRecurrences",
                 Map.of(NEXT_KEY, "event-created-by-old-cron")).get();
         emails.clearInvocations();
@@ -256,7 +255,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         DocumentSnapshot series = snapshot(SERIES);
         DocumentSnapshot link = snapshot(LINK);
 
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertTrue(delete());
 
         assertTrue(snapshot(ARCHIVE).exists());
         assertFalse(snapshot(EVENT).exists());
@@ -279,10 +278,10 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(SERIES).set(series(OWNER, converted)).get();
         emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW))
                 .thenReturn(false, true);
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, false), delete());
+        assertFalse(delete());
         Map<String, Timestamp> before = updateTimes();
 
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        assertTrue(delete());
 
         assertEquals(before, updateTimes());
         emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW), times(2));
@@ -313,8 +312,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
         return times;
     }
 
-    private static DeleteRecurrenceSessionResponse delete() throws Exception {
-        return RecurringEventsService.deleteRecurrenceSession(new DeleteRecurrenceSessionRequest(EVENT_ID), OWNER, CLOCK);
+    private static boolean delete() throws Exception {
+        return RecurringEventsService.deleteRecurrenceSession(EVENT_ID, OWNER, CLOCK);
     }
 
     private static DocumentSnapshot snapshot(String path) throws Exception {
