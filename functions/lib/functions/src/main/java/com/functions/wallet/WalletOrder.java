@@ -14,37 +14,27 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.LoggerFactory;
 
 record WalletOrder(Order order, EventData event, List<Ticket> tickets) {
     private static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
 
     static Optional<WalletOrder> load(String id) {
         Order order = OrdersRepository.getOrderById(id).orElse(null);
-        if (order == null) return unavailable(id, "order_not_found");
-        if (order.getStatus() != APPROVED) return unavailable(id, "order_not_approved");
+        if (order == null || order.getStatus() != APPROVED) return Optional.empty();
         List<String> ids = order.getTickets();
         if (ids == null || ids.isEmpty() || ids.size() > 25 || ids.stream().distinct().count() != ids.size()) {
-            return unavailable(id, "invalid_ticket_list");
+            return Optional.empty();
         }
         List<Ticket> tickets = TicketsRepository.getTicketsByIds(ids);
         if (tickets.size() != ids.size() || tickets.stream().anyMatch(t -> !id.equals(t.getOrderId())
                 || t.getEventId() == null || !ids.contains(t.getTicketId()))
-                || tickets.stream().map(Ticket::getEventId).distinct().count() != 1) {
-            return unavailable(id, "ticket_data_mismatch");
-        }
+                || tickets.stream().map(Ticket::getEventId).distinct().count() != 1) return Optional.empty();
         List<Ticket> approved = tickets.stream().filter(t -> t.getStatus() == APPROVED).toList();
-        if (approved.isEmpty()) return unavailable(id, "no_approved_tickets");
-        var result = EventsRepository.getActiveEventById(approved.get(0).getEventId())
+        if (approved.isEmpty()) return Optional.empty();
+        return EventsRepository.getActiveEventById(approved.get(0).getEventId())
                 .filter(e -> Boolean.TRUE.equals(e.getIsActive()) && e.getStartDate() != null)
                 .map(e -> new WalletOrder(order, e, approved))
                 .filter(data -> data.expires().isAfter(Instant.now()));
-        return result.isPresent() ? result : unavailable(id, "event_unavailable_or_expired");
-    }
-
-    private static Optional<WalletOrder> unavailable(String id, String reason) {
-        LoggerFactory.getLogger(WalletOrder.class).info("Wallet order unavailable orderId={} reason={}", id, reason);
-        return Optional.empty();
     }
 
     static Instant expiry(Timestamp date) {
