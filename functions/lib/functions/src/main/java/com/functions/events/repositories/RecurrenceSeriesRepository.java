@@ -229,8 +229,8 @@ public final class RecurrenceSeriesRepository {
             }
         }
         Instant end = baseEventTime(updates, "endDate");
-        if (!end.isAfter(newStart) || baseEventTime(updates, "registrationDeadline").isAfter(end)) {
-            throw new IllegalArgumentException("eventData needs start < endDate and registrationDeadline <= endDate");
+        if (end.isBefore(newStart) || baseEventTime(updates, "registrationDeadline").isAfter(end)) {
+            throw new IllegalArgumentException("eventData needs start <= endDate and registrationDeadline <= endDate");
         }
         return updates;
     }
