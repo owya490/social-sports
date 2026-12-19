@@ -1,10 +1,21 @@
 package com.functions.events.models.requests;
 
-import com.functions.events.models.NewEventData;
-import com.functions.events.models.NewRecurrenceData;
+import java.util.List;
+import java.util.Map;
+
+import com.functions.events.models.RecurrencePattern;
+import com.functions.events.models.ReservedSlot;
 
 public record UpdateRecurrenceTemplateRequest(
         String recurrenceTemplateId,
-        NewEventData eventData,
-        NewRecurrenceData recurrenceData
-){}
+        Long version,
+        List<String> scheduledDates,
+        List<String> cancelDates,
+        List<String> restoreDates,
+        String startTime,
+        RecurrencePattern pattern,
+        Integer createDaysBefore,
+        Boolean recurrenceEnabled,
+        List<ReservedSlot> reservedSlots,
+        Map<String, Object> eventData) {
+}

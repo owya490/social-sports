@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.util.List;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.CustomEventLink;
 import com.functions.events.models.NewEventData;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesCopy;
+import com.functions.events.services.RecurrenceScheduleConversion;
 import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.models.AuthContext;
@@ -60,8 +62,9 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
             NewEventData eventData = copy.template().getEventData();
             EventAuthorizationService.requireMatchingUser(uid, eventData == null ? null : eventData.getOrganiserId(),
                     "You are not allowed to save a custom link for this series");
-            if (copy.schedule() == null) {
-                throw new IllegalStateException("Series is being updated");
+            if (copy.schedule() == null
+                    || RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).isPresent()) {
+                throw new RecurrenceTemplateConflictException(seriesId);
             }
 
             DocumentReference linkRef = FirebaseService.getFirestore().collection("CustomLinks").document("Events")
@@ -70,10 +73,16 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
             if (existingLink.exists() && !id.equals(existingLink.get("id"))) {
                 throw new IllegalArgumentException("This link name is already used");
             }
+            var sameLink = transaction.get(linkRef.getParent().whereEqualTo("id", id)).get().getDocuments();
             String target = RecurrenceScheduleCronService.resolveLinkTarget(copy.schedule(), now, transaction)
                     .orElse(null);
             CustomEventLink savedLink = new CustomEventLink(slug, request.getCustomEventLinkName(), id,
                     target, seriesId, request.getReferenceName(), request.getType());
+            for (DocumentSnapshot previousLink : sameLink) {
+                if (!previousLink.getReference().equals(linkRef)) {
+                    transaction.delete(previousLink.getReference());
+                }
+            }
             CustomEventLinksRepository.saveCustomEventLink(linkRef, savedLink, transaction);
             return savedLink;
         });

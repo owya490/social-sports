@@ -10,7 +10,13 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.io.BufferedWriter;
+import java.io.StringWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,8 +42,10 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
+import com.functions.events.controllers.RecurringEventsCronEndpoint;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
+import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.events.models.CustomEventLink;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
@@ -46,8 +54,8 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
-import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
+import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -57,12 +65,17 @@ import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
+import com.functions.global.handlers.Global;
 import com.functions.global.models.AuthContext;
+import com.functions.stripe.config.StripeConfig;
+import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
+import com.google.cloud.functions.HttpRequest;
+import com.google.cloud.functions.HttpResponse;
 
 /**
  * Runs the date-map cron against the Firestore emulator: real transactions, retries and commits.
@@ -214,10 +227,10 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         String laterDate = today.plusDays(7).toString();
         seedOrganiser();
         seedConvertedSeries(true, Map.of(), today);
-        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest(SERIES_ID, 1L,
+        UpdateRecurrenceTemplateRequest request = new UpdateRecurrenceTemplateRequest(SERIES_ID, 1L,
                 List.of(dueDate, laterDate), null, null, null, null, null, null, null, null);
 
-        UpdateRecurrenceSeriesResponse response = new UpdateRecurrenceSeriesHandler().handle(request,
+        UpdateRecurrenceTemplateResponse response = new UpdateRecurrenceTemplateHandler().handle(request,
                 AuthContext.authenticated(ORGANISER_ID));
 
         RecurrenceSchedule saved = schedule(SERIES_ID, true, false);
@@ -256,6 +269,34 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
 
         assertEquals(List.of(SERIES_ID), result.failedSeriesIds());
         assertEquals(before, doc("RecurringEvents/Active/Public/" + SERIES_ID));
+    }
+
+    @Test
+    public void cronEndpointReturns500ForFailuresAnd200ForHoldsWithIdsOnly() throws Exception {
+        RecurrenceTemplate template = legacyTemplate(eventData(false), List.of());
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false, template);
+
+        assertEquals(new RunResult(List.of(), List.of(), List.of(SERIES_ID), List.of()), runEndpoint(500));
+
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, false, false, template);
+        assertEquals(new RunResult(List.of(), List.of(SERIES_ID), List.of(), List.of()), runEndpoint(200));
+    }
+
+    private static RunResult runEndpoint(int status) throws Exception {
+        var request = mock(HttpRequest.class);
+        var response = mock(HttpResponse.class);
+        var body = new StringWriter();
+        var writer = new BufferedWriter(body);
+        when(request.getMethod()).thenReturn("GET");
+        when(response.getWriter()).thenReturn(writer);
+        try (var stripe = mockStatic(StripeConfig.class); var env = mockStatic(Global.class)) {
+            new RecurringEventsCronEndpoint().service(request, response);
+        }
+        verify(response).setStatusCode(status);
+        writer.flush();
+        var json = JavaUtils.objectMapper.readTree(body.toString());
+        assertEquals(4, json.size());
+        return JavaUtils.objectMapper.treeToValue(json, RunResult.class);
     }
 
     @Test
@@ -586,6 +627,21 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void renamingALinkRemovesThePreviousSlug() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink link = recurringLink();
+        handler.handle(link, owner);
+
+        link.setCustomEventLink("weekly-social");
+        CustomEventLink renamed = handler.handle(link, owner);
+
+        assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+        assertEquals(renamed, db.document(SERIES_LINK_PATH + "-social").get().get().toObject(CustomEventLink.class));
+    }
+
+    @Test
     public void anotherLinkIdCannotReplaceTheLinkAtTheSameSlug() throws Exception {
         seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
         SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
@@ -663,9 +719,26 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         try {
             new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
             fail("Expected the save to reject an unconverted series");
-        } catch (IllegalStateException expected) {
-            assertEquals("Series is being updated", expected.getMessage());
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals("This series is being updated. Refresh the page and try again.", expected.getMessage());
             assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+        }
+    }
+
+    @Test
+    public void linkSaveKeepsTheNewerTargetWhenLegacyHistoryHasChanged() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        CustomEventLink existing = recurringLink();
+        existing.setEventReference("event-from-old-cron");
+        db.document(SERIES_LINK_PATH).set(existing).get();
+        db.document("RecurringEvents/Active/Public/" + SERIES_ID)
+                .update("recurrenceData.pastRecurrences", Map.of(FIRST_KEY, "event-from-old-cron")).get();
+
+        try {
+            new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            fail("Expected the save to preserve the newer target");
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals(existing, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
         }
     }
 

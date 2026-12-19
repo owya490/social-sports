@@ -35,7 +35,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.events.models.AbstractEventData.AttendeesMetadata;
 import com.functions.events.models.AbstractEventData.LocationLatLng;
 import com.functions.events.models.EventPromo;
@@ -46,7 +45,6 @@ import com.functions.events.models.PaymentProvider;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
@@ -296,9 +294,8 @@ public class RecurringEventsIntegrationTest {
         changed.setName("Renamed Social");
         NewRecurrenceData changedRecurrence = newRecurrenceData(true, 3);
 
-        var request = new UpdateRecurrenceTemplateRequest(TEMPLATE_ID, changed, changedRecurrence);
-        assertEquals(TEMPLATE_ID, new UpdateRecurrenceTemplateHandler()
-                .handle(request, AuthContext.authenticated(ORGANISER_ID)).recurrenceTemplateId());
+        assertEquals(TEMPLATE_ID, RecurringEventsService
+                .updateRecurrenceTemplate(TEMPLATE_ID, current, changed, changedRecurrence).orElseThrow());
 
         RecurrenceTemplate stored = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
         assertEquals("Renamed Social", stored.getEventData().getName());
@@ -346,13 +343,30 @@ public class RecurringEventsIntegrationTest {
 
     private static void assertUpdateReturnsRefreshConflict() throws Exception {
         assertRecurrenceRefreshConflict(EndpointType.UPDATE_RECURRENCE_TEMPLATE, """
-                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1","eventData":null,
                  "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
                 """);
     }
 
     @Test
-    public void deleteSeriesWithAnUnconvertedCopyReturnsConflictWithoutWriting() throws Exception {
+    public void legacyListingAndSettingsSavesReturnConflictWithoutWriting() throws Exception {
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        NewEventData original = eventData(true);
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(original, recurrenceData(Map.of(), List.of())));
+        Map<String, Object> before = doc(path);
+        for (String change : List.of("\"name\":\"Renamed Social\"", "\"paused\":true")) {
+            assertRecurrenceRefreshConflict(EndpointType.UPDATE_RECURRENCE_TEMPLATE, """
+                    {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                     "eventData":{"startDate":"2026-08-30T08:00:00.000Z","endDate":"2026-08-30T10:00:00.000Z",
+                     "registrationDeadline":"2026-08-30T08:00:00.000Z",%s},"recurrenceData":null}}
+                    """.formatted(change));
+            assertEquals(before, doc(path));
+        }
+    }
+
+    @Test
+    public void deleteSeriesWithDuplicateCopiesReturnsConflictWithoutWriting() throws Exception {
         seedOrganiser();
         RecurrenceData data = recurrenceData(Map.of(), List.of());
         RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, template(eventData(true), data));
@@ -361,6 +375,7 @@ public class RecurringEventsIntegrationTest {
         String convertedPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
         String legacyPath = "RecurringEvents/InActive/Public/" + TEMPLATE_ID;
         db.document(convertedPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        db.document(legacyPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
         Map<String, Object> convertedBefore = doc(convertedPath);
         Map<String, Object> legacyBefore = doc(legacyPath);
 
@@ -388,6 +403,44 @@ public class RecurringEventsIntegrationTest {
         assertEquals(List.of(), doc(organiserPath).get("recurrenceTemplates"));
     }
 
+    @Test
+    public void deleteRejectsUnconvertedSeriesAndUnexpectedHistoricalSessions() throws Exception {
+        seedOrganiser();
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String organiserPath = "Users/Active/Private/" + ORGANISER_ID;
+        db.document(organiserPath).update("recurrenceTemplates", List.of(TEMPLATE_ID)).get();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(FIRST_KEY, "event-first"), List.of())));
+
+        for (boolean converted : List.of(false, true)) {
+            if (converted) {
+                db.document(path).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+            }
+            Map<String, Object> before = doc(path);
+            assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+                    {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
+                    """);
+            assertEquals(before, doc(path));
+            assertEquals(List.of(TEMPLATE_ID), doc(organiserPath).get("recurrenceTemplates"));
+        }
+    }
+
+    @Test
+    public void deleteRejectsAnOrganiserWhoDoesNotOwnTheSeries() throws Exception {
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        db.document(path).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        Map<String, Object> before = doc(path);
+
+        try {
+            RecurringEventsService.deleteRecurrenceTemplate(TEMPLATE_ID, "another-organiser");
+            org.junit.Assert.fail("Expected the delete to reject the other organiser");
+        } catch (com.functions.global.exceptions.AuthorizationException expected) {
+            assertEquals(before, doc(path));
+        }
+    }
+
     private static void assertRecurrenceRefreshConflict(EndpointType endpoint, String requestBody) throws Exception {
         var request = mock(com.google.cloud.functions.HttpRequest.class);
         var response = mock(com.google.cloud.functions.HttpResponse.class);
@@ -406,8 +459,10 @@ public class RecurringEventsIntegrationTest {
 
         verify(response).setStatusCode(409);
         writer.flush();
-        assertEquals("This series is being updated. Refresh the page and try again.",
-                JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
+        String message = endpoint == EndpointType.UPDATE_RECURRENCE_TEMPLATE
+                ? "This page is out of date. Refresh the page and try again."
+                : "This series is being updated. Refresh the page and try again.";
+        assertEquals(message, JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
     }
 
     @Test

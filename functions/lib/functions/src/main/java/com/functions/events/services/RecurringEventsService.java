@@ -4,7 +4,6 @@ import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
@@ -15,7 +14,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesCopy;
@@ -135,12 +134,12 @@ public class RecurringEventsService {
         }
     }
 
-    public static void updateRecurrenceSeries(UpdateRecurrenceSeriesRequest request, String uid, Clock clock)
+    public static void updateRecurrenceSeries(UpdateRecurrenceTemplateRequest request, String uid, Clock clock)
             throws Exception {
-        if (request.version() == null) {
-            throw new RecurrenceSeriesVersionConflictException("Refresh the page before editing this series");
-        }
         String id = request.recurrenceTemplateId();
+        if (request.version() == null) {
+            throw new RecurrenceTemplateConflictException(id, "This page is out of date. Refresh the page and try again.");
+        }
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id, transaction), uid);
@@ -152,11 +151,11 @@ public class RecurringEventsService {
             }
             RecurrenceSchedule stored = copy.schedule();
             if (!request.version().equals(stored.getVersion())) {
-                throw new RecurrenceSeriesVersionConflictException("The series changed. Refresh the page and try again");
+                throw new RecurrenceTemplateConflictException(id, "The series changed. Refresh the page and try again");
             }
             RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), stored).ifPresent(detail -> {
                 logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", id, detail);
-                throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+                throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
             });
 
             Map<String, Object> eventDataFields = changedEventDataFields(patch, copy);
@@ -202,12 +201,12 @@ public class RecurringEventsService {
             throw new RecurrenceTemplateNotFoundException(id);
         }
         if (copies.size() > 1) {
-            throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+            throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
         }
         SeriesCopy copy = copies.get(0);
         NewEventData eventData = copy.template().getEventData();
         if (copy.schedule() == null || eventData == null) {
-            throw new RecurrenceSeriesVersionConflictException("The series is not converted yet. Refresh in a few minutes");
+            throw new RecurrenceTemplateConflictException(id, "The series is not converted yet. Refresh in a few minutes");
         }
         EventAuthorizationService.requireMatchingUser(uid, eventData.getOrganiserId(),
                 "You are not allowed to update this recurrence series");
@@ -281,7 +280,7 @@ public class RecurringEventsService {
     }
 
     @VisibleForTesting
-    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
+    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceTemplateRequest request,
             Instant now, NewEventData baseEvent, Timestamp requestedDeadline) {
         RecurrenceSchedule.RecurrenceScheduleBuilder builder = stored.toBuilder().version(stored.getVersion() + 1);
         if (request.startTime() != null) {
@@ -419,14 +418,19 @@ public class RecurringEventsService {
 
     public static void deleteRecurrenceTemplate(String recurrenceTemplateId, String organiserId) throws Exception {
         FirebaseService.createFirestoreTransaction(transaction -> {
-            // Reads first. A retried transaction must not write before these queries finish.
-            // The same template id can exist in more than one active/private location.
-            List<DocumentSnapshot> templates = RecurrenceTemplateRepository
-                    .getRecurrenceTemplateSnapshots(recurrenceTemplateId, transaction);
-            if (templates.isEmpty()) {
+            List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(recurrenceTemplateId, transaction);
+            if (copies.isEmpty()) {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);
             }
-            if (templates.stream().anyMatch(template -> template.get("schedule") == null)) {
+            if (copies.size() > 1) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
+            }
+            SeriesCopy copy = copies.get(0);
+            NewEventData eventData = copy.template().getEventData();
+            EventAuthorizationService.requireMatchingUser(organiserId, eventData == null ? null : eventData.getOrganiserId(),
+                    "You are not allowed to delete this recurrence template");
+            if (copy.schedule() == null
+                    || RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).isPresent()) {
                 throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
             }
             // Collections store their own list of series ids.
@@ -436,10 +440,7 @@ public class RecurringEventsService {
             List<DocumentSnapshot> links = CustomEventLinksService
                     .getEventLinkDocumentsPointedToRecurrence(organiserId, recurrenceTemplateId, transaction);
 
-            // Delete every copy of the template.
-            for (DocumentSnapshot template : templates) {
-                transaction.delete(template.getReference());
-            }
+            transaction.delete(copy.ref());
             // Leave each collection in place and drop this series from its list.
             for (DocumentReference collection : collections) {
                 EventCollectionsRepository.removeRecurringTemplateId(collection, recurrenceTemplateId, transaction);

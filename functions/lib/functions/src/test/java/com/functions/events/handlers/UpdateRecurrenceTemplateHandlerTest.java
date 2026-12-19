@@ -1,130 +1,146 @@
 package com.functions.events.handlers;
 
 import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.Test;
 
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
-import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
-import com.functions.events.models.NewEventData;
-import com.functions.events.models.NewRecurrenceData;
-import com.functions.events.models.RecurrenceTemplate;
+import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse;
-import com.functions.global.exceptions.AuthorizationException;
+import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.models.AuthContext;
-import com.google.cloud.firestore.DocumentSnapshot;
+import com.functions.global.models.EndpointType;
+import com.functions.global.models.requests.UnifiedRequest;
+import com.functions.utils.JavaUtils;
 
 public class UpdateRecurrenceTemplateHandlerTest {
+    private static final AuthContext OWNER = AuthContext.authenticated("organiser-1");
 
     @Test
-    public void updatesTemplateOwnedByAuthenticatedOrganiser() {
-        UpdateRecurrenceTemplateHandler handler = handlerWithTemplate("organiser-1", Optional.of("template-1"));
-        UpdateRecurrenceTemplateRequest request = new UpdateRecurrenceTemplateRequest("template-1", null,
-                new NewRecurrenceData());
+    public void parsesAPartialSeriesEditAndKeepsExplicitNullFields() throws Exception {
+        UpdateRecurrenceTemplateRequest request = parse("""
+                {
+                  "recurrenceTemplateId": "series-1",
+                  "version": 1,
+                  "scheduledDates": ["2027-02-01"],
+                  "startTime": "18:30",
+                  "pattern": {"frequency": "WEEKLY"},
+                  "createDaysBefore": 7,
+                  "recurrenceEnabled": false,
+                  "reservedSlots": [{"email": "player@example.com", "name": "Player", "slots": 2}],
+                  "eventData": {"paused": true, "formId": null}
+                }
+                """);
 
-        UpdateRecurrenceTemplateResponse response = handler.handle(request, AuthContext.authenticated("organiser-1"));
-
-        assertEquals("template-1", response.recurrenceTemplateId());
+        assertEquals("series-1", request.recurrenceTemplateId());
+        assertEquals(Long.valueOf(1L), request.version());
+        assertEquals(List.of("2027-02-01"), request.scheduledDates());
+        assertNull(request.cancelDates());
+        assertNull(request.restoreDates());
+        assertEquals("18:30", request.startTime());
+        assertEquals(RecurrenceData.Frequency.WEEKLY, request.pattern().getFrequency());
+        assertEquals(Integer.valueOf(7), request.createDaysBefore());
+        assertEquals(false, request.recurrenceEnabled());
+        assertEquals(Integer.valueOf(2), request.reservedSlots().get(0).getSlots());
+        assertEquals(true, request.eventData().get("paused"));
+        assertTrue(request.eventData().containsKey("formId"));
+        assertNull(request.eventData().get("formId"));
     }
 
-    @Test(expected = AuthorizationException.class)
-    public void authorizesAgainstStoredOrganiser() {
-        NewEventData replacementData = new NewEventData();
-        replacementData.setOrganiserId("organiser-2");
-
-        handlerWithTemplate("organiser-1", Optional.of("template-1")).handle(
-                new UpdateRecurrenceTemplateRequest("template-1", replacementData, null),
-                AuthContext.authenticated("organiser-2"));
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsInvalidDateListShape() throws Exception {
+        parse("""
+                {"recurrenceTemplateId": "series-1", "version": 1, "scheduledDates": "2027-02-01"}
+                """);
     }
 
-    @Test(expected = AuthorizationException.class)
-    public void rejectsChangingStoredOrganiser() {
-        NewEventData replacementData = new NewEventData();
-        replacementData.setOrganiserId("organiser-2");
-
-        handlerWithTemplate("organiser-1", Optional.of("template-1")).handle(
-                new UpdateRecurrenceTemplateRequest("template-1", replacementData, null),
-                AuthContext.authenticated("organiser-1"));
-    }
-
-    @Test(expected = IllegalStateException.class)
-    public void propagatesRepositoryFailures() {
-        UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
-            @Override
-            protected List<DocumentSnapshot> find(String ignored) {
-                throw new IllegalStateException("Firestore unavailable");
+    @Test
+    public void rejectsFractionalRequestIntegers() throws Exception {
+        for (String fields : List.of(
+                "\"version\": 1.5",
+                "\"version\": 1, \"createDaysBefore\": 2.5",
+                "\"version\": 1, \"reservedSlots\": [{\"email\": \"player@example.com\", \"name\": \"Player\", \"slots\": 1.5}]")) {
+            try {
+                parse("{\"recurrenceTemplateId\": \"series-1\", " + fields + "}");
+                fail("Parsed fractional input: " + fields);
+            } catch (IllegalArgumentException expected) {
+                // Parsing fails before the handler can save the edit.
             }
-        };
-
-        handler.handle(new UpdateRecurrenceTemplateRequest("template-1", null, new NewRecurrenceData()),
-                AuthContext.authenticated("organiser-1"));
+        }
     }
 
-    @Test(expected = RecurrenceTemplateNotFoundException.class)
-    public void reportsMissingTemplateExplicitly() {
-        UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
-            @Override
-            protected List<DocumentSnapshot> find(String ignored) {
-                return List.of();
-            }
-        };
-
-        handler.handle(new UpdateRecurrenceTemplateRequest("missing", null, new NewRecurrenceData()),
-                AuthContext.authenticated("organiser-1"));
+    @Test(expected = IllegalArgumentException.class)
+    public void requiresTheSeriesId() throws Exception {
+        new UpdateRecurrenceTemplateHandler().handle(parse("{\"version\": 1}"), OWNER);
     }
 
     @Test(expected = RecurrenceTemplateConflictException.class)
-    public void rejectsUpdateWhenSecondStoredCopyHasSchedule() {
-        DocumentSnapshot first = mock(DocumentSnapshot.class);
-        when(first.getString("eventData.organiserId")).thenReturn("organiser-1");
-        when(first.getData()).thenReturn(Map.of());
-        DocumentSnapshot second = mock(DocumentSnapshot.class);
-        when(second.getData()).thenReturn(Map.of("schedule", Map.of("version", 1)));
-
-        UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
-            @Override
-            protected List<DocumentSnapshot> find(String ignored) {
-                return List.of(first, second);
-            }
-
-            @Override
-            protected Optional<String> update(UpdateRecurrenceTemplateRequest ignored,
-                    RecurrenceTemplate ignoredExistingTemplate) {
-                throw new AssertionError("A converted series must not be updated");
-            }
-        };
-
-        handler.handle(new UpdateRecurrenceTemplateRequest("template-1", null, new NewRecurrenceData()),
-                AuthContext.authenticated("organiser-1"));
+    public void missingVersionReportsAConflict() throws Exception {
+        new UpdateRecurrenceTemplateHandler().handle(parse("{\"recurrenceTemplateId\": \"series-1\"}"), OWNER);
     }
 
-    private UpdateRecurrenceTemplateHandler handlerWithTemplate(String organiserId, Optional<String> updateResult) {
-        NewEventData storedEventData = new NewEventData();
-        storedEventData.setOrganiserId(organiserId);
-        RecurrenceTemplate template = RecurrenceTemplate.builder().eventData(storedEventData).build();
-        DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
-        when(snapshot.getString("eventData.organiserId")).thenReturn(organiserId);
-        when(snapshot.getData()).thenReturn(Map.of());
-        when(snapshot.toObject(RecurrenceTemplate.class)).thenReturn(template);
+    @Test(expected = AuthenticationException.class)
+    public void requiresAnAuthenticatedUser() throws Exception {
+        new UpdateRecurrenceTemplateHandler().handle(parse("""
+                {"recurrenceTemplateId": "series-1", "version": 1}
+                """), AuthContext.anonymous());
+    }
 
-        return new UpdateRecurrenceTemplateHandler() {
+    @Test
+    public void publishesAfterTheEditAndReturnsTheReadEvenWhenPublishingFails() throws Exception {
+        List<String> calls = new ArrayList<>();
+        UpdateRecurrenceTemplateRequest request = parse("""
+                {"recurrenceTemplateId": "series-1", "version": 1, "eventData": {"paused": true}}
+                """);
+        RecurrenceSchedule current = RecurrenceSchedule.builder().version(3L).dates(Map.of()).build();
+        UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
             @Override
-            protected List<DocumentSnapshot> find(String ignored) {
-                return List.of(snapshot);
+            protected void edit(UpdateRecurrenceTemplateRequest edit, String uid, Clock clock) {
+                assertSame(request, edit);
+                assertEquals("organiser-1", uid);
+                assertEquals(ZoneOffset.UTC, clock.getZone());
+                calls.add("edit");
             }
 
             @Override
-            protected Optional<String> update(UpdateRecurrenceTemplateRequest ignored,
-                    RecurrenceTemplate ignoredExistingTemplate) {
-                return updateResult;
+            protected void publish(String recurrenceTemplateId) throws Exception {
+                assertEquals("series-1", recurrenceTemplateId);
+                calls.add("publish");
+                throw new Exception("cron failed");
+            }
+
+            @Override
+            protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) {
+                assertEquals("series-1", recurrenceTemplateId);
+                assertEquals("organiser-1", uid);
+                calls.add("read");
+                return current;
             }
         };
+
+        UpdateRecurrenceTemplateResponse response = handler.handle(request, OWNER);
+
+        assertEquals(List.of("edit", "publish", "read"), calls);
+        assertEquals("series-1", response.recurrenceTemplateId());
+        assertEquals(Long.valueOf(3L), response.version());
+        assertSame(current, response.schedule());
+    }
+
+    private static UpdateRecurrenceTemplateRequest parse(String json) throws Exception {
+        UnifiedRequest request = new UnifiedRequest(EndpointType.UPDATE_RECURRENCE_TEMPLATE,
+                JavaUtils.objectMapper.readTree(json));
+        return new UpdateRecurrenceTemplateHandler().parse(request);
     }
 }

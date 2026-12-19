@@ -21,7 +21,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 
 public class RecurrenceSeriesEditServiceTest {
@@ -113,7 +113,7 @@ public class RecurrenceSeriesEditServiceTest {
         RecurrenceSchedule stored = schedule(Map.of(TODAY, SCHEDULED, FUTURE, CREATED, NEW, CANCELLED));
         RecurrencePattern pattern = new RecurrencePattern(RecurrenceData.Frequency.FORTNIGHTLY, "2027-01-08",
                 "2027-01-22");
-        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L,
+        UpdateRecurrenceTemplateRequest request = new UpdateRecurrenceTemplateRequest("series", 1L,
                 List.of("2027-01-08", "2027-01-22"), null, null, null, pattern, null, null, null, null);
 
         assertEquals(Map.of(FUTURE, CREATED, NEW, CANCELLED, "2027-01-08", SCHEDULED, "2027-01-22", SCHEDULED),
@@ -152,7 +152,7 @@ public class RecurrenceSeriesEditServiceTest {
         Instant justBeforeSession = Instant.parse("2027-01-05T15:58:59Z");
         Instant perthMidnight = Instant.parse("2027-01-05T16:00:00Z");
         RecurrenceSchedule stored = schedule(Map.of());
-        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L, List.of(TODAY),
+        UpdateRecurrenceTemplateRequest request = new UpdateRecurrenceTemplateRequest("series", 1L, List.of(TODAY),
                 null, null, "23:59", null, null, null, null, null);
 
         assertEquals(Map.of(TODAY, SCHEDULED),
@@ -221,7 +221,7 @@ public class RecurrenceSeriesEditServiceTest {
         for (ReservedSlot slot : Arrays.asList(null, new ReservedSlot("player@example.com", " ", 1),
                 new ReservedSlot(" ", "Player", 1), new ReservedSlot("player@example.com", "Player", 0),
                 new ReservedSlot("player@example.com", "Player", null))) {
-            UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest("series", 1L, null, null, null,
+            UpdateRecurrenceTemplateRequest request = new UpdateRecurrenceTemplateRequest("series", 1L, null, null, null,
                     null, null, null, null, Collections.singletonList(slot), null);
             assertInvalidEdit(() -> merge(schedule(Map.of()), request, NOW, Duration.ZERO), "Accepted slot " + slot);
         }
@@ -263,7 +263,7 @@ public class RecurrenceSeriesEditServiceTest {
         return merge(schedule(dates), request(scheduled, cancel, restore, null, null), NOW, Duration.ZERO);
     }
 
-    private static Map<String, RecurrenceDate> merge(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
+    private static Map<String, RecurrenceDate> merge(RecurrenceSchedule stored, UpdateRecurrenceTemplateRequest request,
             Instant now, Duration offset) {
         NewEventData baseEvent = new NewEventData();
         Instant baseStart = RecurrenceScheduleTimes.startInstant(stored, LocalDate.parse(TODAY));
@@ -277,9 +277,9 @@ public class RecurrenceSeriesEditServiceTest {
                 .createDaysBefore(3).build();
     }
 
-    private static UpdateRecurrenceSeriesRequest request(List<String> scheduled, List<String> cancel,
+    private static UpdateRecurrenceTemplateRequest request(List<String> scheduled, List<String> cancel,
             List<String> restore, String startTime, Integer createDaysBefore) {
-        return new UpdateRecurrenceSeriesRequest("series", 1L, scheduled, cancel, restore, startTime,
+        return new UpdateRecurrenceTemplateRequest("series", 1L, scheduled, cancel, restore, startTime,
                 null, createDaysBefore, null, null, null);
     }
 }

@@ -30,7 +30,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceData;
@@ -38,7 +38,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
 import com.google.cloud.Timestamp;
@@ -206,7 +206,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         RecurrencePattern pattern = new RecurrencePattern(RecurrenceData.Frequency.FORTNIGHTLY, NEW_DATE, NEW_DATE);
         List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 2));
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of(NEW_DATE), List.of(NEXT_DATE), null,
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, List.of(NEW_DATE), List.of(NEXT_DATE), null,
                 "18:30", pattern, 5, null, slots, eventData));
 
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
@@ -387,7 +387,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         String end = "2027-01-04T10:30:00Z";
         String deadline = "2027-01-04T07:00:00Z";
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
                 "18:30", null, null, null, null, Map.of("endDate", end, "registrationDeadline", deadline)));
 
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
@@ -422,16 +422,16 @@ public class RecurrenceSeriesEditIntegrationTest {
         try {
             save(edit(1L, null, null, null, Map.of("name", name)));
             return true;
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             return false;
         }
     }
 
-    private static void expectConflict(UpdateRecurrenceSeriesRequest request, String reason) throws Exception {
+    private static void expectConflict(UpdateRecurrenceTemplateRequest request, String reason) throws Exception {
         try {
             save(request);
             fail("The edit did not report a conflict");
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             assertTrue(expected.getMessage(), expected.getMessage().contains(reason));
         }
     }
@@ -446,13 +446,13 @@ public class RecurrenceSeriesEditIntegrationTest {
         }
     }
 
-    private static void save(UpdateRecurrenceSeriesRequest request) throws Exception {
+    private static void save(UpdateRecurrenceTemplateRequest request) throws Exception {
         RecurringEventsService.updateRecurrenceSeries(request, OWNER, CLOCK);
     }
 
-    private static UpdateRecurrenceSeriesRequest edit(Long version, List<String> scheduled, List<String> restore,
+    private static UpdateRecurrenceTemplateRequest edit(Long version, List<String> scheduled, List<String> restore,
             Boolean enabled, Map<String, Object> eventData) {
-        return new UpdateRecurrenceSeriesRequest(ID, version, scheduled, null, restore, null, null,
+        return new UpdateRecurrenceTemplateRequest(ID, version, scheduled, null, restore, null, null,
                 null, enabled, null, eventData);
     }
 
