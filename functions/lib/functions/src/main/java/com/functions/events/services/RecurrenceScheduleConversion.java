@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
@@ -23,6 +24,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.annotation.Nullable;
 
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
@@ -144,7 +147,8 @@ public final class RecurrenceScheduleConversion {
         Instant seriesStart = eventData.getStartDate().toSqlTimestamp().toInstant().truncatedTo(ChronoUnit.SECONDS);
         ZoneOffset seriesOffset = SYDNEY.getRules().getOffset(seriesStart);
         LocalTime seriesUtcTime = seriesStart.atZone(ZoneOffset.UTC).toLocalTime();
-        LocalTime startTime = seriesStart.atZone(SYDNEY).toLocalTime();
+        LocalTime seriesStartTime = seriesStart.atZone(SYDNEY).toLocalTime();
+        LocalTime startTime = seriesStartTime;
         if (!pastRecurrences.isEmpty()) {
             PastRecurrence latest = pastRecurrences.get(pastRecurrences.size() - 1);
             LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalTime();
@@ -190,7 +194,13 @@ public final class RecurrenceScheduleConversion {
         // that the organiser moved never frees the date it was created for.
         Map<String, PastRecurrence> sessionsByDate = new HashMap<>();
         for (PastRecurrence pastRecurrence : pastRecurrences) {
-            String date = intendedDate(pastRecurrence.keyInstant(), seriesOffset).toString();
+            LocalDate sessionDate = sessionDate(pastRecurrence.keyInstant(), seriesOffset, seriesUtcTime,
+                    seriesStartTime);
+            if (sessionDate == null) {
+                return Result.held(HoldReason.START_TIME_MISMATCH, "session " + pastRecurrence.key()
+                        + " is at another start time near midnight, so its date is unclear");
+            }
+            String date = sessionDate.toString();
             PastRecurrence previous = sessionsByDate.get(date);
             if (previous != null && previous.location() == SessionLocation.LIVE
                     && pastRecurrence.location() == SessionLocation.LIVE) {
@@ -256,6 +266,27 @@ public final class RecurrenceScheduleConversion {
      */
     static LocalDate intendedDate(Instant recurrence, ZoneOffset seriesOffset) {
         return recurrence.atOffset(seriesOffset).toLocalDate();
+    }
+
+    /**
+     * The date a session key was made for, or null when it is unclear. A key at the UTC time of the base
+     * event came from the current base event. A key at its Sydney time came from a base event on the other
+     * side of a daylight saving change. Any other key is at an edited start time, and its date is clear
+     * only when its own Sydney date and its date at the base offset agree.
+     */
+    @Nullable
+    private static LocalDate sessionDate(Instant key, ZoneOffset seriesOffset, LocalTime seriesUtcTime,
+            LocalTime seriesStartTime) {
+        LocalDate dateAtSeriesOffset = intendedDate(key, seriesOffset);
+        if (key.atZone(ZoneOffset.UTC).toLocalTime().equals(seriesUtcTime)) {
+            return dateAtSeriesOffset;
+        }
+        ZonedDateTime sydneyTime = key.atZone(SYDNEY);
+        if (sydneyTime.toLocalTime().equals(seriesStartTime)
+                || sydneyTime.toLocalDate().equals(dateAtSeriesOffset)) {
+            return sydneyTime.toLocalDate();
+        }
+        return null;
     }
 
     private static LocalDateTime sydneyDateTime(Timestamp timestamp) {
