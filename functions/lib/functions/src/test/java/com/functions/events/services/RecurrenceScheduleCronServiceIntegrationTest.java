@@ -517,6 +517,50 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void anotherLinkIdCannotReplaceTheLinkAtTheSameSlug() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink original = handler.handle(recurringLink(), owner);
+        CustomEventLink replacement = recurringLink();
+        replacement.setId("link-2");
+
+        try {
+            handler.handle(replacement, owner);
+            fail("Expected the save to reject a different link ID");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("This link name is already used", expected.getMessage());
+            assertEquals(original, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+        }
+    }
+
+    @Test
+    public void invalidSlugAndMissingOrBlankIdsAreRejected() throws Exception {
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink invalidSlug = recurringLink();
+        invalidSlug.setCustomEventLink("weekly#final");
+
+        try {
+            handler.handle(invalidSlug, owner);
+            fail("Expected the save to reject an invalid slug");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("A valid custom link slug is required", expected.getMessage());
+        }
+
+        for (String id : new String[] {null, "  "}) {
+            CustomEventLink invalidId = recurringLink();
+            invalidId.setId(id);
+            try {
+                handler.handle(invalidId, owner);
+                fail("Expected the save to require a link ID");
+            } catch (IllegalArgumentException expected) {
+                assertEquals("A link ID is required", expected.getMessage());
+            }
+        }
+    }
+
+    @Test
     public void anotherOrganiserCannotSaveALinkToTheSeries() throws Exception {
         seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
 
