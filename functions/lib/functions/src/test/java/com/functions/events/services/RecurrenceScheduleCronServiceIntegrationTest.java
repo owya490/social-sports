@@ -315,6 +315,25 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void convertsASeriesWhoseBaseEventEndsWhenItStartsAndCreatesAZeroLengthSession() throws Exception {
+        seedOrganiser();
+        NewEventData eventData = eventData(false);
+        eventData.setEndDate(eventData.getStartDate());
+        eventData.setRegistrationDeadline(eventData.getStartDate());
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData, List.of()));
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+
+        assertEquals(List.of(), result.heldSeriesIds());
+        assertEquals(1, result.createdEventIds().size());
+        Map<String, Object> event = doc("Events/Active/Public/" + result.createdEventIds().get(0));
+        assertEquals(event.get("startDate"), event.get("endDate"));
+        assertEquals(Map.of(FIRST_DATE, created(result.createdEventIds().get(0)), SECOND_DATE, scheduled()),
+                schedule(SERIES_ID, true, false).getDates());
+    }
+
+    @Test
     public void aSecondRunCreatesNothingAndWritesNothing() throws Exception {
         seedOrganiser();
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
