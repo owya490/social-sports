@@ -8,7 +8,9 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.functions.events.models.AbstractEventData;
 import com.functions.events.models.EventData;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.ResolvedEventTicketType;
 import com.functions.events.repositories.EventTicketTypeRepository;
@@ -132,6 +134,94 @@ public class ReservedSlotService {
 
         logger.info("Successfully processed {} reserved slots ({} tickets) for event {}",
                 reservedSlots.size(), totalTicketsAdded, eventId);
+    }
+
+    /**
+     * Reserved slots booked on a new event that is not written yet.
+     *
+     * @param ticketType the ticket type the slots take, as it was before the booking
+     * @param slots      the slots after filtering and capping, in order
+     */
+    public record NewEventBooking(ResolvedEventTicketType ticketType, List<ReservedSlot> slots) {
+        public int ticketCount() {
+            return slots.stream().mapToInt(ReservedSlot::getSlots).sum();
+        }
+    }
+
+    /**
+     * Books reserved slots on a new event before it is written: lowers the vacancy of the reserved-slot
+     * ticket type on {@code event} itself, so the event is never visible with the reserved places free.
+     * Write the event in the same transaction, then call {@link #writeNewEventBooking}.
+     *
+     * @throws IllegalStateException when the event has no ticket types, or the ticket type has no vacancy
+     */
+    public static NewEventBooking bookReservedSlotsOnNewEvent(AbstractEventData event,
+            List<ReservedSlot> rawReservedSlots) {
+        List<ReservedSlot> reservedSlots = rawReservedSlots == null ? List.of() : rawReservedSlots.stream()
+                .filter(slot -> slot != null)
+                .filter(slot -> slot.getSlots() != null && slot.getSlots() > 0)
+                .filter(slot -> slot.getEmail() != null && !slot.getEmail().trim().isEmpty())
+                .filter(slot -> slot.getName() != null && !slot.getName().trim().isEmpty())
+                .collect(Collectors.toList());
+        if (reservedSlots.isEmpty()) {
+            return new NewEventBooking(null, List.of());
+        }
+
+        EventTicketType ticketType = EventTicketTypeService.findReservedSlotTicketType(
+                event.getEventTicketTypes(), "(new event)");
+        ResolvedEventTicketType resolved = EventTicketTypeService.toResolved(ticketType, false);
+        if (resolved.getVacancy() == null) {
+            throw new IllegalStateException("Ticket type " + resolved.getId() + " is missing vacancy");
+        }
+        int currentVacancy = resolved.getVacancy();
+        if (reservedSlots.stream().mapToInt(ReservedSlot::getSlots).sum() > currentVacancy) {
+            logger.warn("Reserved slots exceed vacancy ({}). Capping to available capacity.", currentVacancy);
+            reservedSlots = capReservedSlotsToCapacity(reservedSlots, currentVacancy);
+        }
+        NewEventBooking booking = new NewEventBooking(resolved, List.copyOf(reservedSlots));
+        ticketType.setVacancy(currentVacancy - booking.ticketCount());
+        return booking;
+    }
+
+    /**
+     * Writes the orders and tickets of a booking from {@link #bookReservedSlotsOnNewEvent}, and adds them
+     * to the event metadata. Call it after the event and its metadata are written in this transaction.
+     */
+    public static void writeNewEventBooking(String eventId, NewEventBooking booking, Timestamp purchaseDate,
+            Transaction transaction) {
+        if (booking.slots().isEmpty()) {
+            return;
+        }
+        for (ReservedSlot reservedSlot : booking.slots()) {
+            String orderId = OrdersRepository.generateOrderId();
+            Order order = new Order();
+            order.setEmail(reservedSlot.getEmail().toLowerCase().trim());
+            order.setFullName(reservedSlot.getName().trim());
+            order.setPhone("");
+            order.setStripePaymentIntentId("");
+            order.setDatePurchased(purchaseDate);
+            order.setApplicationFees(0);
+            order.setDiscounts(0);
+            order.setStatus(OrderAndTicketStatus.APPROVED);
+            order.setType(OrderAndTicketType.MANUAL);
+
+            List<String> ticketIds = new ArrayList<>();
+            for (int i = 0; i < reservedSlot.getSlots(); i++) {
+                Ticket ticket = new Ticket();
+                ticket.setEventId(eventId);
+                ticket.setOrderId(orderId);
+                ticket.setPrice(0);
+                ticket.setPurchaseDate(purchaseDate);
+                ticket.setStatus(OrderAndTicketStatus.APPROVED);
+                ticket.setType(OrderAndTicketType.MANUAL);
+                EventTicketTypeService.stampTicket(ticket, booking.ticketType());
+                ticketIds.add(TicketsRepository.createTicket(ticket, transaction));
+            }
+            order.setTickets(ticketIds);
+            OrdersRepository.createOrder(order, eventId, orderId, transaction);
+        }
+        transaction.update(EventsRepository.getEventMetadataDocumentReference(eventId),
+                "completeTicketCount", FieldValue.increment(booking.ticketCount()));
     }
 
     /**

@@ -185,6 +185,29 @@ public class RecurrenceTemplateRepository {
     }
 
 
+    /**
+     * A stored series document, not yet mapped, so the caller can map each one in its own try/catch.
+     */
+    public record StoredRecurrenceTemplate(String recurrenceTemplateId, boolean isActive, DocumentSnapshot snapshot) {
+    }
+
+    public static List<StoredRecurrenceTemplate> getAllRecurrenceTemplateSnapshots()
+            throws ExecutionException, InterruptedException {
+        Firestore db = FirebaseService.getFirestore();
+        List<StoredRecurrenceTemplate> templates = new ArrayList<>();
+        for (boolean isActive : List.of(true, false)) {
+            for (boolean isPrivate : List.of(true, false)) {
+                for (DocumentSnapshot snapshot : db.collection(RECURRING_EVENTS)
+                        .document(isActive ? ACTIVE : INACTIVE)
+                        .collection(isPrivate ? PRIVATE : PUBLIC)
+                        .get().get().getDocuments()) {
+                    templates.add(new StoredRecurrenceTemplate(snapshot.getId(), isActive, snapshot));
+                }
+            }
+        }
+        return templates;
+    }
+
     private static DocumentReference getRecurrenceTemplateDocRef(boolean isActive, boolean isPrivate) {
         Firestore db = FirebaseService.getFirestore();
         return db.collection(RECURRING_EVENTS)
