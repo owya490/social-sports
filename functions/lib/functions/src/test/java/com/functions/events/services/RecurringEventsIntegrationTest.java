@@ -79,7 +79,7 @@ public class RecurringEventsIntegrationTest {
         if (db == null) {
             db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
         }
-        clearEmulator(emulator);
+        clearEmulator(emulator, PROJECT_ID);
         // Firestore runs transaction callbacks on its own threads, where a thread-local
         // Mockito static mock is not active, so each static handle is set directly.
         for (Class<?> holder : HANDLE_HOLDERS) {
@@ -511,7 +511,7 @@ public class RecurringEventsIntegrationTest {
         return db.collection(path).get().get().getDocuments().stream().map(DocumentSnapshot::getId).toList();
     }
 
-    private static Field staticDbField(Class<?> holder) throws Exception {
+    static Field staticDbField(Class<?> holder) throws Exception {
         Field field = holder.getDeclaredField("db");
         field.setAccessible(true);
         return field;
@@ -520,7 +520,7 @@ public class RecurringEventsIntegrationTest {
     // Returns the previous handle. The repositories copy the handle into a static final field
     // when their class first loads, and another test in the same JVM may load them first.
     // Reflection cannot write a static final field, so this uses Unsafe.
-    private static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
+    static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
         Field field = staticDbField(holder);
         // Reading the field loads the class first, so its initializer cannot overwrite the write.
         Object previous = field.get(null);
@@ -556,9 +556,9 @@ public class RecurringEventsIntegrationTest {
         return TimeUtils.getTimestampStringFromTimezone(timestamp, ZoneId.of("Australia/Sydney"));
     }
 
-    private static void clearEmulator(String emulator) throws Exception {
+    static void clearEmulator(String emulator, String projectId) throws Exception {
         HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
-                "http://" + emulator + "/emulator/v1/projects/" + PROJECT_ID + "/databases/(default)/documents"))
+                "http://" + emulator + "/emulator/v1/projects/" + projectId + "/databases/(default)/documents"))
                 .DELETE().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
     }

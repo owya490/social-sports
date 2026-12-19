@@ -323,9 +323,12 @@ public class EventsRepository {
             boolean deleted = snapshot.getReference().getParent().getId()
                     .equals(FirebaseService.CollectionPaths.DELETED_EVENTS);
             StoredEvent previous = stored.getOrDefault(snapshot.getId(), new StoredEvent(null, false, false));
-            stored.put(snapshot.getId(), deleted
-                    ? new StoredEvent(previous.startDate(), previous.live(), true)
-                    : new StoredEvent(snapshot.getTimestamp("startDate"), true, previous.deleted()));
+            if (deleted) {
+                stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.live(), true));
+            } else if (!previous.live()) {
+                stored.put(snapshot.getId(), new StoredEvent(snapshot.getTimestamp("startDate"), true,
+                        previous.deleted()));
+            }
         }
         return stored;
     }

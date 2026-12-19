@@ -52,6 +52,19 @@ public class ReservedSlotServiceTest {
     }
 
     @Test
+    public void bookingOnANewEventCapsSlotsWhoseTotalExceedsTheIntegerRange() {
+        NewEventData event = event(2, 5);
+
+        NewEventBooking booking = ReservedSlotService.bookReservedSlotsOnNewEvent(event, List.of(
+                new ReservedSlot("a@example.com", "A", Integer.MAX_VALUE),
+                new ReservedSlot("b@example.com", "B", 1)));
+
+        assertEquals(2, booking.ticketCount());
+        assertEquals(List.of(new ReservedSlot("a@example.com", "A", 2)), booking.slots());
+        assertEquals(Integer.valueOf(0), event.getEventTicketTypes().get("ga").getVacancy());
+    }
+
+    @Test
     public void bookingWithoutValidSlotsChangesNothing() {
         NewEventData event = event(10, 5);
         event.setEventTicketTypes(null);

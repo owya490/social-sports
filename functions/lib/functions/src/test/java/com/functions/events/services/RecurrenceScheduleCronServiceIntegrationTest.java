@@ -1,17 +1,14 @@
 package com.functions.events.services;
 
+import static com.functions.events.services.RecurringEventsIntegrationTest.clearEmulator;
+import static com.functions.events.services.RecurringEventsIntegrationTest.setStaticDb;
+import static com.functions.events.services.RecurringEventsIntegrationTest.staticDbField;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,6 +24,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -60,8 +58,6 @@ import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 
-import sun.misc.Unsafe;
-
 /**
  * Runs the date-map cron against the Firestore emulator: real transactions, retries and commits.
  */
@@ -88,12 +84,14 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     private static Firestore db;
     private final Map<Class<?>, Object> previousHandles = new HashMap<>();
     private final List<LogRecord> logs = new ArrayList<>();
+    private Consumer<LogRecord> onLog = record -> {};
     private final Handler logHandler = new Handler() {
         @Override
         public void publish(LogRecord record) {
             synchronized (logs) {
                 logs.add(record);
             }
+            onLog.accept(record);
         }
 
         @Override
@@ -115,7 +113,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         if (db == null) {
             db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
         }
-        clearEmulator(emulator);
+        clearEmulator(emulator, PROJECT_ID);
         // Firestore runs transaction callbacks on its own threads, where a thread-local
         // Mockito static mock is not active, so each static handle is set directly.
         for (Class<?> holder : HANDLE_HOLDERS) {
@@ -286,6 +284,33 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void reportsTheFirstCommittedEventWhenTheNextCommitFails() throws Exception {
+        seedOrganiser();
+        seedConvertedSeries(true, 7, Map.of(FIRST_DATE, scheduled(), SECOND_DATE, scheduled()),
+                LocalDate.of(2026, 8, 17));
+        // The cron logs the creation after the commit and before it starts the next transaction.
+        onLog = record -> {
+            if (record.getMessage().startsWith("Series " + SERIES_ID + ": created event ")) {
+                try {
+                    db.document("Users/Active/Public/" + ORGANISER_ID).delete().get();
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            }
+        };
+
+        RunResult result = cron(LocalDate.of(2026, 8, 25)).runAll();
+
+        List<String> committedEventIds = collectionIds("Events/Active/Public");
+        assertEquals(1, committedEventIds.size());
+        assertEquals(committedEventIds, result.createdEventIds());
+        assertEquals(List.of(SERIES_ID), result.failedSeriesIds());
+        Map<String, RecurrenceDate> dates = schedule(SERIES_ID, true, false).getDates();
+        assertEquals(created(committedEventIds.get(0)), dates.get(FIRST_DATE));
+        assertEquals(scheduled(), dates.get(SECOND_DATE));
+    }
+
+    @Test
     public void reservedSlotsThatCannotBePlacedLeaveTheSessionWithoutThemAndLogAnError() throws Exception {
         seedOrganiser();
         NewEventData eventData = eventData(true);
@@ -445,6 +470,45 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void inactiveSeriesLinksFollowMovedSessionsAfterTheirOriginalDatesPass() throws Exception {
+        doc("Events/Active/Public/event-first", Map.of("startDate", timestamp("2026-09-08T09:00:00Z")));
+        doc("Events/Active/Public/event-second", Map.of("startDate", timestamp("2026-09-15T09:00:00Z")));
+        NewEventData inactiveEvent = eventData(false);
+        inactiveEvent.setIsActive(false);
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder()
+                .dates(Map.of(FIRST_DATE, created("event-first"), SECOND_DATE, created("event-second")))
+                .startTime("19:00").timeZone("Australia/Sydney").createDaysBefore(2).version(1L).build();
+        seedSeries(false, inactiveEvent, schedule, LocalDate.of(2026, 9, 2));
+        String linkPath = "CustomLinks/Events/" + ORGANISER_ID + "/link-1";
+        doc(linkPath, Map.of("customEventLink", "/e/weekly", "id", "link-1", "eventReference", "old-target",
+                "referenceId", SERIES_ID, "type", "recurring"));
+
+        cron(LocalDate.of(2026, 9, 7)).runAll();
+        assertEquals("event-first", doc(linkPath).get("eventReference"));
+
+        RunResult result = cron(LocalDate.of(2026, 9, 9)).runAll();
+        assertTrue(result.createdEventIds().isEmpty());
+        assertTrue(result.failedSeriesIds().isEmpty());
+        assertEquals("event-second", doc(linkPath).get("eventReference"));
+    }
+
+    @Test
+    public void anUnreadableSeriesIsLoggedAndRunWithoutStoppingOtherSeries() throws Exception {
+        seedOrganiser();
+        String path = "RecurringEvents/InActive/Public/broken-series";
+        doc(path, Map.of("schedule", Map.of("dates", Map.of(FIRST_DATE, Map.of("status", "UNKNOWN")))));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+
+        assertEquals(List.of("broken-series"), result.failedSeriesIds());
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(1, logs(Level.SEVERE).stream().filter(log -> log.startsWith(
+                "Recurrence schedule cron could not read " + path + ":")).count());
+    }
+
+    @Test
     public void aHeldSeriesIsNotWrittenAndDoesNotStopTheOthers() throws Exception {
         seedOrganiser();
         RecurrenceTemplate template = legacyTemplate(eventData(false), List.of());
@@ -512,7 +576,6 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         seedSeries(enabled, eventData(false), schedule, seededOn);
     }
 
-    // Stores an Active, public, converted series as the new code leaves it: old fields projected at seededOn.
     private static void seedSeries(boolean enabled, NewEventData eventData, RecurrenceSchedule schedule,
             LocalDate seededOn) throws Exception {
         OldFields oldFields = OldFieldProjection.project(schedule, RecurrenceScheduleTimes.registrationDeadlineOffset(
@@ -527,8 +590,11 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
                         .pastRecurrences(oldFields.pastRecurrences())
                         .reservedSlots(new ArrayList<>())
                         .build()).build();
-        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false, template);
-        db.document(seriesPath(SERIES_ID, true, false)).update("schedule", schedule, "unmappedField", "kept").get();
+        boolean active = eventData.getIsActive();
+        boolean privateEvent = eventData.getIsPrivate();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, active, privateEvent, template);
+        db.document(seriesPath(SERIES_ID, active, privateEvent))
+                .update("schedule", schedule, "unmappedField", "kept").get();
     }
 
     // Every field is set, so a field that the copy drops or changes makes the event comparison fail.
@@ -662,37 +728,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         return db.collection(path).get().get().getDocuments().stream().map(DocumentSnapshot::getId).toList();
     }
 
-    private static Field staticDbField(Class<?> holder) throws Exception {
-        Field field = holder.getDeclaredField("db");
-        field.setAccessible(true);
-        return field;
-    }
-
-    // Returns the previous handle. The repositories copy the handle into a static final field
-    // when their class first loads, and another test in the same JVM may load them first.
-    // Reflection cannot write a static final field, so this uses Unsafe.
-    private static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
-        Field field = staticDbField(holder);
-        Object previous = field.get(null);
-        if (!Modifier.isFinal(field.getModifiers())) {
-            field.set(null, handle);
-            return previous;
-        }
-        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        Unsafe unsafe = (Unsafe) unsafeField.get(null);
-        unsafe.putObjectVolatile(unsafe.staticFieldBase(field), unsafe.staticFieldOffset(field), handle);
-        return previous;
-    }
-
     private static Timestamp timestamp(String instant) {
         return Timestamp.parseTimestamp(instant);
-    }
-
-    private static void clearEmulator(String emulator) throws Exception {
-        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
-                "http://" + emulator + "/emulator/v1/projects/" + PROJECT_ID + "/databases/(default)/documents"))
-                .DELETE().build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, response.statusCode());
     }
 }

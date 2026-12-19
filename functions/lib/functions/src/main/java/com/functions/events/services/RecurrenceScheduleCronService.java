@@ -28,9 +28,8 @@ import com.functions.events.models.RecurrenceSessionEventData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.repositories.EventsRepository;
 import com.functions.events.repositories.EventsRepository.StoredEvent;
-import com.functions.events.repositories.RecurrenceTemplateRepository;
-import com.functions.events.repositories.RecurrenceTemplateRepository.StoredRecurrenceTemplate;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
+import com.functions.events.repositories.RecurrenceSeriesRepository.AllSeries;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesCopy;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
 import com.functions.events.services.OldFieldProjection.OldFields;
@@ -74,18 +73,23 @@ public class RecurrenceScheduleCronService {
     }
 
     /**
-     * Runs every series in an Active path. Also runs a series in an InActive path that is not converted
-     * yet, or that has a created date from yesterday on, because its custom links can still move.
+     * Runs Active series and converts InActive series. Created sessions can move beyond their original
+     * dates, so InActive series with created sessions still need custom link updates.
      */
     public RunResult runAll() throws Exception {
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, CRON_ZONE);
         Set<String> seriesIds = new TreeSet<>();
-        for (StoredRecurrenceTemplate stored : RecurrenceTemplateRepository.getAllRecurrenceTemplateSnapshots()) {
-            if (stored.isActive() || inactiveSeriesNeedsRun(stored, today)) {
-                seriesIds.add(stored.recurrenceTemplateId());
+        AllSeries allSeries = RecurrenceSeriesRepository.readAllSeries();
+        allSeries.copies().forEach((seriesId, copies) -> {
+            if (copies.stream().anyMatch(copy -> copy.isActive() || inactiveSeriesNeedsRun(copy.schedule()))) {
+                seriesIds.add(seriesId);
             }
-        }
+        });
+        allSeries.unreadable().forEach((path, error) -> {
+            logger.error("Recurrence schedule cron could not read {}: {}", path, error);
+            seriesIds.add(path.substring(path.lastIndexOf('/') + 1));
+        });
         logger.info("Recurrence schedule cron: today {}, {} series", today, seriesIds.size());
 
         List<String> created = new ArrayList<>();
@@ -94,8 +98,7 @@ public class RecurrenceScheduleCronService {
         List<String> moved = new ArrayList<>();
         for (String seriesId : seriesIds) {
             try {
-                SeriesResult result = runSeries(seriesId, today, now);
-                created.addAll(result.createdEventIds());
+                Attempt result = runSeries(seriesId, today, now, created);
                 if (result.holdReason() != null) {
                     held.add(seriesId);
                 }
@@ -112,20 +115,9 @@ public class RecurrenceScheduleCronService {
         return new RunResult(created, held, failed, moved);
     }
 
-    private static boolean inactiveSeriesNeedsRun(StoredRecurrenceTemplate stored, LocalDate today) {
-        try {
-            RecurrenceSchedule schedule = stored.snapshot().get(RecurrenceSeriesRepository.SCHEDULE,
-                    RecurrenceSchedule.class);
-            if (schedule == null) {
-                return true;
-            }
-            String yesterday = today.minusDays(1).toString();
-            return schedule.getDates().entrySet().stream().anyMatch(entry -> entry.getKey().compareTo(yesterday) >= 0
-                    && entry.getValue().getStatus() == RecurrenceDateStatus.CREATED);
-        } catch (RuntimeException e) {
-            // The run maps the series again in its own try/catch, which reports the problem.
-            return true;
-        }
+    private static boolean inactiveSeriesNeedsRun(RecurrenceSchedule schedule) {
+        return schedule == null || schedule.getDates() == null || schedule.getDates().values().stream()
+                .anyMatch(date -> date == null || date.getStatus() == RecurrenceDateStatus.CREATED);
     }
 
     /**
@@ -133,13 +125,14 @@ public class RecurrenceScheduleCronService {
      */
     public SeriesResult runSeries(String seriesId) throws Exception {
         Instant now = clock.instant();
-        return runSeries(seriesId, LocalDate.ofInstant(now, CRON_ZONE), now);
+        List<String> created = new ArrayList<>();
+        Attempt result = runSeries(seriesId, LocalDate.ofInstant(now, CRON_ZONE), now, created);
+        return new SeriesResult(seriesId, created, result.holdReason(), result.movedToInactive());
     }
 
-    private SeriesResult runSeries(String seriesId, LocalDate today, Instant now) throws Exception {
+    private Attempt runSeries(String seriesId, LocalDate today, Instant now, List<String> created) throws Exception {
         // Allocated outside the transaction, so a Firestore retry of an attempt writes the same event ID.
         Map<String, String> eventIdByDate = new HashMap<>();
-        List<String> created = new ArrayList<>();
         Set<String> createdDates = new HashSet<>();
         boolean converted = false;
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
@@ -148,12 +141,12 @@ public class RecurrenceScheduleCronService {
             switch (attempt.outcome()) {
                 case NOT_FOUND -> {
                     logger.warn("Series {} not found; skipping", seriesId);
-                    return new SeriesResult(seriesId, created, null, false);
+                    return attempt;
                 }
                 case HELD -> {
                     logger.error("Series {} is held and was not run: {} ({})", seriesId, attempt.holdReason(),
                             attempt.holdDetail());
-                    return new SeriesResult(seriesId, created, attempt.holdReason(), false);
+                    return attempt;
                 }
                 case CONVERTED -> {
                     if (converted) {
@@ -163,10 +156,10 @@ public class RecurrenceScheduleCronService {
                     logger.info("Series {}: converted to the date map", seriesId);
                 }
                 case CREATED -> {
+                    created.add(attempt.eventId());
                     if (!createdDates.add(attempt.date())) {
                         throw new IllegalStateException("Series " + seriesId + " created " + attempt.date() + " twice");
                     }
-                    created.add(attempt.eventId());
                     logger.info("Series {}: created event {} for {}, custom links changed: {}", seriesId,
                             attempt.eventId(), attempt.date(), attempt.changedLinks());
                     if (attempt.reservedSlotsProblem() != null) {
@@ -176,7 +169,7 @@ public class RecurrenceScheduleCronService {
                 }
                 case DONE -> {
                     logDone(seriesId, attempt);
-                    return new SeriesResult(seriesId, created, null, attempt.movedToInactive());
+                    return attempt;
                 }
             }
         }
