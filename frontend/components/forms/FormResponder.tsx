@@ -17,17 +17,14 @@ import { EmptyPublicUserData, PublicUserData } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { isFormAttachedToEvent } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { getEventById } from "@/services/src/events/eventsService";
-import { FormResponsePaths } from "@/services/src/forms/formsConstants";
 import {
   formsServiceLogger,
   getForm,
   getFormResponse,
   saveTempFormResponse,
-  updateTempFormResponse,
   updateFulfilmentEntityWithFormResponseId,
 } from "@/services/src/forms/formsServices";
 import { extractFormResponseFromForm } from "@/services/src/forms/formsUtils/createFormResponseUtils";
-import { findFormResponseDocRef } from "@/services/src/forms/formsUtils/formsUtils";
 import { getPublicUserById } from "@/services/src/users/usersService";
 import { ChevronUpIcon } from "@heroicons/react/24/outline";
 import { Tooltip } from "@material-tailwind/react";
@@ -93,20 +90,15 @@ const FormResponder = forwardRef<FormResponderRef, FormResponderProps>(
     const eventId = isPreview ? undefined : props.eventId;
     const isCompact = variant === "compact";
 
-    // if we are in preview mode, we can't edit the form
-    const resolvedCanEditForm = isPreview === true ? false : canEditForm;
+    const canEdit = !isPreview && canEditForm === true;
 
     const router = useRouter();
     const [form, setForm] = useState<Form | null>(null);
     const [organiser, setOrganiser] = useState<PublicUserData>(EmptyPublicUserData);
     const [loading, setLoading] = useState<boolean>(true);
     const [saveLoading, setSaveLoading] = useState<boolean>(false);
-    const [canEdit, setCanEdit] = useState<boolean>(resolvedCanEditForm ?? false);
     const [formResponseIdState, setFormResponseIdState] = useState<FormResponseId | null>(formResponseId);
     const [hasUnsavedChangesState, setHasUnsavedChangesState] = useState<boolean>(false);
-    function setCanEditWrapper(canEdit: boolean) {
-      setCanEdit(resolvedCanEditForm ?? canEdit);
-    }
 
     const onSave = async (): Promise<FormResponseId> => {
       formResponderLogger.info(`Saving form response for formId: ${formId}, eventId: ${eventId ?? "preview"}`);
@@ -123,36 +115,23 @@ const FormResponder = forwardRef<FormResponderRef, FormResponderProps>(
       setSaveLoading(true);
       onSaveLoadingChange?.(true);
       try {
-        const formResponse = extractFormResponseFromForm(formId, eventId, form);
-        let resultFormResponseId: FormResponseId;
-
-        if (formResponseIdState === null) {
-          formResponderLogger.info(
-            `Form response ID is null, creating a new form response for formId: ${formId}, eventId: ${eventId}`
-          );
-          const newFormResponseId = await saveTempFormResponse(formResponse);
-          setFormResponseIdState(newFormResponseId);
-          formResponderLogger.info(
-            `New temp form response saved with ID: ${newFormResponseId}, formId: ${formId}, eventId: ${eventId}`
-          );
-
-          if (fulfilmentInfo) {
-            await updateFulfilmentEntityWithFormResponseId(
-              fulfilmentInfo.fulfilmentSessionId,
-              fulfilmentInfo.fulfilmentEntityId,
-              newFormResponseId
-            );
-          }
-          resultFormResponseId = newFormResponseId;
-        } else {
-          await updateTempFormResponse(formResponse, formResponseIdState);
-          resultFormResponseId = formResponseIdState;
+        if (formResponseIdState && !hasUnsavedChangesState) {
+          return formResponseIdState;
         }
 
-        // Reset unsaved changes state after successful save
+        // Each revision gets a new ID. Link it to checkout before marking it saved.
+        const formResponse = extractFormResponseFromForm(formId, eventId, form);
+        const savedId = await saveTempFormResponse(formResponse);
+        if (fulfilmentInfo) {
+          await updateFulfilmentEntityWithFormResponseId(
+            fulfilmentInfo.fulfilmentSessionId,
+            fulfilmentInfo.fulfilmentEntityId,
+            savedId
+          );
+        }
+        setFormResponseIdState(savedId);
         setHasUnsavedChangesState(false);
-
-        return resultFormResponseId;
+        return savedId;
       } finally {
         setSaveLoading(false);
         onSaveLoadingChange?.(false);
@@ -173,6 +152,8 @@ const FormResponder = forwardRef<FormResponderRef, FormResponderProps>(
     }, [loading, onReadyChange]);
 
     useEffect(() => {
+      setFormResponseIdState(formResponseId);
+      setHasUnsavedChangesState(false);
       const fetchFormData = async () => {
         if (!formId) {
           router.push("/error");
@@ -213,14 +194,8 @@ const FormResponder = forwardRef<FormResponderRef, FormResponderProps>(
 
       const fetchFormResponseData = async () => {
         if (!eventId) return;
-        if (!formResponseIdState) return;
-        const docRef = await findFormResponseDocRef(formId, eventId, formResponseIdState);
-        if (docRef.path.includes(FormResponsePaths.Temp)) {
-          // Since the form response is in the temp collection, we can allow the user to edit the form response
-          setCanEditWrapper(true);
-        }
-        // Now get the form response data itself
-        const formResponseData = await getFormResponse(formId, eventId, formResponseIdState);
+        if (!formResponseId) return;
+        const formResponseData = await getFormResponse(formId, eventId, formResponseId);
         setForm((prevForm) => {
           if (!prevForm) return prevForm;
           return {
@@ -232,7 +207,7 @@ const FormResponder = forwardRef<FormResponderRef, FormResponderProps>(
       };
 
       fetchFormData();
-    }, [eventId, formId, formResponseIdState, isPreview, router]);
+    }, [eventId, formId, formResponseId, isPreview, router]);
 
     // Function to check if all required fields are filled
     const areAllRequiredFieldsFilled = () => {
