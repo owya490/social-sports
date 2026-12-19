@@ -229,16 +229,17 @@ public class RecurrenceSeriesEditServiceTest {
     }
 
     @Test
-    public void editChecksNewReservationsAndTicketChangesAgainstTotalCapacity() {
+    public void editChecksNewReservationsAndTicketChangesAgainstReservedSlotTicketType() {
         EventTicketType general = new EventTicketType();
+        general.setName("General Admission");
         general.setCapacity(6);
         EventTicketType other = new EventTicketType();
+        other.setName("Other");
         other.setCapacity(4);
         NewEventData event = new NewEventData();
         event.setEventTicketTypes(Map.of("general", general, "other", other));
         RecurrenceSchedule stored = schedule(Map.of());
-        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6),
-                new ReservedSlot("other@example.com", "Other", 4));
+        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6));
         UpdateRecurrenceSeriesRequest reserve = new UpdateRecurrenceSeriesRequest("series", 1L, null, null,
                 null, null, null, null, null, slots, null);
         RecurrenceSchedule reserved = RecurringEventsService.mergeSeriesSchedule(stored, reserve, NOW, event, null);
@@ -246,13 +247,14 @@ public class RecurrenceSeriesEditServiceTest {
 
         UpdateRecurrenceSeriesRequest reduceCapacity = new UpdateRecurrenceSeriesRequest("series", 2L, null,
                 null, null, null, null, null, null, null,
-                Map.of("eventTicketTypes", Map.of("general", Map.of("capacity", 6), "other", Map.of("capacity", 3))));
+                Map.of("eventTicketTypes", Map.of("general", Map.of("name", "General Admission", "capacity", 5),
+                        "other", Map.of("name", "Other", "capacity", 4))));
         assertInvalidEdit(() -> RecurringEventsService.mergeSeriesSchedule(reserved, reduceCapacity, NOW, event, null),
                 "Accepted a capacity reduction below the stored reservations");
 
-        other.setCapacity(3);
+        general.setCapacity(5);
         assertInvalidEdit(() -> RecurringEventsService.mergeSeriesSchedule(stored, reserve, NOW, event, null),
-                "Accepted new reservations above total ticket capacity");
+                "Accepted new reservations above the reserved-slot ticket type capacity");
     }
 
     @Test

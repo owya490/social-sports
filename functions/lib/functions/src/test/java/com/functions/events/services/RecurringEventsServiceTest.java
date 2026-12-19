@@ -21,30 +21,35 @@ import java.util.Date;
 
 public class RecurringEventsServiceTest {
     @Test
-    public void createLimitsReservationsToTheSumOfTicketCapacities() {
+    public void createLimitsReservationsToTheReservedSlotTicketType() {
         NewEventData event = new NewEventData();
         event.setStartDate(Timestamp.parseTimestamp("2027-02-01T07:00:00Z"));
         event.setEndDate(Timestamp.parseTimestamp("2027-02-01T09:00:00Z"));
         event.setRegistrationDeadline(Timestamp.parseTimestamp("2027-02-01T06:00:00Z"));
         EventTicketType general = new EventTicketType();
+        general.setName("General Admission");
         general.setCapacity(6);
         EventTicketType other = new EventTicketType();
+        other.setName("Other");
         other.setCapacity(4);
         event.setEventTicketTypes(Map.of("general", general, "other", other));
         Instant now = Instant.parse("2027-01-11T06:30:00Z");
-        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6),
-                new ReservedSlot("other@example.com", "Other", 4));
+        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6));
         CreateRecurrenceSeriesRequest request = new CreateRecurrenceSeriesRequest("series", Map.of(),
                 List.of("2027-02-01"), "18:00", "Australia/Sydney", 2, true, slots, null);
 
         assertEquals(slots, RecurringEventsService.newSeriesSchedule(request, event, now).getReservedSlots());
 
-        other.setCapacity(3);
+        List<ReservedSlot> tooMany = List.of(new ReservedSlot("player@example.com", "Player", 6),
+                new ReservedSlot("other@example.com", "Other", 4));
+        request = new CreateRecurrenceSeriesRequest("series", Map.of(), List.of("2027-02-01"), "18:00",
+                "Australia/Sydney", 2, true, tooMany, null);
         try {
             RecurringEventsService.newSeriesSchedule(request, event, now);
-            fail("Accepted reservations above total ticket capacity");
+            fail("Accepted reservations above the reserved-slot ticket type capacity");
         } catch (IllegalArgumentException expected) {
-            assertEquals("Reserved slots must not exceed total ticket capacity", expected.getMessage());
+            assertEquals("Reserved slots must not exceed the capacity of the reserved-slot ticket type",
+                    expected.getMessage());
         }
     }
 

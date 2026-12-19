@@ -587,10 +587,12 @@ public class RecurringEventsService {
     private static void validateReservedCapacity(List<ReservedSlot> slots, Map<String, EventTicketType> ticketTypes) {
         long reserved = slots.stream().filter(Objects::nonNull).map(ReservedSlot::getSlots)
                 .filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
-        long capacity = ticketTypes == null ? 0 : ticketTypes.values().stream().filter(Objects::nonNull)
-                .map(EventTicketType::getCapacity).filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
+        // Session creation books every reservation on one ticket type, so only that type's capacity counts.
+        long capacity = ticketTypes == null || ticketTypes.isEmpty() ? 0
+                : Optional.ofNullable(EventTicketTypeService.findReservedSlotTicketType(ticketTypes, null).getCapacity())
+                        .orElse(0);
         if (reserved > capacity) {
-            throw new IllegalArgumentException("Reserved slots must not exceed total ticket capacity");
+            throw new IllegalArgumentException("Reserved slots must not exceed the capacity of the reserved-slot ticket type");
         }
     }
 
