@@ -1,6 +1,9 @@
 package com.functions.emails;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -53,6 +56,16 @@ public class EmailClient {
      */
     public static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email,
                                                        Map<String, String> variables) {
+        return sendEmailWithLoopsWithRetries(transactionalId, email, variables, List.of(), StandardCharsets.ISO_8859_1);
+    }
+
+    static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments) {
+        return sendEmailWithLoopsWithRetries(transactionalId, email, variables, attachments, StandardCharsets.UTF_8);
+    }
+
+    private static boolean sendEmailWithLoopsWithRetries(String transactionalId, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments, Charset charset) {
         if (transactionalId == null || transactionalId.isBlank()) {
             logger.error("Cannot send email: transactionalId is null or blank");
             return false;
@@ -60,7 +73,7 @@ public class EmailClient {
 
         for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
             try {
-                HttpResponseResult result = sendEmailWithLoops(transactionalId, email, variables);
+                HttpResponseResult result = sendEmailWithLoops(transactionalId, email, variables, attachments, charset);
                 int statusCode = result.getStatusCode();
                 if (statusCode >= 200 && statusCode < 300) {
                     // if success, return true and don't retry
@@ -101,8 +114,8 @@ public class EmailClient {
      * @param variables      The email template variables
      * @throws IOException if the email fails to send
      */
-    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email, 
-                                         Map<String, String> variables) throws IOException {
+    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
+            Map<String, ?> variables, List<Map<String, String>> attachments, Charset charset) throws IOException {
         if (LOOPS_API_KEY == null) {
             throw new IOException("LOOPS_API_KEY is not set.");
         }
@@ -111,20 +124,21 @@ public class EmailClient {
                 .transactionalId(transactionalId)
                 .email(email)
                 .dataVariables(variables)
+                .attachments(attachments)
                 .build();
         
         String jsonBody = JavaUtils.objectMapper.writeValueAsString(request);
         
         try (CloseableHttpClient client = HttpClients.createDefault()) {
-            return sendLoopsRequest(client, jsonBody);
+            return sendLoopsRequest(client, new StringEntity(jsonBody, charset));
         }
     }
     
-    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
+    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, StringEntity body) throws IOException {
         HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
         post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
         post.setHeader("Content-Type", "application/json");
-        post.setEntity(new StringEntity(jsonBody));
+        post.setEntity(body);
 
         
         try (CloseableHttpResponse response = client.execute(post)) {

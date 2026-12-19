@@ -4,8 +4,14 @@ import com.functions.wallet.WalletLinks;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +36,138 @@ public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
     private static final int MAX_PURCHASE_EMAIL_RETRIES = 3;
     private static final long PURCHASE_EMAIL_INITIAL_RETRY_DELAY_MS = 1000;
+    private static final DateTimeFormatter deletedEventDateFormat =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH").withZone(ZoneOffset.UTC);
+    private static final DateTimeFormatter attendeeListDateFormat =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
+
+    public static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, Instant now) {
+        try {
+            Firestore db = FirebaseService.getFirestore();
+            DocumentSnapshot event = db.collection(CollectionPaths.DELETED_EVENTS).document(eventId).get().get();
+            if (!uid.equals(event.getString("organiserId"))) {
+                logger.error("Deleted session is missing or has a different organiser. eventId={}", eventId);
+                return false;
+            }
+            if (Boolean.FALSE.equals(event.getBoolean("isActive"))) {
+                return true;
+            }
+            DocumentSnapshot metadata = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId).get().get();
+            if (!uid.equals(metadata.getString("organiserId"))) {
+                logger.error("Deleted session metadata is missing or has a different organiser. eventId={}", eventId);
+                return false;
+            }
+
+            String name = event.getString("name");
+            String organiserEmail = event.getString("userEmail");
+            Timestamp start = event.getTimestamp("startDate");
+            Number price = (Number) event.get("price");
+            if (!Boolean.TRUE.equals(event.getBoolean("isActive")) || name == null || organiserEmail == null
+                    || organiserEmail.isBlank() || start == null || price == null) {
+                logger.error("Missing email details for deleted session. eventId={}", eventId);
+                return false;
+            }
+
+            Map<String, Integer> ticketCounts = new LinkedHashMap<>();
+            String attendeeList = buildDeletedEventAttendeeList(db, eventId, metadata, now, ticketCounts);
+            String organiserName = readDeleteEmailOrganiserName(db, uid);
+            BigDecimal priceInDollars = new BigDecimal(price.toString()).movePointLeft(2)
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            boolean allSent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ORGANISER, organiserEmail, Map.of(
+                    "organiser_name", organiserName,
+                    "event_name", name,
+                    "event_date", deletedEventDateFormat.format(start.toSqlTimestamp().toInstant())),
+                    List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
+                            "data", Base64.getEncoder().encodeToString(attendeeList.getBytes(StandardCharsets.UTF_8)))),
+                    eventId);
+            for (var recipient : ticketCounts.entrySet()) {
+                boolean sent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ATTENDEE, recipient.getKey(), Map.of(
+                        "event_name", name,
+                        "event_price", priceInDollars,
+                        "ticket_count", recipient.getValue(),
+                        "organiser_email", organiserEmail), List.of(), eventId);
+                allSent = allSent && sent;
+            }
+            return allSent;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.error("Interrupted while preparing deleted session emails. eventId={}", eventId, e);
+            return false;
+        } catch (Exception e) {
+            logger.error("Failed to prepare deleted session emails. eventId={}", eventId, e);
+            return false;
+        }
+    }
+
+    private static String buildDeletedEventAttendeeList(Firestore db, String eventId, DocumentSnapshot metadata,
+            Instant now, Map<String, Integer> ticketCounts) throws ExecutionException, InterruptedException {
+        StringBuilder list = new StringBuilder("Event Attendees List\n").append("=".repeat(50)).append("\n\n");
+        int attendeeCount = 0;
+        List<?> orderIds = (List<?>) metadata.get("orderIds");
+        for (Object orderId : orderIds == null ? List.of() : orderIds) {
+            DocumentSnapshot order = db.collection(CollectionPaths.ORDERS).document((String) orderId).get().get();
+            if (!order.exists()) {
+                logger.warn("Missing order for deleted session. eventId={} orderId={}", eventId, orderId);
+                continue;
+            }
+            if (!"APPROVED".equals(order.getString("status"))) {
+                continue;
+            }
+            int count = 0;
+            List<?> ticketIds = (List<?>) order.get("tickets");
+            for (Object ticketId : ticketIds == null ? List.of() : ticketIds) {
+                DocumentSnapshot ticket = db.collection(CollectionPaths.TICKETS).document((String) ticketId).get().get();
+                if (!ticket.exists()) {
+                    logger.warn("Missing ticket for deleted session. eventId={} ticketId={}", eventId, ticketId);
+                } else if (eventId.equals(ticket.getString("eventId")) && "APPROVED".equals(ticket.getString("status"))) {
+                    count++;
+                }
+            }
+            if (count == 0) {
+                continue;
+            }
+            String email = order.getString("email");
+            String name = order.getString("fullName");
+            if (name == null || name.isEmpty()) {
+                name = email == null || email.isEmpty() ? "Attendee" : email;
+            }
+            list.append("Attendee #").append(++attendeeCount).append("\nName: ").append(name)
+                    .append("\nEmail: ").append(email == null ? "None" : email)
+                    .append("\nTickets: ").append(count).append('\n').append("-".repeat(30)).append("\n\n");
+            if (email != null && !email.isEmpty()) {
+                ticketCounts.merge(email, count, Integer::sum);
+            }
+        }
+        return list.append("Total Attendees: ").append(attendeeCount).append("\nGenerated on: ")
+                .append(attendeeListDateFormat.format(now)).append('\n').toString();
+    }
+
+    private static String readDeleteEmailOrganiserName(Firestore db, String uid) {
+        try {
+            DocumentSnapshot organiser = db.collection(CollectionPaths.USERS).document(CollectionPaths.ACTIVE)
+                    .collection(CollectionPaths.PUBLIC).document(uid).get().get();
+            return Optional.ofNullable(organiser.getString("firstName")).orElse("");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.error("Interrupted while reading organiser name for delete email. organiserId={}", uid, e);
+        } catch (Exception e) {
+            logger.error("Failed to read organiser name for delete email. organiserId={}", uid, e);
+        }
+        return "";
+    }
+
+    private static boolean sendDeleteEmail(EmailTemplateType template, String email, Map<String, ?> variables,
+            List<Map<String, String>> attachments, String eventId) {
+        try {
+            if (EmailClient.sendEmailWithLoopsWithRetries(template.templateId, email, variables, attachments)) {
+                return true;
+            }
+            logger.error("Failed to send {} email. eventId={}", template, eventId);
+        } catch (Exception e) {
+            logger.error("Failed to send {} email. eventId={}", template, eventId, e);
+        }
+        return false;
+    }
 
     @FunctionalInterface
     interface PurchaseEmailSender {
