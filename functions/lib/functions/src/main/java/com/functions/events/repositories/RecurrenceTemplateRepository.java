@@ -45,6 +45,25 @@ public class RecurrenceTemplateRepository {
         return Optional.empty();
     }
 
+    public static List<DocumentSnapshot> getRecurrenceTemplateSnapshots(String recurrenceTemplateId) {
+        List<DocumentReference> refs = new ArrayList<>();
+        for (boolean isActive : List.of(true, false)) {
+            for (boolean isPrivate : List.of(true, false)) {
+                refs.add(getRecurrenceTemplateDocRef(recurrenceTemplateId, isActive, isPrivate));
+            }
+        }
+        try {
+            return FirebaseService.getFirestore().getAll(refs.toArray(DocumentReference[]::new)).get()
+                    .stream().filter(DocumentSnapshot::exists).toList();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while loading recurrence template "
+                    + recurrenceTemplateId, e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("Failed to load recurrence template " + recurrenceTemplateId, e);
+        }
+    }
+
     public static Optional<RecurrenceTemplate> getRecurrenceTemplateInTransaction(
             String recurrenceTemplateId, Transaction transaction) throws Exception {
         for (boolean isActive : List.of(true, false)) {

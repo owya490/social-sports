@@ -5,7 +5,15 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.net.URI;
@@ -25,6 +33,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.events.models.AbstractEventData.AttendeesMetadata;
 import com.functions.events.models.AbstractEventData.LocationLatLng;
 import com.functions.events.models.EventPromo;
@@ -35,10 +44,17 @@ import com.functions.events.models.PaymentProvider;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.controllers.GlobalAppController;
+import com.functions.global.models.AuthContext;
+import com.functions.global.models.EndpointType;
+import com.functions.global.services.AuthService;
+import com.functions.stripe.config.StripeConfig;
+import com.functions.utils.JavaUtils;
 import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -351,8 +367,9 @@ public class RecurringEventsIntegrationTest {
         changed.setName("Renamed Social");
         NewRecurrenceData changedRecurrence = newRecurrenceData(true, 3);
 
-        assertEquals(TEMPLATE_ID, RecurringEventsService.updateRecurrenceTemplate(TEMPLATE_ID, current, changed,
-                changedRecurrence).orElseThrow());
+        var request = new UpdateRecurrenceTemplateRequest(TEMPLATE_ID, changed, changedRecurrence);
+        assertEquals(TEMPLATE_ID, new UpdateRecurrenceTemplateHandler()
+                .handle(request, AuthContext.authenticated(ORGANISER_ID)).recurrenceTemplateId());
 
         RecurrenceTemplate stored = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
         assertEquals("Renamed Social", stored.getEventData().getName());
@@ -363,6 +380,64 @@ public class RecurringEventsIntegrationTest {
         assertEquals(List.of(TEMPLATE_ID), collectionIds("RecurringEvents/Active/Private"));
         assertTrue(collectionIds("RecurringEvents/InActive/Private").isEmpty());
         assertTrue(collectionIds("Events/Active/Private").isEmpty());
+    }
+
+    @Test
+    public void updateConvertedSeriesReturnsConflictWithoutWriting() throws Exception {
+        RecurrenceTemplate current = template(eventData(true), recurrenceData(Map.of(), List.of()));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, current);
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        db.document(path).update("schedule", Map.of("version", 1)).get();
+        Map<String, Object> before = doc(path);
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(before, doc(path));
+    }
+
+    @Test
+    public void updateLegacySeriesWithConvertedCopyReturnsConflictWithoutWriting() throws Exception {
+        RecurrenceTemplate legacy = template(eventData(true), recurrenceData(Map.of(), List.of()));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, legacy);
+        NewEventData inactive = eventData(false);
+        inactive.setIsActive(false);
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, false, false,
+                template(inactive, recurrenceData(Map.of(), List.of())));
+        String legacyPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String convertedPath = "RecurringEvents/InActive/Public/" + TEMPLATE_ID;
+        db.document(convertedPath).update("schedule", (Object) null).get();
+        Map<String, Object> legacyBefore = doc(legacyPath);
+        Map<String, Object> convertedBefore = doc(convertedPath);
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(legacyBefore, doc(legacyPath));
+        assertEquals(convertedBefore, doc(convertedPath));
+    }
+
+    private static void assertUpdateReturnsRefreshConflict() throws Exception {
+        var request = mock(com.google.cloud.functions.HttpRequest.class);
+        var response = mock(com.google.cloud.functions.HttpResponse.class);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getReader()).thenReturn(new BufferedReader(new StringReader("""
+                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
+                """)));
+        StringWriter body = new StringWriter();
+        BufferedWriter writer = new BufferedWriter(body);
+        when(response.getWriter()).thenReturn(writer);
+
+        try (var stripe = mockStatic(StripeConfig.class);
+                var auth = mockStatic(AuthService.class)) {
+            auth.when(() -> AuthService.verify(request, EndpointType.UPDATE_RECURRENCE_TEMPLATE.getAuthLevel()))
+                    .thenReturn(AuthContext.authenticated(ORGANISER_ID));
+            new GlobalAppController().service(request, response);
+        }
+
+        verify(response).setStatusCode(409);
+        writer.flush();
+        assertEquals("This series is being updated. Refresh the page and try again.",
+                JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
     }
 
     @Test

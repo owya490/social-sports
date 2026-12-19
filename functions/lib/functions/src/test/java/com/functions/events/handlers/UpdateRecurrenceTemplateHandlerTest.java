@@ -1,7 +1,11 @@
 package com.functions.events.handlers;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.Test;
@@ -14,6 +18,7 @@ import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse;
 import com.functions.global.exceptions.AuthorizationException;
 import com.functions.global.models.AuthContext;
+import com.google.cloud.firestore.DocumentSnapshot;
 
 public class UpdateRecurrenceTemplateHandlerTest {
 
@@ -52,7 +57,7 @@ public class UpdateRecurrenceTemplateHandlerTest {
     public void propagatesRepositoryFailures() {
         UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
             @Override
-            protected Optional<RecurrenceTemplate> find(String ignored) {
+            protected List<DocumentSnapshot> find(String ignored) {
                 throw new IllegalStateException("Firestore unavailable");
             }
         };
@@ -65,8 +70,8 @@ public class UpdateRecurrenceTemplateHandlerTest {
     public void reportsMissingTemplateExplicitly() {
         UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
             @Override
-            protected Optional<RecurrenceTemplate> find(String ignored) {
-                return Optional.empty();
+            protected List<DocumentSnapshot> find(String ignored) {
+                return List.of();
             }
         };
 
@@ -78,11 +83,15 @@ public class UpdateRecurrenceTemplateHandlerTest {
         NewEventData storedEventData = new NewEventData();
         storedEventData.setOrganiserId(organiserId);
         RecurrenceTemplate template = RecurrenceTemplate.builder().eventData(storedEventData).build();
+        DocumentSnapshot snapshot = mock(DocumentSnapshot.class);
+        when(snapshot.getString("eventData.organiserId")).thenReturn(organiserId);
+        when(snapshot.getData()).thenReturn(Map.of());
+        when(snapshot.toObject(RecurrenceTemplate.class)).thenReturn(template);
 
         return new UpdateRecurrenceTemplateHandler() {
             @Override
-            protected Optional<RecurrenceTemplate> find(String ignored) {
-                return Optional.of(template);
+            protected List<DocumentSnapshot> find(String ignored) {
+                return List.of(snapshot);
             }
 
             @Override
