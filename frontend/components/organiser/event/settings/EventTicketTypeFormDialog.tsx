@@ -17,6 +17,7 @@ export interface EventTicketTypeFormValues {
 
 interface EventTicketTypeFormDialogProps {
   open: boolean;
+  saveBlocked?: boolean;
   onClose: () => void;
   title: string;
   initialValues: EventTicketTypeFormValues;
@@ -28,6 +29,7 @@ interface EventTicketTypeFormDialogProps {
 
 export function EventTicketTypeFormDialog({
   open,
+  saveBlocked = false,
   onClose,
   title,
   initialValues,
@@ -57,6 +59,7 @@ export function EventTicketTypeFormDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || saveBlocked) return;
     if (!name.trim()) {
       setError("Name is required");
       return;
@@ -148,7 +151,7 @@ export function EventTicketTypeFormDialog({
                   {error && <p className="text-red-500 text-sm">{error}</p>}
                   <div className="flex justify-end gap-2 mt-2">
                     <InvertedHighlightButton type="button" text="Cancel" onClick={onClose} />
-                    <BlackHighlightButton type="submit" text={saving ? "Saving..." : "Save"} disabled={saving} />
+                    <BlackHighlightButton type="submit" text={saving ? "Saving..." : "Save"} disabled={saving || saveBlocked} />
                   </div>
                 </form>
               </DialogPanel>

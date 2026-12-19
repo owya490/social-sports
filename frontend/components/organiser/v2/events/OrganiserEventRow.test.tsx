@@ -1,16 +1,23 @@
+import { DEFAULT_SEARCH, SortByCategory } from "@/components/Filter/OrganiserFilterDialog";
+import { RecurringHubHeader } from "@/components/organiser/v2/recurring-hub/RecurringHubHeader";
 import { RecurringTemplateRow } from "@/components/organiser/v2/recurring/RecurringTemplateRow";
+import { filterAndSortRecurringTemplates } from "@/components/organiser/v2/recurring/useOrganiserRecurringFilters";
 import { EMPTY_EVENT_TICKET_TYPE, EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EmptyEventData, EventData, EventId } from "@/interfaces/EventTypes";
-import { EMPTY_RECURRENCE_TEMPLATE } from "@/interfaces/RecurringEventTypes";
-import { Timestamp } from "firebase/firestore";
+import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getEventHoverFlags } from "./EventHoverBody";
 import { OrganiserEventRow } from "./OrganiserEventRow";
 
+jest.mock("react-day-picker/dist/style.css", () => ({}));
+
 jest.mock("next/navigation", () => ({
   usePathname: () => "/organiser/v2/event/dashboard",
+  useRouter: () => ({ push: jest.fn() }),
 }));
+
+jest.mock("@/components/organiser/OrganiserBreadcrumbs", () => ({ OrganiserBreadcrumbs: () => null }));
 
 jest.mock("@/components/organiser/v2/shared/EntityHoverPreview", () => ({
   ...jest.requireActual("@/components/organiser/v2/shared/EntityHoverPreview"),
@@ -87,23 +94,87 @@ describe("Organiser event row status", () => {
   });
 
   it.each([
-    ["Active", true, false],
-    ["Paused", false, false],
-    ["Ended", true, true],
-  ])("shows recurring privacy while retaining the %s generation state", (label, recurrenceEnabled, ended) => {
+    ["Active", true, "2099-03-06"],
+    ["Paused", false, "2099-03-06"],
+    ["Ended", true, "2000-03-06"],
+    ["Updating", true, undefined],
+  ])("shows recurring privacy while retaining the %s generation state", (label, recurrenceEnabled, date) => {
     const template = {
       ...EMPTY_RECURRENCE_TEMPLATE,
       eventData: { ...event, isActive: true, isPrivate: true },
       recurrenceData: {
         ...EMPTY_RECURRENCE_TEMPLATE.recurrenceData,
         recurrenceEnabled,
-        allRecurrences: [Timestamp.fromMillis(ended ? 1 : 4102444800000)],
       },
+      schedule: date ? {
+        timeZone: "Australia/Sydney",
+        startTime: "19:00",
+        createDaysBefore: 1,
+        reservedSlots: [],
+        version: 1,
+        lastPattern: { frequency: Frequency.WEEKLY, startDate: date, endDate: date },
+        dates: { [date]: { status: RecurrenceDateStatus.SCHEDULED } },
+      } : undefined,
     };
     const markup = renderToStaticMarkup(<RecurringTemplateRow template={template} />);
 
     expect(markup).toContain("Private");
-    expect(markup).toContain(`${label} · Weekly`);
+    expect(markup).toContain(date ? `${label} · Weekly` : ">Updating</span>");
+    if (label === "Updating") expect(markup).not.toContain("Next:");
     expect(markup).not.toContain("Bookings paused");
+  });
+
+  it("disables series deletion until a date map has loaded", () => {
+    const template = { ...EMPTY_RECURRENCE_TEMPLATE, eventData: event };
+    const converted = {
+      ...template,
+      schedule: {
+        timeZone: "Australia/Sydney",
+        startTime: "19:00",
+        createDaysBefore: 1,
+        reservedSlots: [],
+        version: 1,
+        dates: {},
+      },
+    };
+    const props = { loading: false, recurrenceTemplateId: template.recurrenceTemplateId };
+    const actionButton = /<button[^>]*aria-label="Template actions"[^>]*>/;
+    const unconverted = renderToStaticMarkup(<RecurringHubHeader {...props} template={template} />);
+    expect(unconverted.match(actionButton)?.[0]).toContain(' disabled=""');
+
+    const convertedMarkup = renderToStaticMarkup(<RecurringHubHeader {...props} template={converted} />);
+    expect(convertedMarkup).toMatch(actionButton);
+    expect(convertedMarkup.match(actionButton)?.[0]).not.toContain(' disabled=""');
+  });
+});
+
+describe("Recurring series filters", () => {
+  const ended = (date: string, accessCount: number) => ({
+    ...EMPTY_RECURRENCE_TEMPLATE,
+    eventData: { ...event, accessCount },
+    schedule: {
+      timeZone: "Australia/Sydney",
+      startTime: "19:00",
+      createDaysBefore: 1,
+      reservedSlots: [],
+      version: 1,
+      dates: { [date]: { status: RecurrenceDateStatus.CREATED } },
+    },
+  });
+  const older = ended("2000-03-06", 9);
+  const newer = ended("2000-03-08", 3);
+  const updating = { ...EMPTY_RECURRENCE_TEMPLATE, eventData: { ...event, accessCount: 6 } };
+
+  it("uses the latest occurrence of each ended series for Past date sorts", () => {
+    expect(filterAndSortRecurringTemplates([older, newer], DEFAULT_SEARCH, "past", SortByCategory.DATE_DESCENDING))
+      .toEqual([newer, older]);
+  });
+
+  it("keeps ended and Updating series in Top Rated when the time filter permits them", () => {
+    const list = [newer, updating, older];
+    expect(filterAndSortRecurringTemplates(list, DEFAULT_SEARCH, "past", SortByCategory.TOP_RATED))
+      .toEqual([older, newer]);
+    expect(filterAndSortRecurringTemplates(list, DEFAULT_SEARCH, "all", SortByCategory.TOP_RATED))
+      .toEqual([older, updating, newer]);
   });
 });

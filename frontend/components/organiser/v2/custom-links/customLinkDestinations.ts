@@ -18,10 +18,10 @@ export function eventsAvailableForCustomLinks(events: EventData[], nowSeconds = 
   return [...upcoming, ...past];
 }
 
-/** Active series an organiser can attach. Turned-off series are omitted. */
+/** Series must have a converted schedule before the organiser can attach them. */
 export function seriesAvailableForCustomLinks(templates: RecurrenceTemplate[]): RecurrenceTemplate[] {
   return templates.filter(
-    (template) => Boolean(template.recurrenceTemplateId) && template.recurrenceData.recurrenceEnabled,
+    (template) => Boolean(template.recurrenceTemplateId && template.schedule) && template.recurrenceData.recurrenceEnabled,
   );
 }
 

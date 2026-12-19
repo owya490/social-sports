@@ -15,6 +15,7 @@ type SortedTicketType = {
 
 type AddEventPromoDialogProps = {
   open: boolean;
+  saveBlocked?: boolean;
   onClose: () => void;
   sortedTypes: SortedTicketType[];
   orgPromos: PromoRecord[];
@@ -31,6 +32,7 @@ const selectClass =
 
 export function AddEventPromoDialog({
   open,
+  saveBlocked = false,
   onClose,
   sortedTypes,
   orgPromos,
@@ -71,7 +73,7 @@ export function AddEventPromoDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!effectiveTicketTypeId || !effectivePromoId || saving) return;
+    if (!effectiveTicketTypeId || !effectivePromoId || saving || saveBlocked) return;
     setSaving(true);
     setError(null);
     try {
@@ -166,7 +168,7 @@ export function AddEventPromoDialog({
               <EventHubGhostButton onClick={handleClose} disabled={saving}>
                 Cancel
               </EventHubGhostButton>
-              <EventHubPrimaryButton type="submit" disabled={saving || !effectivePromoId}>
+              <EventHubPrimaryButton type="submit" disabled={saving || saveBlocked || !effectivePromoId}>
                 {saving ? "Adding..." : "Add"}
               </EventHubPrimaryButton>
             </div>

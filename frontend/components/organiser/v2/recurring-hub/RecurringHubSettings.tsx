@@ -11,13 +11,12 @@ import { useSettingsAutosave } from "@/components/organiser/v2/event-hub/useSett
 import { ConnectStripeCta } from "@/components/organiser/v2/settings/ConnectStripeCta";
 import { useUser } from "@/components/utility/UserContext";
 import { NewEventData } from "@/interfaces/EventTypes";
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   clampMaxTicketsPerTransaction,
   getOrganiserMaxTicketsPerTransactionLimit,
   getTicketCountOptions,
 } from "@/services/src/events/eventsUtils/ticketLimits";
-import { updateRecurrenceTemplateEventData } from "@/services/src/recurringEvents/recurringEventsService";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
 import { WAITLIST_ENABLED } from "@/services/src/waitlist/waitlistService";
 import { isFreeEvent } from "@/utilities/priceUtils";
@@ -33,7 +32,8 @@ import { RecurringSeriesStatus } from "./recurringHubTypes";
 
 type RecurringHubSettingsProps = {
   loading: boolean;
-  recurrenceTemplateId: RecurrenceTemplateId;
+  readOnly?: boolean;
+  onSave: (data: Partial<NewEventData>) => Promise<void>;
   paused: boolean;
   setPaused: (value: boolean) => void;
   seriesStatus: RecurringSeriesStatus;
@@ -81,7 +81,8 @@ function SettingsGroup({
 
 export function RecurringHubSettings({
   loading,
-  recurrenceTemplateId,
+  readOnly = false,
+  onSave,
   paused,
   setPaused,
   seriesStatus,
@@ -106,6 +107,7 @@ export function RecurringHubSettings({
   eventPrice,
 }: RecurringHubSettingsProps) {
   const { status: saveStatus, isSaving, run: runSave, retry: retrySave } = useSettingsAutosave();
+  const editingDisabled = readOnly || isSaving;
   const { user } = useUser();
   const isFree = isFreeEvent(eventPrice);
   const maxTicketsAllowed = getOrganiserMaxTicketsPerTransactionLimit(eventCapacity);
@@ -123,13 +125,16 @@ export function RecurringHubSettings({
   }
 
   const save = (data: Partial<NewEventData>, apply: () => void, rollback: () => void) => {
+    if (readOnly) return;
+
     return runSave({
       apply,
       rollback,
       persist: async () => {
-        const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, data);
-        if (!success) {
-          throw new Error("Failed to update recurrence template settings");
+        try {
+          await onSave(data);
+        } catch (error) {
+          if (!(error instanceof ConflictError)) throw error;
         }
       },
     });
@@ -156,7 +161,7 @@ export function RecurringHubSettings({
 
   return (
     <EventHubStage>
-      <EventHubSavingIndicator status={saveStatus} onRetry={retrySave} />
+      {!readOnly && <EventHubSavingIndicator status={saveStatus} onRetry={retrySave} />}
 
       <p className="mb-6 text-sm text-foreground-secondary font-sans leading-relaxed">
         These settings apply to newly created events. Existing events stay unchanged.
@@ -171,7 +176,7 @@ export function RecurringHubSettings({
                 icon={<TicketIcon />}
                 tone="green"
                 checked={!paused}
-                disabled={isSaving}
+                disabled={editingDisabled}
                 locked={seriesStatus !== "active"}
                 onLabel="Open"
                 offLabel="Paused"
@@ -185,7 +190,7 @@ export function RecurringHubSettings({
                       ? "Series inactive."
                       : "Status unavailable."}
                 </p>
-                {seriesStatus !== "active" ? (
+                {!readOnly && seriesStatus !== "active" ? (
                   <button
                     type="button"
                     onClick={seriesStatus === "inactive" ? onManageSchedule : () => window.location.reload()}
@@ -208,7 +213,7 @@ export function RecurringHubSettings({
               icon={isFree ? <TicketIcon /> : <CreditCardIcon />}
               tone="stripe"
               checked={stripeReady && paymentsActive}
-              disabled={!stripeReady || isSaving}
+              disabled={!stripeReady || editingDisabled}
               onLabel="On"
               offLabel="Off"
               onChange={persistToggle(setPaymentsActive, "paymentsActive")}
@@ -223,7 +228,7 @@ export function RecurringHubSettings({
               icon={<CheckBadgeIcon />}
               tone="blue"
               checked={stripeReady && bookingApprovalEnabled}
-              disabled={!stripeReady || isSaving}
+              disabled={!stripeReady || editingDisabled}
               onLabel="On"
               offLabel="Off"
               onChange={persistToggle(setBookingApprovalEnabled, "bookingApprovalEnabled")}
@@ -235,7 +240,7 @@ export function RecurringHubSettings({
                 icon={<QueueListIcon />}
                 tone="sky"
                 checked={waitlistEnabled}
-                disabled={isSaving}
+                disabled={editingDisabled}
                 onLabel="On"
                 offLabel="Off"
                 onChange={persistToggle(setWaitlistEnabled, "waitlistEnabled")}
@@ -251,14 +256,14 @@ export function RecurringHubSettings({
               title="Pass Stripe fee to customer"
               description="Add card surcharges and Stripe fees at checkout for the customer to pay."
               checked={stripeFeeToCustomer}
-              disabled={!stripeReady || isSaving}
+              disabled={!stripeReady || editingDisabled}
               onChange={persistToggle(setStripeFeeToCustomer, "stripeFeeToCustomer")}
             />
             <EventHubPreferenceRow
               title="Promotional codes"
               description="Let customers apply promotional codes at checkout."
               checked={promotionalCodesEnabled}
-              disabled={!stripeReady || isSaving}
+              disabled={!stripeReady || editingDisabled}
               onChange={persistToggle(setPromotionalCodesEnabled, "promotionalCodesEnabled")}
             />
           </SettingsGroup>
@@ -269,14 +274,14 @@ export function RecurringHubSettings({
             title="Hide vacancy"
             description="Hide remaining ticket count on the public event page."
             checked={hideVacancy}
-            disabled={isSaving}
+            disabled={editingDisabled}
             onChange={persistToggle(setHideVacancy, "hideVacancy")}
           />
           <EventHubPreferenceRow
             title="Show attendees on event page"
             description="Display registered attendees on the public listing."
             checked={showAttendeesOnEventPage}
-            disabled={isSaving}
+            disabled={editingDisabled}
             onChange={persistToggle(setShowAttendeesOnEventPage, "showAttendeesOnEventPage")}
           />
         </SettingsGroup>
@@ -295,7 +300,7 @@ export function RecurringHubSettings({
               <select
                 value={maxTicketsPerTransaction}
                 onChange={(e) => persistMaxTickets(Number(e.target.value))}
-                disabled={isSaving}
+                disabled={editingDisabled}
                 className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {getTicketCountOptions(maxTicketsAllowed).map((count) => (

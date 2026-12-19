@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.fulfilment.exceptions.FulfilmentProgressionBlockedException;
 import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.exceptions.AuthorizationException;
@@ -119,6 +120,11 @@ public class GlobalAppController extends AbstractConfiguredHttpFunction {
             response.setStatusCode(409);
             response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(
                     new ErrorResponse(isPartner(endpointType) ? "Order status conflict" : e.getMessage())));
+        } catch (RecurrenceTemplateConflictException e) {
+            logger.warn("Series conflict endpoint={} seriesId={} reason={}", endpointType,
+                    e.getRecurrenceTemplateId(), e.getMessage());
+            response.setStatusCode(409);
+            response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(new ErrorResponse(e.getMessage())));
         } catch (FulfilmentProgressionBlockedException e) {
             logRequestFailure(endpointType, authContext, "fulfilment_blocked", "Fulfilment progression blocked", e);
             response.setStatusCode(400);

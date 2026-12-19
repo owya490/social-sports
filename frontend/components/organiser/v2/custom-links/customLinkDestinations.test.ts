@@ -15,12 +15,21 @@ function event(eventId: string, name: string, startSeconds: number, endSeconds: 
   };
 }
 
-function series(id: string, name: string, recurrenceEnabled: boolean): RecurrenceTemplate {
+function series(id: string, name: string, recurrenceEnabled: boolean, converted: boolean): RecurrenceTemplate {
   return {
     ...EMPTY_RECURRENCE_TEMPLATE,
     recurrenceTemplateId: id as RecurrenceTemplateId,
     eventData: { ...EMPTY_RECURRENCE_TEMPLATE.eventData, name },
     recurrenceData: { ...EMPTY_RECURRENCE_TEMPLATE.recurrenceData, recurrenceEnabled },
+    schedule: converted ? {
+      dates: {},
+      startTime: "19:00",
+      timeZone: "Australia/Sydney",
+      createDaysBefore: 6,
+      reservedSlots: [],
+      version: 1,
+      lastPattern: null,
+    } : undefined,
   };
 }
 
@@ -43,11 +52,12 @@ describe("events available to attach to a custom link", () => {
 });
 
 describe("series available to attach to a custom link", () => {
-  it("includes every active series and drops series that are turned off", () => {
-    const active = series("weekly", "Weekly tennis", true);
-    const paused = series("paused", "Paused tennis", false);
+  it("includes converted active series and drops unconverted or turned-off series", () => {
+    const active = series("weekly", "Weekly tennis", true, true);
+    const paused = series("paused", "Paused tennis", false, true);
+    const unconverted = series("unconverted", "Legacy tennis", true, false);
 
-    expect(seriesAvailableForCustomLinks([paused, active]).map((item) => item.recurrenceTemplateId)).toEqual([
+    expect(seriesAvailableForCustomLinks([paused, unconverted, active]).map((item) => item.recurrenceTemplateId)).toEqual([
       "weekly",
     ]);
   });

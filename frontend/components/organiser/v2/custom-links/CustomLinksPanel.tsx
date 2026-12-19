@@ -6,6 +6,7 @@ import { CustomEventLink, CustomEventLinkType, EMPTY_CUSTOM_EVENT_LINK } from "@
 import { EventData } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { UserData } from "@/interfaces/UserTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   deleteCustomEventLink,
   saveCustomEventLink,
@@ -209,19 +210,13 @@ export const CustomLinksPanel = forwardRef<CustomLinksPanelHandle, CustomLinksPa
       }
 
       const template = activeRecurringTemplates.find((item) => item.recurrenceTemplateId === referenceId);
-      const latestOccurrence = template
-        ? Object.entries(template.recurrenceData.pastRecurrences ?? {})
-            .map(([dateStr, occurrenceId]) => ({ date: new Date(dateStr), id: occurrenceId }))
-            .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
-        : undefined;
 
       return {
         ...prev,
         type,
         referenceId,
         referenceName: template?.eventData.name ?? prev.referenceName,
-        // Keep the stored occurrence when the series is no longer in the active list.
-        eventReference: latestOccurrence?.id ?? prev.eventReference,
+        eventReference: null,
       };
     });
   };
@@ -232,14 +227,14 @@ export const CustomLinksPanel = forwardRef<CustomLinksPanelHandle, CustomLinksPa
     setSaving(true);
     setFormError(null);
     try {
-      await saveCustomEventLink(user.userId, draft);
-      const next = { ...links, [draft.id]: draft };
+      const savedLink = await saveCustomEventLink(user.userId, draft);
+      const next = { ...links, [savedLink.id]: savedLink };
       setLinks(next);
       setList(next);
       closePanel();
     } catch (error) {
       console.error("Error saving custom event link:", error);
-      setFormError("Could not save this link. Try again.");
+      setFormError(error instanceof ConflictError ? error.message : "Could not save this link. Try again.");
     } finally {
       setSaving(false);
     }

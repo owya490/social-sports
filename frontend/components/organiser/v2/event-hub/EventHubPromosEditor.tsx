@@ -18,6 +18,7 @@ type EventHubPromosEditorProps = {
   eventTicketTypes: EventTicketTypesMap | undefined;
   eventPromos: EventPromosMap | undefined;
   isActive: boolean;
+  saveBlocked?: boolean;
   setEventPromos: (promos: EventPromosMap | undefined) => void;
   onPersistEventPromos?: (nextPromos: EventPromosMap) => Promise<void>;
 };
@@ -27,6 +28,7 @@ export function EventHubPromosEditor({
   eventTicketTypes,
   eventPromos,
   isActive,
+  saveBlocked = false,
   setEventPromos,
   onPersistEventPromos,
 }: EventHubPromosEditorProps) {
@@ -252,7 +254,8 @@ export function EventHubPromosEditor({
       {error ? <p className="text-sm text-danger font-sans">{error}</p> : null}
 
       <AddEventPromoDialog
-        open={dialogOpen}
+        open={dialogOpen && (isActive || saveBlocked)}
+        saveBlocked={saveBlocked}
         onClose={() => setDialogOpen(false)}
         sortedTypes={sortedTypes}
         orgPromos={orgPromos}
