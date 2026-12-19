@@ -337,7 +337,7 @@ async function isRecurrenceSession(
   return matches.includes(true);
 }
 
-export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<void> {
+export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<boolean | void> {
   eventServiceLogger.info(`Starting process to archive and delete event: ${eventId}`);
 
   try {
@@ -375,7 +375,7 @@ export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, em
       if (!emailSent) {
         eventServiceLogger.error(`Loops failed for event ${eventId}`);
       }
-      return;
+      return emailSent;
     }
 
     const deletedEventRef = doc(db, CollectionPaths.DeletedEvents, eventId);

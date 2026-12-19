@@ -185,7 +185,7 @@ describe("archiveAndDeleteEvent", () => {
     expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
   });
 
-  it("does not send a browser email when GAC deletes the session but email fails", async () => {
+  it("returns the GAC email failure without sending a browser email", async () => {
     mockDocuments({
       [eventPath]: { ...eventData, recurrenceTemplateId: "series-1" },
       [organiserPath]: { recurrenceTemplates: ["series-1"] },
@@ -193,7 +193,7 @@ describe("archiveAndDeleteEvent", () => {
     });
     jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue(false);
 
-    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).resolves.toBeUndefined();
+    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).resolves.toBe(false);
 
     expect(writeBatch).not.toHaveBeenCalled();
     expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();

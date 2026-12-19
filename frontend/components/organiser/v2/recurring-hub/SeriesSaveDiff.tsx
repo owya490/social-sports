@@ -51,6 +51,7 @@ export function SeriesSaveDiff({
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
+  const publishedSessions = [...diff.createdCollisions, ...diff.createdOutsidePattern];
   const { createDaysBefore } = input.after;
 
   return (
@@ -127,19 +128,25 @@ export function SeriesSaveDiff({
         </DiffSection>
       ) : null}
 
-      {diff.createdOutsidePattern.length > 0 ? (
-        <DiffSection title="Published sessions outside the new pattern" count={diff.createdOutsidePattern.length}>
-          {diff.createdOutsidePattern.map(({ date, eventId, sessionDate }) => (
-            <li key={date} data-date={sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+      {publishedSessions.length > 0 ? (
+        <DiffSection
+          title={diff.createdCollisions.length > 0 ? "Published sessions that stay" : "Published sessions outside the new pattern"}
+          count={publishedSessions.length}
+        >
+          {publishedSessions.map((session) => (
+            <li key={session.date} data-date={session.sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">
-                {formatSeriesDate(sessionDate, "short")} is already published and stays.
+                {formatSeriesDate(session.sessionDate, "short")} is already published and stays.
+                {diff.createdCollisions.includes(session) && (
+                  <span role="alert" className="block text-danger">A scheduled session starts at the same time.</span>
+                )}
               </span>
               {onCancelSession && <SeriesDateActionButton
                 label="Cancel session"
-                ariaLabel={`Cancel the session on ${formatSeriesDate(sessionDate, "long")}`}
+                ariaLabel={`Cancel the session on ${formatSeriesDate(session.sessionDate, "long")}`}
                 tone="danger"
                 disabled={saving || readOnly}
-                onClick={() => onCancelSession(date, eventId)}
+                onClick={() => onCancelSession(session.date, session.eventId)}
               />}
             </li>
           ))}

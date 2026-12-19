@@ -161,9 +161,12 @@ export function EventHubSettings({
     try {
       setDeleteLoading(true);
       setDeleteError(undefined);
-      await archiveAndDeleteEvent(eventId, user.userId, auth.currentUser?.email || "");
+      const emailSent = await archiveAndDeleteEvent(eventId, user.userId, auth.currentUser?.email || "");
       bustEventsLocalStorageCache();
       bustOrganiserEventsCache();
+      if (emailSent === false) {
+        window.alert("The session was deleted, but some attendees may not have received the cancellation email.");
+      }
       router.push("/organiser/v2/event/dashboard");
     } catch (error) {
       if (error instanceof Error && error.message === EVENT_DELETE_LOOKUP_ERROR) {

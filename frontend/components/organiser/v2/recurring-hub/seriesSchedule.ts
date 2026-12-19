@@ -141,7 +141,7 @@ export function formatStartTime(startTime: string): string {
   return formatSeriesTime(instant, "UTC");
 }
 
-export type CreatedDateOutsidePattern = {
+type PublishedSessionDate = {
   date: RecurrenceDateKey;
   eventId: EventId;
   sessionDate: RecurrenceDateKey;
@@ -154,7 +154,8 @@ export type SeriesScheduleDiff = {
    * Includes existing dates because a lead-time change can make them due.
    */
   createdImmediately: Set<RecurrenceDateKey>;
-  createdOutsidePattern: CreatedDateOutsidePattern[];
+  createdOutsidePattern: PublishedSessionDate[];
+  createdCollisions: PublishedSessionDate[];
   startTimeChanged: boolean;
   scheduledCount: number;
   tooManyDates: boolean;
@@ -217,15 +218,21 @@ export function diffSeriesSchedule({
 
   const patternSet = patternDates ? new Set(patternDates) : null;
   const fromDate = patternFromDate ?? dateKeyInTimeZone(now, after.timeZone);
-  const createdOutsidePattern = patternSet
-    ? keys.flatMap((date) => {
-        const value = after.dates[date];
-        if (value?.status !== RecurrenceDateStatus.CREATED || !value.eventId) return [];
-        const start = sessionStarts?.get(value.eventId);
-        const sessionDate = start ? dateKeyInTimeZone(start, after.timeZone) : date;
-        return sessionDate >= fromDate && !patternSet.has(sessionDate) ? [{ date, eventId: value.eventId, sessionDate }] : [];
-      })
-    : [];
+  const createdOutsidePattern: PublishedSessionDate[] = [];
+  const createdCollisions: PublishedSessionDate[] = [];
+  for (const date of keys) {
+    const value = after.dates[date];
+    if (value?.status !== RecurrenceDateStatus.CREATED || !value.eventId) continue;
+    const start = sessionStarts?.get(value.eventId);
+    const sessionDate = start ? dateKeyInTimeZone(start, after.timeZone) : date;
+    const session = { date, eventId: value.eventId, sessionDate };
+    if (start && sessionDate !== date && isScheduled(after.dates[sessionDate]) &&
+      start.getTime() === sessionStartInstant(sessionDate, after.startTime, after.timeZone).getTime()) {
+      createdCollisions.push(session);
+    } else if (patternSet && sessionDate >= fromDate && !patternSet.has(sessionDate)) {
+      createdOutsidePattern.push(session);
+    }
+  }
 
   const startTimeChanged = before.startTime !== after.startTime;
   const scheduledCount = countScheduledDates(after.dates);
@@ -234,6 +241,7 @@ export function diffSeriesSchedule({
     removed,
     createdImmediately,
     createdOutsidePattern,
+    createdCollisions,
     startTimeChanged,
     scheduledCount,
     tooManyDates: scheduledCount > MAX_SCHEDULED_DATES && scheduledCount > countScheduledDates(before.dates),

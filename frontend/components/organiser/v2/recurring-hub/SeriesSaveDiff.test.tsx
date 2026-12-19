@@ -5,6 +5,7 @@ import {
   RecurrenceDateStatus,
   RecurrenceSchedule,
 } from "@/interfaces/RecurringEventTypes";
+import { replaceScheduledDatesFromPattern } from "@/services/src/recurringEvents/recurrenceDates";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EventHubGhostButton, EventHubPrimaryButton } from "../event-hub/EventHubStage";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -187,6 +188,32 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(markup, "2027-03-03")).toContain("Wed 3 Mar is already published and stays.");
     actionButton.mock.calls[0][0].onClick();
     expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-02", eventId);
+  });
+
+  it("warns when the pattern adds or keeps a date at the start of a moved session", () => {
+    const eventId = "moved-event" as EventId;
+    const patternDates = ["2026-12-23"];
+    const sessionStarts = new Map([[eventId, new Date("2026-12-23T08:00:00Z")]]);
+    const before = {
+      ...schedule,
+      dates: { "2026-12-22": { status: RecurrenceDateStatus.CREATED, eventId } },
+    };
+    const after = {
+      ...before,
+      dates: replaceScheduledDatesFromPattern(before.dates, patternDates, "2026-12-20"),
+    };
+    const preview = { ...props, before, after, sessionStarts, patternDates, now: new Date("2026-12-20T00:00:00Z") };
+
+    for (const current of [before, after]) {
+      const markup = renderToStaticMarkup(<SeriesSaveDiff {...preview} before={current} />);
+      expect(markup).toMatch(/role="alert"[^>]*>A scheduled session starts at the same time\./);
+      expect(markup).toContain("Wed 23 Dec is already published and stays.");
+    }
+    actionButton.mock.calls[0][0].onClick();
+    expect(props.onCancelSession).toHaveBeenCalledWith("2026-12-22", eventId);
+
+    const differentTime = renderToStaticMarkup(<SeriesSaveDiff {...preview} after={{ ...after, startTime: "20:00" }} />);
+    expect(differentTime).not.toContain("A scheduled session starts at the same time.");
   });
 
   it("calls onConfirm and onBack from the enabled buttons", () => {
