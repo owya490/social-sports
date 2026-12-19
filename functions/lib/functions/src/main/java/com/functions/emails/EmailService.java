@@ -85,6 +85,9 @@ public class EmailService {
             Map<String, Integer> ticketCounts = new LinkedHashMap<>();
             String attendeeList = buildDeletedEventAttendeeList(db, eventId, metadata, now, ticketCounts, remainingNanos);
             String organiserName = readDeleteEmailOrganiserName(db, uid, remainingNanos);
+            if (remainingNanos.getAsLong() <= 0) {
+                return skipExpiredDeleteEmails(eventId, ticketCounts.size() + 1);
+            }
             BigDecimal priceInDollars = new BigDecimal(price.toString()).movePointLeft(2)
                     .setScale(2, RoundingMode.HALF_EVEN);
             boolean allSent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ORGANISER, organiserEmail, Map.of(
@@ -93,14 +96,19 @@ public class EmailService {
                     "event_date", deletedEventDateFormat.format(start.toSqlTimestamp().toInstant())),
                     List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
                             "data", Base64.getEncoder().encodeToString(attendeeList.getBytes(StandardCharsets.UTF_8)))),
-                    eventId, deadlineNanos, remainingNanos);
+                    eventId, remainingNanos);
+            int remainingRecipients = ticketCounts.size();
             for (var recipient : ticketCounts.entrySet()) {
+                if (remainingNanos.getAsLong() <= 0) {
+                    return skipExpiredDeleteEmails(eventId, remainingRecipients);
+                }
                 boolean sent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ATTENDEE, recipient.getKey(), Map.of(
                         "event_name", name,
                         "event_price", priceInDollars,
                         "ticket_count", recipient.getValue(),
-                        "organiser_email", organiserEmail), List.of(), eventId, deadlineNanos, remainingNanos);
+                        "organiser_email", organiserEmail), List.of(), eventId, remainingNanos);
                 allSent = allSent && sent;
+                remainingRecipients--;
             }
             return allSent;
         } catch (InterruptedException e) {
@@ -196,19 +204,20 @@ public class EmailService {
     }
 
     private static boolean sendDeleteEmail(EmailTemplateType template, String email, Map<String, ?> variables,
-            List<Map<String, String>> attachments, String eventId, long deadlineNanos, LongSupplier remainingNanos) {
+            List<Map<String, String>> attachments, String eventId, LongSupplier remainingNanos) {
         try {
-            if (remainingNanos.getAsLong() <= 0) {
-                logger.error("Time budget exhausted before sending {} email. eventId={}", template, eventId);
-                return false;
-            }
-            if (EmailClient.sendDeleteEmailWithLoops(template.templateId, email, variables, attachments, deadlineNanos)) {
+            if (EmailClient.sendDeleteEmailWithLoops(template.templateId, email, variables, attachments, remainingNanos)) {
                 return true;
             }
             logger.error("Failed to send {} email. eventId={}", template, eventId);
         } catch (Exception e) {
             logger.error("Failed to send {} email. eventId={}", template, eventId, e);
         }
+        return false;
+    }
+
+    private static boolean skipExpiredDeleteEmails(String eventId, int recipientCount) {
+        logger.error("Delete email time budget expired. eventId={} skippedRecipients={}", eventId, recipientCount);
         return false;
     }
 

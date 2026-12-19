@@ -1,19 +1,22 @@
 package com.functions.emails;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.handlers.Global;
 import com.functions.utils.JavaUtils;
@@ -23,7 +26,11 @@ import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -32,10 +39,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
+import org.apache.http.HttpHost;
+import org.apache.http.HttpVersion;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.conn.routing.HttpRoute;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClientBuilder;
+import org.apache.http.impl.client.HttpClients;
+import org.apache.http.message.BasicStatusLine;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 
 public class EmailServiceTest {
     private static final String EVENT_ID = "event-1";
@@ -84,7 +106,7 @@ public class EmailServiceTest {
 
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
-            client.when(() -> EmailClient.sendDeleteEmailWithLoops(anyString(), anyString(), any(), any(), anyLong()))
+            client.when(() -> EmailClient.sendDeleteEmailWithLoops(anyString(), anyString(), any(), any(), any()))
                     .thenReturn(true);
 
             assertTrue(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW));
@@ -99,10 +121,10 @@ public class EmailServiceTest {
                     eq(Map.of("organiser_name", "Alex", "event_name", "Weekly social", "event_date", "2027-01-04 08")),
                     eq(List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
                             "data", Base64.getEncoder().encodeToString(expectedList.getBytes(StandardCharsets.UTF_8))))),
-                    anyLong()));
+                    any()));
             client.verify(() -> EmailClient.sendDeleteEmailWithLoops(eq(ATTENDEE_TEMPLATE), eq(buyer),
                     eq(Map.of("event_name", "Weekly social", "event_price", new BigDecimal("12.34"),
-                            "ticket_count", 3, "organiser_email", CONTACT)), eq(List.of()), anyLong()));
+                            "ticket_count", 3, "organiser_email", CONTACT)), eq(List.of()), any()));
             client.verifyNoMoreInteractions();
         }
         verify(db, times(2)).getAll(any(DocumentReference[].class));
@@ -122,25 +144,87 @@ public class EmailServiceTest {
     }
 
     @Test
-    public void deleteEmailUsesArchivedAdminFallbackAndContinuesAfterAFailedRecipient() {
+    public void deleteEmailPostsOnceOnHttp400AndContinuesToTheNextRecipient() throws Exception {
         Firestore db = seedDeleteEmailRecipients(FALLBACK);
-        try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
+        var requests = new CopyOnWriteArrayList<JsonNode>();
+        HttpServer server = startLoopsServer(exchange -> {
+            var request = JavaUtils.objectMapper.readTree(exchange.getRequestBody());
+            String recipient = request.get("email").textValue();
+            requests.add(request);
+            exchange.sendResponseHeaders(recipient.equals("first@example.com") ? 400 : 204, -1);
+            exchange.close();
+        });
+        try (var firebase = mockStatic(FirebaseService.class); var clients = mockStatic(HttpClients.class);
+                var env = mockStatic(Global.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
-            client.when(() -> EmailClient.sendDeleteEmailWithLoops(anyString(), anyString(), any(), any(), anyLong()))
-                    .thenReturn(true);
-            client.when(() -> EmailClient.sendDeleteEmailWithLoops(eq(ATTENDEE_TEMPLATE),
-                    eq("first@example.com"), any(), any(), anyLong())).thenReturn(false);
+            env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
+            clients.when(HttpClients::custom).thenAnswer(call -> loopbackClient(server));
 
             assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW));
 
-            client.verify(() -> EmailClient.sendDeleteEmailWithLoops(eq(ORGANISER_TEMPLATE), eq(FALLBACK),
-                    any(), any(), anyLong()));
-            var variables = Map.of("event_name", "Weekly social", "event_price", new BigDecimal("12.34"),
-                    "ticket_count", 1, "organiser_email", FALLBACK);
-            for (String email : List.of("first@example.com", "second@example.com")) {
-                client.verify(() -> EmailClient.sendDeleteEmailWithLoops(eq(ATTENDEE_TEMPLATE), eq(email),
-                        eq(variables), eq(List.of()), anyLong()));
+            assertEquals(List.of(FALLBACK, "first@example.com", "second@example.com"),
+                    requests.stream().map(request -> request.get("email").textValue()).toList());
+            for (JsonNode attendee : requests.subList(1, requests.size())) {
+                assertEquals(FALLBACK, attendee.get("dataVariables").get("organiser_email").textValue());
             }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test(timeout = 15_000)
+    public void deleteEmailPostsOnceWhenTheServerDoesNotRespond() throws Exception {
+        AtomicInteger posts = new AtomicInteger();
+        HttpServer server = startLoopsServer(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            if (posts.incrementAndGet() > 1) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+            }
+        });
+        try (var clients = mockStatic(HttpClients.class); var env = mockStatic(Global.class)) {
+            clients.when(HttpClients::custom).thenAnswer(call -> loopbackClient(server));
+            env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+
+            assertFalse(EmailClient.sendDeleteEmailWithLoops(ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(),
+                    () -> deadline - System.nanoTime()));
+
+            assertEquals(1, posts.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test(timeout = 8_000)
+    public void deleteEmailTimesOutAndCancelsABlockedSend() throws Exception {
+        CloseableHttpClient client = mock(CloseableHttpClient.class);
+        HttpClientBuilder builder = mock(HttpClientBuilder.class, RETURNS_SELF);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        when(builder.build()).thenReturn(client);
+        when(client.execute(any(HttpPost.class))).thenAnswer(call -> {
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+                throw e;
+            }
+            throw new IOException("Test released the blocked send");
+        });
+        try (var clients = mockStatic(HttpClients.class); var env = mockStatic(Global.class)) {
+            clients.when(HttpClients::custom).thenReturn(builder);
+            env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+
+            assertFalse(EmailClient.sendDeleteEmailWithLoops(ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(),
+                    () -> deadline - System.nanoTime()));
+
+            assertTrue("Cancellation must interrupt the blocked send", interrupted.await(2, TimeUnit.SECONDS));
+            verify(client).execute(any(HttpPost.class));
+            verify(client).close();
+        } finally {
+            release.countDown();
         }
     }
 
@@ -148,16 +232,23 @@ public class EmailServiceTest {
     public void deleteEmailsShareOneTimeBudgetAcrossRecipients() {
         Firestore db = seedDeleteEmailRecipients(CONTACT);
         AtomicLong nanoTime = new AtomicLong();
+        AtomicReference<LongSupplier> sendBudget = new AtomicReference<>();
         long deadline = TimeUnit.SECONDS.toNanos(20);
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
             client.when(() -> EmailClient.sendDeleteEmailWithLoops(eq(ORGANISER_TEMPLATE), eq(CONTACT),
-                    any(), any(), eq(deadline))).thenAnswer(call -> {
+                    any(), any(), any())).thenAnswer(call -> {
+                        LongSupplier remainingNanos = call.getArgument(4);
+                        assertEquals(deadline, remainingNanos.getAsLong());
+                        sendBudget.set(remainingNanos);
                         nanoTime.set(deadline - 1);
                         return true;
                     });
             client.when(() -> EmailClient.sendDeleteEmailWithLoops(eq(ATTENDEE_TEMPLATE), eq("first@example.com"),
-                    any(), any(), eq(deadline))).thenAnswer(call -> {
+                    any(), any(), any())).thenAnswer(call -> {
+                        LongSupplier remainingNanos = call.getArgument(4);
+                        assertSame(sendBudget.get(), remainingNanos);
+                        assertEquals(1, remainingNanos.getAsLong());
                         nanoTime.set(deadline);
                         return true;
                     });
@@ -165,9 +256,9 @@ public class EmailServiceTest {
             assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW, nanoTime::get));
 
             client.verify(() -> EmailClient.sendDeleteEmailWithLoops(eq(ORGANISER_TEMPLATE), eq(CONTACT),
-                    any(), any(), eq(deadline)));
+                    any(), any(), any()));
             client.verify(() -> EmailClient.sendDeleteEmailWithLoops(eq(ATTENDEE_TEMPLATE), eq("first@example.com"),
-                    any(), any(), eq(deadline)));
+                    any(), any(), any()));
             client.verifyNoMoreInteractions();
         }
     }
@@ -191,16 +282,35 @@ public class EmailServiceTest {
 
     @Test
     public void loopsRequestSerializesOptionalAttachmentsAndUtf8Variables() throws Exception {
-        var mapper = JavaUtils.objectMapper;
-        var existing = EmailClient.buildLoopsRequestBody("existing", CONTACT, Map.of("event_name", "Weekly social"),
-                List.of(), false);
-        assertFalse(mapper.readTree(existing.getContent()).has("attachments"));
-
+        CloseableHttpClient client = mock(CloseableHttpClient.class);
+        HttpClientBuilder builder = mock(HttpClientBuilder.class, RETURNS_SELF);
+        CloseableHttpResponse response = mock(CloseableHttpResponse.class);
+        when(builder.build()).thenReturn(client);
+        when(client.execute(any(HttpPost.class))).thenReturn(response);
+        when(response.getStatusLine()).thenReturn(new BasicStatusLine(HttpVersion.HTTP_1_1, 201, "Created"));
         var attachments = List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain", "data", "SGk="));
-        var deleted = EmailClient.buildLoopsRequestBody(ATTENDEE_TEMPLATE, CONTACT,
-                Map.of("event_name", "Zoë 李", "event_price", new BigDecimal("12.34"), "ticket_count", 2),
-                attachments, true);
-        var json = mapper.readTree(deleted.getContent());
+        try (var clients = mockStatic(HttpClients.class); var env = mockStatic(Global.class)) {
+            clients.when(HttpClients::createDefault).thenReturn(client);
+            clients.when(HttpClients::custom).thenReturn(builder);
+            env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
+
+            assertTrue(EmailClient.sendEmailWithLoopsWithRetries("existing", CONTACT, Map.of("event_name", "Zoë")));
+            assertTrue(EmailClient.sendDeleteEmailWithLoops(ATTENDEE_TEMPLATE, CONTACT,
+                    Map.of("event_name", "Zoë 李", "event_price", new BigDecimal("12.34"), "ticket_count", 2),
+                    attachments, () -> TimeUnit.SECONDS.toNanos(2)));
+        }
+
+        var posts = ArgumentCaptor.forClass(HttpPost.class);
+        verify(client, times(2)).execute(posts.capture());
+        HttpPost existing = posts.getAllValues().get(0);
+        String existingJson = """
+                {"transactionalId":"existing","email":"contact@example.com","dataVariables":{"event_name":"Zoë"}}""";
+        assertEquals("application/json", existing.getFirstHeader("Content-Type").getValue());
+        assertArrayEquals(existingJson.getBytes(StandardCharsets.ISO_8859_1),
+                existing.getEntity().getContent().readAllBytes());
+
+        var mapper = JavaUtils.objectMapper;
+        var json = mapper.readTree(posts.getValue().getEntity().getContent());
         assertEquals(ATTENDEE_TEMPLATE, json.get("transactionalId").textValue());
         assertEquals(CONTACT, json.get("email").textValue());
         assertEquals(mapper.valueToTree(attachments), json.get("attachments"));
@@ -208,6 +318,18 @@ public class EmailServiceTest {
         assertEquals("Zoë 李", variables.get("event_name").textValue());
         assertEquals(new BigDecimal("12.34"), variables.get("event_price").decimalValue());
         assertEquals(2, variables.get("ticket_count").intValue());
+    }
+
+    private static HttpServer startLoopsServer(HttpHandler handler) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/transactional", handler);
+        server.start();
+        return server;
+    }
+
+    private static HttpClientBuilder loopbackClient(HttpServer server) {
+        HttpHost host = new HttpHost("127.0.0.1", server.getAddress().getPort());
+        return HttpClientBuilder.create().setRoutePlanner((target, request, context) -> new HttpRoute(host));
     }
 
     private static Firestore seedDeleteEmailRecipients(String organiserEmail) {
