@@ -3,6 +3,7 @@ package com.functions.wallet;
 import static com.functions.wallet.ApplePasses.field;
 import static com.functions.wallet.ApplePasses.shortVenue;
 
+import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,11 +14,11 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
     @Override
-    public void addAssets(Map<String, byte[]> assets) {
+    public void addAssets(Map<String, byte[]> assets) throws IOException {
         assets.put("artwork.png", artwork);
-        assets.put("eventLogo.png", assets.get("logo.png"));
-        assets.put("eventLogo@2x.png", assets.get("logo@2x.png"));
-        assets.put("eventLogo@3x.png", assets.get("logo@3x.png"));
+        for (String file : List.of("primaryLogo.png", "primaryLogo@2x.png", "primaryLogo@3x.png")) {
+            assets.put(file, ApplePasses.readAsset(file));
+        }
     }
 
     @Override

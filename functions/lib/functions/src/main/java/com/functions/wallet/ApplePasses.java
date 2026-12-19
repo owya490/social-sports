@@ -81,9 +81,7 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         Layout layout = poster.isPresent() ? poster.get() : AppleStandardTicket.forOrganiser(organiser);
         Map<String, byte[]> assets = new LinkedHashMap<>();
         for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
-            try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
-                assets.put(file, resource.readAllBytes());
-            }
+            assets.put(file, readAsset(file));
         }
         layout.addAssets(assets);
 
@@ -97,8 +95,15 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         return zip(bundle);
     }
 
+    static byte[] readAsset(String file) throws IOException {
+        try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
+            if (resource == null) throw new IOException("Missing Wallet asset " + file);
+            return resource.readAllBytes();
+        }
+    }
+
     interface Layout {
-        default void addAssets(Map<String, byte[]> assets) {}
+        default void addAssets(Map<String, byte[]> assets) throws IOException {}
 
         void apply(Map<String, Object> pass, WalletOrder data, int index, List<Map<String, String>> backFields);
     }
