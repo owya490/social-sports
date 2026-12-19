@@ -1,7 +1,9 @@
 package com.functions.events.models;
 
+import com.google.cloud.firestore.annotation.IgnoreExtraProperties;
 import lombok.*;
 
+@IgnoreExtraProperties
 @Value
 @Builder(toBuilder = true)
 @NoArgsConstructor(force = true, access = AccessLevel.PRIVATE)
