@@ -53,11 +53,15 @@ public class RecurrenceInvariantCheckTest {
                 .live("event-1", "2026-12-21T08:00:00Z")
                 .link("link-1", "event-1");
 
-        Report report = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()));
+        RecurrenceSnapshot snapshot = fixture.snapshot();
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, List.of()));
 
         assertEquals(List.of(), violations(report));
         assertEquals(SeriesState.CONVERTED, report.series().get(SERIES).state());
         assertTrue(report.isClean());
+        RecurrenceData stored = snapshot.series().get(SERIES).get(0).template().getRecurrenceData();
+        assertTrue(stored.getAllRecurrences().contains(Timestamp.parseTimestamp("2027-04-12T09:00:00Z")));
+        assertEquals(Map.of("2026-12-21 19:00:00 GMT+11", "event-1"), stored.getPastRecurrences());
     }
 
     @Test
@@ -86,6 +90,19 @@ public class RecurrenceInvariantCheckTest {
 
         assertTrue(violations.contains(new Violation(Rule.ONE_LIVE_SESSION_PER_DATE, "2026-12-21",
                 "2 live sessions: event-1, event-2")));
+    }
+
+    @Test
+    public void ignoresImpossibleDateWhenGroupingLiveSessionsFromOldFields() {
+        Fixture fixture = new Fixture()
+                .created("2027-02-28", "event-1")
+                .live("event-1", "2027-02-28T08:00:00Z")
+                .live("event-2", "2027-02-28T08:00:00Z");
+        fixture.extraPastRecurrences.put("2027-02-29 19:00:00 GMT+11", "event-2");
+
+        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                "pastRecurrences[2027-02-29 19:00:00 GMT+11] is event-2, expected absent")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -144,6 +161,28 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsSharedEventIdsAndForeignBacklinks() {
+        Fixture fixture = new Fixture().created("2026-12-21", "shared").live("shared", "2026-12-21T08:00:00Z");
+        fixture.liveEvents.put("foreign", new LiveEvent("foreign", StoragePath.ACTIVE_PUBLIC,
+                Instant.parse("2026-12-28T08:00:00Z"), "series-3", "2026-12-28"));
+        fixture.metadata.add("foreign");
+        RecurrenceSnapshot first = fixture.snapshot();
+        RecurrenceSnapshot second = new Fixture().created("2026-12-21", "shared")
+                .created("2026-12-28", "foreign").snapshot();
+        RecurrenceSnapshot snapshot = new RecurrenceSnapshot(
+                Map.of(SERIES, first.series().get(SERIES), "series-2", second.series().get(SERIES)),
+                first.liveEvents(), Set.of(), first.eventsMetadataIds(), List.of());
+
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW));
+
+        Violation shared = new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
+                "event shared is named by multiple series: [series-1, series-2]");
+        assertEquals(List.of(shared), report.series().get(SERIES).violations());
+        assertEquals(List.of(shared, new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-28",
+                "event foreign links back to series series-3")), report.series().get("series-2").violations());
+    }
+
+    @Test
     public void reportsDueDateOnlyAfterACronRun() {
         // Create date 18 Dec (21 Dec minus 3 days) is before today, and the deadline is ahead.
         Fixture fixture = new Fixture().createDaysBefore(3).scheduled("2026-12-21");
@@ -152,6 +191,16 @@ public class RecurrenceInvariantCheckTest {
                         "date is due after the cron run but is not created")),
                 violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW))));
+    }
+
+    @Test
+    public void reportsDateThatWasDueAtCronButExpiredBeforeTheCheck() {
+        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
+        fixture.startTime = "00:02";
+
+        assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-19",
+                        "date is due after the cron run but is not created")),
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
     }
 
     @Test
@@ -166,7 +215,7 @@ public class RecurrenceInvariantCheckTest {
     public void reportsSessionCreatedAtTheWrongTime() {
         Fixture fixture = new Fixture()
                 .created("2027-04-12", "event-1")
-                .live("event-1", "2027-04-12T08:00:00Z");
+                .backlinked("event-1", "2027-04-12T08:00:00Z", "2027-04-12");
         // 08:00Z is 18:00 AEST: the old UTC stepping, not 19:00 on 12 April.
         CreationRecord drifted = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
                 Instant.parse("2027-04-12T08:00:00Z"));
@@ -183,13 +232,62 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsWrongCreationTimeForAMissingSeries() {
+        RecurrenceSnapshot snapshot = new RecurrenceSnapshot(Map.of(), Map.of(), Set.of(), Set.of(), List.of());
+        CreationRecord record = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
+                Instant.parse("2027-04-12T08:00:00Z"));
+
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, List.of(record)));
+
+        assertEquals(SeriesState.MISSING, report.series().get(SERIES).state());
+        assertEquals(List.of(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, "2027-04-12",
+                "event event-1 was created at 2027-04-12T08:00:00Z, expected 2027-04-12T09:00:00Z "
+                        + "(19:00 Australia/Sydney)")), violations(report));
+    }
+
+    @Test
+    public void reportsNewSessionWithoutABacklink() {
+        Fixture fixture = new Fixture().created("2027-04-12", "event-1").live("event-1", "2027-04-12T09:00:00Z");
+        CreationRecord record = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
+                Instant.parse("2027-04-12T09:00:00Z"));
+
+        assertEquals(List.of(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2027-04-12",
+                        "event event-1 is missing its recurrence backlink")),
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of(record)))));
+    }
+
+    @Test
     public void reportsOldFieldsThatWouldRecreateACancelledDate() {
         Fixture fixture = new Fixture().scheduled("2026-12-28").cancelled("2027-01-04", null);
         fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2027-01-04T08:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has 2027-01-04T08:00:00Z, which is not a scheduled or created date")),
+                        "allRecurrences has 2027-01-04T08:00:00Z, which the date map does not allow")),
                 violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsMissingAndMismatchedLegacyCronFields() {
+        Fixture fixture = new Fixture();
+        fixture.missingAllRecurrences = true;
+        fixture.recurrenceEnabled = null;
+        fixture.oldCreateDaysBefore = 7;
+
+        assertEquals(List.of(
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.recurrenceEnabled is missing"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is 7, expected 6"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing")),
+                violations(check(fixture)));
+
+        fixture.missingAllRecurrences = false;
+        fixture.extraAllRecurrences.add(null);
+        fixture.extraAllRecurrences.add(null);
+        fixture.recurrenceEnabled = true;
+        fixture.oldCreateDaysBefore = null;
+        Violation nullEntry = new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences has a null entry");
+        assertEquals(List.of(
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is null, expected 6"),
+                nullEntry, nullEntry), violations(check(fixture)));
     }
 
     @Test
@@ -223,6 +321,30 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsExpiredOldFieldOnItsCreateDayBeforeCron() {
+        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
+        fixture.deadlineOffset = Duration.ofDays(-1);
+        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-19T08:00:00Z"));
+
+        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                "allRecurrences has 2026-12-19T08:00:00Z, which the date map does not allow")),
+                violations(check(fixture)));
+        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                Context.afterCronRun(NOW, List.of()))));
+    }
+
+    @Test
+    public void reportsOldFieldsThatHoldADateThatExpiredBeforeItsOldCreateDay() {
+        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-21");
+        fixture.deadlineOffset = Duration.ofDays(-3);
+        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-21T08:00:00Z"));
+
+        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                        "allRecurrences has 2026-12-21T08:00:00Z, which the date map does not allow")),
+                violations(check(fixture)));
+    }
+
+    @Test
     public void reportsLinkThatOpensTheNewestSessionInsteadOfTheNextOne() {
         Fixture fixture = new Fixture()
                 .created("2026-12-21", "event-1")
@@ -233,6 +355,34 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
                 "link link-1 opens event-2, expected one of [event-1]")), violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsLinkInAnotherOrganisersCollection() {
+        Fixture fixture = new Fixture()
+                .created("2026-12-21", "event-1")
+                .live("event-1", "2026-12-21T08:00:00Z");
+        fixture.links.add(new CustomLink("organiser-2", "link-1", SERIES, "event-1"));
+
+        assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
+                "link link-1 belongs to a different organiser")), violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsMissingStartOfACreatedSessionWhenCheckingLinks() {
+        Fixture fixture = new Fixture()
+                .created("2026-12-21", "event-1")
+                .created("2026-12-28", "event-2")
+                .live("event-2", "2026-12-28T08:00:00Z")
+                .link("link-1", null)
+                .link("link-2", "event-1");
+        fixture.liveEvents.put("event-1", new LiveEvent("event-1", StoragePath.ACTIVE_PUBLIC, null, null, null));
+        fixture.metadata.add("event-1");
+
+        assertEquals(List.of(
+                new Violation(Rule.CUSTOM_LINK_TARGET, "2026-12-21", "session start is missing"),
+                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 opens null, expected one of [event-1, event-2]")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -259,9 +409,11 @@ public class RecurrenceInvariantCheckTest {
                 .created("2026-12-26", "event-2")
                 .live("event-1", "2026-12-18T13:00:00Z")
                 .live("event-2", "2026-12-26T08:00:00Z")
-                .link("link-1", "event-2");
+                .link("link-1", "event-2")
+                .link("link-2", "event-1");
 
-        assertEquals(List.of(), violations(check(fixture)));
+        assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
+                "link link-2 opens event-1, expected one of [event-2]")), violations(check(fixture)));
     }
 
     @Test
@@ -324,10 +476,43 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
-    public void reportsUnreadableScheduleAndSkipsTheOtherRules() {
+    public void reportsUnreadableScheduleAndChecksRulesThatDoNotNeedIt() {
         Fixture fixture = new Fixture().timeZone("Sydney").scheduled("2026-12-28");
+        fixture.missingAllRecurrences = true;
+        fixture.links.add(new CustomLink("organiser-2", "link-1", SERIES, "event-1"));
 
-        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: Sydney")),
+        assertEquals(List.of(
+                new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: Sydney"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing"),
+                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 belongs to a different organiser")),
+                violations(check(fixture)));
+    }
+
+    @Test
+    public void reportsScheduleStartOutsideTheTimestampRange() {
+        RecurrenceSnapshot snapshot = new Fixture().snapshot();
+        snapshot.series().get(SERIES).get(0).schedule().getDates().put("0000-01-01",
+                RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build());
+
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null,
+                        "date 0000-01-01 starts outside the Firestore Timestamp range")),
+                violations(RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW))));
+    }
+
+    @Test
+    public void rejectsInvalidStartTimesAndOffsetTimeZones() {
+        for (String zone : List.of("+10:00", "UTC+10", "Z")) {
+            Fixture fixture = new Fixture().timeZone(zone).scheduled("2026-12-28");
+            fixture.startTime = "19:00:30";
+
+            assertEquals(List.of(
+                    new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: " + zone),
+                    new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 19:00:30")),
+                    violations(check(fixture)));
+        }
+        Fixture fixture = new Fixture();
+        fixture.startTime = "24:00";
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 24:00")),
                 violations(check(fixture)));
     }
 
@@ -366,9 +551,13 @@ public class RecurrenceInvariantCheckTest {
         private final Map<String, String> extraPastRecurrences = new HashMap<>();
         private final List<StoragePath> extraCopies = new ArrayList<>();
         private boolean dropProjectedPastRecurrences;
+        private boolean missingAllRecurrences;
         private boolean converted = true;
-        private boolean recurrenceEnabled = true;
+        private Boolean recurrenceEnabled = true;
         private int createDaysBefore = 6;
+        private Integer oldCreateDaysBefore = 6;
+        private Duration deadlineOffset = Duration.ZERO;
+        private String startTime = "19:00";
         private String timeZone = "Australia/Sydney";
 
         Fixture created(String date, String eventId) {
@@ -415,6 +604,7 @@ public class RecurrenceInvariantCheckTest {
 
         Fixture createDaysBefore(int days) {
             createDaysBefore = days;
+            oldCreateDaysBefore = days;
             return this;
         }
 
@@ -441,25 +631,27 @@ public class RecurrenceInvariantCheckTest {
         RecurrenceSnapshot snapshot() {
             RecurrenceSchedule schedule = RecurrenceSchedule.builder()
                     .dates(dates)
-                    .startTime("19:00")
+                    .startTime(startTime)
                     .timeZone(timeZone)
                     .createDaysBefore(createDaysBefore)
                     .version(1L)
                     .build();
             NewEventData eventData = new NewEventData();
             eventData.setLocation(SYDNEY_LOCATION);
-            eventData.setStartDate(Timestamp.parseTimestamp("2026-12-21T08:00:00Z"));
-            eventData.setRegistrationDeadline(Timestamp.parseTimestamp("2026-12-21T08:00:00Z"));
+            eventData.setOrganiserId("organiser-1");
+            Instant first = Instant.parse("2026-12-21T08:00:00Z");
+            eventData.setStartDate(Timestamp.parseTimestamp(first.toString()));
+            eventData.setEndDate(Timestamp.parseTimestamp(first.plus(1, ChronoUnit.HOURS).toString()));
+            eventData.setRegistrationDeadline(Timestamp.parseTimestamp(first.plus(deadlineOffset).toString()));
 
             List<Timestamp> allRecurrences = new ArrayList<>();
             Map<String, String> pastRecurrences = new HashMap<>();
             if (!converted) {
-                Instant first = Instant.parse("2026-12-21T08:00:00Z");
                 allRecurrences.addAll(IntStream.range(0, 4)
                         .mapToObj(week -> Timestamp.parseTimestamp(first.plus(7L * week, ChronoUnit.DAYS).toString()))
                         .toList());
             } else if (timeZone.equals("Australia/Sydney")) {
-                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, Duration.ZERO, NOW);
+                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, deadlineOffset, NOW);
                 allRecurrences.addAll(projected.allRecurrences());
                 if (!dropProjectedPastRecurrences) {
                     pastRecurrences.putAll(projected.pastRecurrences());
@@ -472,9 +664,9 @@ public class RecurrenceInvariantCheckTest {
                     .recurrenceData(RecurrenceData.builder()
                             .frequency(RecurrenceData.Frequency.WEEKLY)
                             .recurrenceAmount(allRecurrences.size())
-                            .createDaysBefore(createDaysBefore)
+                            .createDaysBefore(oldCreateDaysBefore)
                             .recurrenceEnabled(recurrenceEnabled)
-                            .allRecurrences(allRecurrences)
+                            .allRecurrences(missingAllRecurrences ? null : allRecurrences)
                             .pastRecurrences(pastRecurrences)
                             .build())
                     .build();

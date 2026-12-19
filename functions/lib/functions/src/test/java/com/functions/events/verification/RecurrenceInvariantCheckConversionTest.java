@@ -24,14 +24,16 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.verification.RecurrenceInvariantCheck.Context;
 import com.functions.events.verification.RecurrenceInvariantCheck.Report;
+import com.functions.events.verification.RecurrenceInvariantCheck.Rule;
 import com.functions.events.verification.RecurrenceInvariantCheck.SeriesState;
+import com.functions.events.verification.RecurrenceInvariantCheck.Violation;
 import com.functions.events.verification.RecurrenceSnapshot.CustomLink;
 import com.functions.events.verification.RecurrenceSnapshot.LiveEvent;
 import com.functions.events.verification.RecurrenceSnapshot.SeriesCopy;
 import com.functions.events.verification.RecurrenceSnapshot.StoragePath;
 import com.google.cloud.Timestamp;
 
-public class CronConversionPreviewTest {
+public class RecurrenceInvariantCheckConversionTest {
     private static final String SYDNEY_LOCATION = "Olympic Park, Sydney Olympic Park NSW 2127, Australia";
     // Sat 19 Dec 2026, 00:05 Sydney time.
     private static final Instant CRON_RUN = Instant.parse("2026-12-18T13:05:00Z");
@@ -67,67 +69,84 @@ public class CronConversionPreviewTest {
 
     @Test
     public void convertedLegacySeriesPassTheCheck() {
-        CronConversionPreview.Preview preview = CronConversionPreview.apply(LEGACY, CRON_RUN);
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(LEGACY, CRON_RUN);
 
-        Report report = RecurrenceInvariantCheck.check(preview.converted(), Context.anyTime(CRON_RUN));
+        Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN));
 
         assertTrue(String.valueOf(report.violationCounts()), report.isClean());
         assertEquals(SeriesState.CONVERTED, report.series().get("weekly").state());
         assertEquals(SeriesState.CONVERTED, report.series().get("finished").state());
         assertEquals(SeriesState.HELD, report.series().get("copies").state());
-        assertEquals(HoldReason.MULTIPLE_COPIES, preview.conversions().get("copies").holdReason());
+        assertEquals(HoldReason.MULTIPLE_COPIES, report.series().get("copies").holdReason());
     }
 
     @Test
     public void legacyOldFieldsWouldBreakTheOldFieldRule() {
         // Without the rewrite, allRecurrences still holds the UTC-stepped 18:00 sessions after April.
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(LEGACY, CRON_RUN);
         RecurrenceSnapshot unprojected = new RecurrenceSnapshot(
                 Map.of("weekly", List.of(new SeriesCopy(StoragePath.ACTIVE_PUBLIC,
                         LEGACY.series().get("weekly").get(0).template(),
-                        schedule(CronConversionPreview.apply(LEGACY, CRON_RUN), "weekly")))),
+                        schedule(converted, "weekly")))),
                 LEGACY.liveEvents(), LEGACY.deletedEventIds(), LEGACY.eventsMetadataIds(), List.of());
 
         Report report = RecurrenceInvariantCheck.check(unprojected, Context.anyTime(CRON_RUN));
 
         assertFalse(report.isClean());
-        assertTrue(report.violationCounts().containsKey(RecurrenceInvariantCheck.Rule.OLD_FIELDS_MATCH));
+        assertTrue(report.violationCounts().containsKey(Rule.OLD_FIELDS_MATCH));
     }
 
     @Test
     public void rewritesOldFieldsFromTheDateMap() {
-        CronConversionPreview.Preview preview = CronConversionPreview.apply(LEGACY, CRON_RUN);
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(LEGACY, CRON_RUN);
 
-        RecurrenceData weekly = preview.converted().series().get("weekly").get(0).template().getRecurrenceData();
-        RecurrenceData deleted = preview.converted().series().get("deleted").get(0).template().getRecurrenceData();
+        RecurrenceData weekly = converted.series().get("weekly").get(0).template().getRecurrenceData();
+        RecurrenceData deleted = converted.series().get("deleted").get(0).template().getRecurrenceData();
 
         assertTrue(weekly.getAllRecurrences().contains(Timestamp.parseTimestamp("2027-04-12T09:00:00Z")));
         assertFalse(weekly.getAllRecurrences().contains(Timestamp.parseTimestamp("2027-04-12T08:00:00Z")));
         assertEquals(Map.of(), deleted.getPastRecurrences());
         assertEquals(RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("deleted-1").build(),
-                schedule(preview, "deleted").getDates().get("2026-12-22"));
-        assertEquals("moved-1", schedule(preview, "moved").getDates().get("2026-12-22").getEventId());
+                schedule(converted, "deleted").getDates().get("2026-12-22"));
+        assertEquals("moved-1", schedule(converted, "moved").getDates().get("2026-12-22").getEventId());
     }
 
     @Test
     public void leavesHeldAndConvertedSeriesAsTheyAre() {
-        CronConversionPreview.Preview preview = CronConversionPreview.apply(LEGACY, CRON_RUN);
-        CronConversionPreview.Preview again = CronConversionPreview.apply(preview.converted(), CRON_RUN);
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(LEGACY, CRON_RUN);
+        RecurrenceSnapshot again = RecurrenceInvariantCheck.convertedAsTheCronWould(converted, CRON_RUN);
 
-        assertEquals(LEGACY.series().get("copies"), preview.converted().series().get("copies"));
-        assertNull(preview.converted().series().get("copies").get(0).schedule());
-        assertEquals(preview.converted().series().get("weekly"), again.converted().series().get("weekly"));
-        assertEquals(Set.of("copies"), again.conversions().keySet());
+        assertEquals(LEGACY.series().get("copies"), converted.series().get("copies"));
+        assertNull(schedule(converted, "copies"));
+        assertEquals(converted, again);
     }
 
-    private static RecurrenceSchedule schedule(CronConversionPreview.Preview preview, String seriesId) {
-        return preview.converted().series().get(seriesId).get(0).schedule();
+    @Test
+    public void reportsMissingEndDateAfterConversion() {
+        SeriesCopy copy = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        copy.template().getEventData().setEndDate(null);
+        RecurrenceSnapshot legacy = new RecurrenceSnapshot(Map.of("weekly", List.of(copy)), Map.of(),
+                Set.of(), Set.of(), List.of());
+
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(legacy, CRON_RUN);
+        Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN));
+
+        assertEquals(SeriesState.CONVERTED, report.series().get("weekly").state());
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "eventData.endDate is missing")),
+                report.series().get("weekly").violations());
+    }
+
+    private static RecurrenceSchedule schedule(RecurrenceSnapshot snapshot, String seriesId) {
+        return snapshot.series().get(seriesId).get(0).schedule();
     }
 
     private static SeriesCopy copy(StoragePath path, List<Timestamp> allRecurrences,
             Map<String, String> pastRecurrences) {
         NewEventData eventData = new NewEventData();
         eventData.setLocation(SYDNEY_LOCATION);
+        eventData.setOrganiserId("organiser-1");
         eventData.setStartDate(allRecurrences.get(0));
+        eventData.setEndDate(Timestamp.ofTimeSecondsAndNanos(allRecurrences.get(0).getSeconds() + 3600, 0));
         eventData.setRegistrationDeadline(allRecurrences.get(0));
         return new SeriesCopy(path, RecurrenceTemplate.builder()
                 .eventData(eventData)
