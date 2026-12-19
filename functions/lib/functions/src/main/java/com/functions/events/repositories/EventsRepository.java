@@ -1,7 +1,10 @@
 package com.functions.events.repositories;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
@@ -13,8 +16,10 @@ import com.functions.events.models.EventMetadata;
 import com.functions.events.utils.EventsUtils;
 import com.functions.firebase.services.FirebaseService;
 import com.google.api.core.ApiFuture;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -282,5 +287,51 @@ public class EventsRepository {
             }
         }
         throw new Exception("No event document found for eventId: " + eventId);
+    }
+
+    /**
+     * Where an event is stored.
+     *
+     * @param startDate the start of the live event; null when the event is not live
+     * @param deleted   whether the event is in DeletedEvents
+     */
+    public record StoredEvent(Timestamp startDate, boolean live, boolean deleted) {
+    }
+
+    /**
+     * Reads the four live paths and DeletedEvents of each event in one read of the transaction.
+     *
+     * @return by event ID; an event that is in none of the paths is left out
+     */
+    public static Map<String, StoredEvent> getStoredEventsInTransaction(Collection<String> eventIds,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        Firestore db = FirebaseService.getFirestore();
+        List<DocumentReference> refs = new ArrayList<>();
+        for (String eventId : eventIds) {
+            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
+                refs.add(db.document(path + "/" + eventId));
+            }
+            refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
+        }
+        Map<String, StoredEvent> stored = new HashMap<>();
+        for (DocumentSnapshot snapshot : transaction.getAll(refs.toArray(DocumentReference[]::new),
+                FieldMask.of("startDate")).get()) {
+            if (!snapshot.exists()) {
+                continue;
+            }
+            boolean deleted = snapshot.getReference().getParent().getId()
+                    .equals(FirebaseService.CollectionPaths.DELETED_EVENTS);
+            StoredEvent previous = stored.getOrDefault(snapshot.getId(), new StoredEvent(null, false, false));
+            if (deleted) {
+                stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.live(), true));
+            } else if (!previous.live()) {
+                stored.put(snapshot.getId(), new StoredEvent(snapshot.getTimestamp("startDate"), true,
+                        previous.deleted()));
+            }
+        }
+        return stored;
     }
 }

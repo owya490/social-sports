@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,9 +26,11 @@ import com.functions.events.models.EventData;
 import com.functions.firebase.services.FirebaseService;
 import com.google.api.core.ApiFuture;
 import com.google.api.core.ApiFutures;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.CollectionReference;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -225,5 +229,48 @@ public class EventsRepositoryTest {
 
         assertSame(archivedEvent, EventsRepository.getEventById("event-1", Optional.empty()).get());
         assertEquals("event-1", archivedEvent.getEventId());
+    }
+
+    @Test
+    public void storedEventUsesTheFirstLiveCopyAndStillReportsTheDeletedCopy() throws Exception {
+        Transaction transaction = mock(Transaction.class);
+        DocumentReference inactiveRef = mock(DocumentReference.class);
+        DocumentReference inactivePrivateRef = mock(DocumentReference.class);
+        CollectionReference deletedEvents = mock(CollectionReference.class);
+        DocumentReference deletedRef = mock(DocumentReference.class);
+        DocumentSnapshot inactiveSnapshot = mock(DocumentSnapshot.class);
+        DocumentSnapshot missingSnapshot = mock(DocumentSnapshot.class);
+        DocumentSnapshot deletedSnapshot = mock(DocumentSnapshot.class);
+        Timestamp activeStart = Timestamp.parseTimestamp("2026-09-15T09:00:00Z");
+        Timestamp inactiveStart = Timestamp.parseTimestamp("2026-09-01T09:00:00Z");
+        when(db.document("Events/Active/Public/event-1")).thenReturn(eventRef);
+        when(db.document("Events/Active/Private/event-1")).thenReturn(privateEventRef);
+        when(db.document("Events/InActive/Public/event-1")).thenReturn(inactiveRef);
+        when(db.document("Events/InActive/Private/event-1")).thenReturn(inactivePrivateRef);
+        when(db.collection("DeletedEvents")).thenReturn(deletedEvents);
+        when(deletedEvents.document("event-1")).thenReturn(deletedRef);
+        when(eventRef.getParent()).thenReturn(publicEvents);
+        when(inactiveRef.getParent()).thenReturn(publicEvents);
+        when(deletedRef.getParent()).thenReturn(deletedEvents);
+        when(publicEvents.getId()).thenReturn("Public");
+        when(deletedEvents.getId()).thenReturn("DeletedEvents");
+        when(snapshot.exists()).thenReturn(true);
+        when(snapshot.getId()).thenReturn("event-1");
+        when(snapshot.getReference()).thenReturn(eventRef);
+        when(snapshot.getTimestamp("startDate")).thenReturn(activeStart);
+        when(inactiveSnapshot.exists()).thenReturn(true);
+        when(inactiveSnapshot.getId()).thenReturn("event-1");
+        when(inactiveSnapshot.getReference()).thenReturn(inactiveRef);
+        when(inactiveSnapshot.getTimestamp("startDate")).thenReturn(inactiveStart);
+        when(deletedSnapshot.exists()).thenReturn(true);
+        when(deletedSnapshot.getId()).thenReturn("event-1");
+        when(deletedSnapshot.getReference()).thenReturn(deletedRef);
+        when(transaction.getAll(eq(new DocumentReference[] {eventRef, privateEventRef, inactiveRef, inactivePrivateRef,
+                deletedRef}), any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(
+                        List.of(snapshot, missingSnapshot, inactiveSnapshot, missingSnapshot, deletedSnapshot)));
+
+        assertEquals(new EventsRepository.StoredEvent(activeStart, true, true),
+                EventsRepository.getStoredEventsInTransaction(List.of("event-1"), transaction).get("event-1"));
     }
 }
