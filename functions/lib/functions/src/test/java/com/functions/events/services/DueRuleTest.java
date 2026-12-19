@@ -15,6 +15,7 @@ import org.junit.Test;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.utils.RecurrenceScheduleTimes;
 
 public class DueRuleTest {
     // Sessions start at 19:00 Sydney time and open 6 days before.
@@ -81,28 +82,26 @@ public class DueRuleTest {
     public void isExpiredOnlyForScheduledDateWithPastDeadline() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-14", created()));
 
-        assertFalse(DueRule.isExpired(schedule, DATE, Duration.ZERO, START.minusSeconds(1)));
-        assertTrue(DueRule.isExpired(schedule, DATE, Duration.ZERO, START));
-        assertFalse(DueRule.isExpired(schedule, LocalDate.of(2026, 12, 14), Duration.ZERO, START));
+        assertFalse(RecurrenceScheduleTimes.isExpired(schedule, DATE, Duration.ZERO, START.minusSeconds(1)));
+        assertTrue(RecurrenceScheduleTimes.isExpired(schedule, DATE, Duration.ZERO, START));
+        assertFalse(RecurrenceScheduleTimes.isExpired(schedule, LocalDate.of(2026, 12, 14), Duration.ZERO, START));
     }
 
     @Test
-    public void isMissedAfterCreateDateAndReportedOnTheDayAfterOnly() {
+    public void isFirstMissedDayOnlyOnDayAfterCreateDate() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
 
-        assertFalse(DueRule.isMissed(schedule, true, DATE, CREATE_DATE));
-        assertTrue(DueRule.isMissed(schedule, true, DATE, CREATE_DATE.plusDays(1)));
-        assertTrue(DueRule.isMissed(schedule, true, DATE, CREATE_DATE.plusDays(2)));
+        assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE));
         assertTrue(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
         assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(2)));
     }
 
     @Test
-    public void isNotMissedWhenGenerationIsOffOrDateWasCreated() {
+    public void isNotFirstMissedDayWhenGenerationIsOffOrDateWasCreated() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-22", created()));
 
-        assertFalse(DueRule.isMissed(schedule, false, DATE, CREATE_DATE.plusDays(1)));
-        assertFalse(DueRule.isMissed(schedule, true, DATE.plusDays(1), DATE));
+        assertFalse(DueRule.isFirstMissedDay(schedule, false, DATE, CREATE_DATE.plusDays(1)));
+        assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE.plusDays(1), CREATE_DATE.plusDays(2)));
     }
 
     @Test
@@ -149,6 +148,15 @@ public class DueRuleTest {
         assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ZERO, START));
         assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule(Map.of("2026-12-21", cancelled())),
                 Duration.ZERO, CRON_RUN));
+    }
+
+    @Test
+    public void canStillCreateBeforeCreateDateOnlyIfDeadlineIsAfterCreateMidnight() {
+        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
+        Instant dayBeforeCreate = CRON_RUN.minus(Duration.ofDays(1));
+
+        assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-7), dayBeforeCreate));
+        assertTrue(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-6), dayBeforeCreate));
     }
 
     private static RecurrenceSchedule schedule(Map<String, RecurrenceDate> dates) {

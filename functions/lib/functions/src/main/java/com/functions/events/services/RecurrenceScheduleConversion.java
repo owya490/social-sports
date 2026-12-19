@@ -8,7 +8,6 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
@@ -25,8 +24,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import javax.annotation.Nullable;
 
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
@@ -47,6 +44,7 @@ public final class RecurrenceScheduleConversion {
     static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final DateTimeFormatter PAST_RECURRENCE_KEY_FORMAT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss O", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter START_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
     private static final Duration DAYLIGHT_SAVING_SHIFT = Duration.ofHours(1);
     private static final long FIRST_VERSION = 1L;
 
@@ -120,13 +118,17 @@ public final class RecurrenceScheduleConversion {
     }
 
     /**
-     * @param copies   the series document from each of the four paths where it exists
-     * @param sessions where each event named in {@code pastRecurrences} is, by event ID; leave out
-     *                 an event that is in neither Events nor DeletedEvents
-     * @param today    the Sydney date of the cron run that converts the series
+     * @param copies      the series document from each of the four paths where it exists
+     * @param sessions    where each event named in {@code pastRecurrences} is, by event ID; leave out
+     *                    an event that is in neither Events nor DeletedEvents
+     * @param cutoverDate the first Sydney date on which the old cron no longer runs. Use this fixed
+     *                    date for every conversion run. If generation was enabled, an uncreated date
+     *                    whose old create date falls before cutover becomes {@code CANCELLED} because
+     *                    the old cron missed it. Uncreated dates due on or after cutover stay
+     *                    {@code SCHEDULED} for the new cron.
      */
     public static Result convert(List<RecurrenceTemplate> copies, Map<String, SessionLocation> sessions,
-            LocalDate today) {
+            LocalDate cutoverDate) {
         if (copies.isEmpty()) {
             throw new IllegalArgumentException("A series must have at least one copy to convert");
         }
@@ -171,8 +173,7 @@ public final class RecurrenceScheduleConversion {
         Instant seriesStart = eventData.getStartDate().toSqlTimestamp().toInstant().truncatedTo(ChronoUnit.SECONDS);
         ZoneOffset seriesOffset = SYDNEY.getRules().getOffset(seriesStart);
         LocalTime seriesUtcTime = seriesStart.atZone(ZoneOffset.UTC).toLocalTime();
-        LocalTime seriesStartTime = seriesStart.atZone(SYDNEY).toLocalTime();
-        LocalTime startTime = seriesStartTime;
+        LocalTime startTime = seriesStart.atZone(SYDNEY).toLocalTime();
         if (!pastRecurrences.isEmpty()) {
             PastRecurrence latest = pastRecurrences.get(pastRecurrences.size() - 1);
             LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalTime();
@@ -218,12 +219,9 @@ public final class RecurrenceScheduleConversion {
         // that the organiser moved never frees the date it was created for.
         Map<String, PastRecurrence> sessionsByDate = new HashMap<>();
         for (PastRecurrence pastRecurrence : pastRecurrences) {
-            LocalDate sessionDate = sessionDate(pastRecurrence.keyInstant(), seriesOffset, seriesUtcTime,
-                    seriesStartTime);
-            if (sessionDate == null) {
-                return Result.held(HoldReason.START_TIME_MISMATCH, "session " + pastRecurrence.key()
-                        + " is at another start time near midnight, so its date is unclear");
-            }
+            LocalDate sessionDate = allRecurrenceKeys.contains(pastRecurrence.key())
+                    ? intendedDate(pastRecurrence.keyInstant(), seriesOffset)
+                    : pastRecurrence.keyInstant().atZone(SYDNEY).toLocalDate();
             String date = sessionDate.toString();
             PastRecurrence previous = sessionsByDate.get(date);
             if (previous != null && previous.location() == SessionLocation.LIVE
@@ -251,7 +249,7 @@ public final class RecurrenceScheduleConversion {
             LocalDate oldCreateDate = sydneyDateTime(recurrence).toLocalDate()
                     .minusDays(recurrenceData.getCreateDaysBefore());
             boolean missedByOldCron = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled())
-                    && oldCreateDate.isBefore(today);
+                    && oldCreateDate.isBefore(cutoverDate);
             dates.put(date, RecurrenceDate.builder()
                     .status(missedByOldCron ? RecurrenceDateStatus.CANCELLED : RecurrenceDateStatus.SCHEDULED)
                     .build());
@@ -260,16 +258,16 @@ public final class RecurrenceScheduleConversion {
         TreeSet<String> sortedDates = new TreeSet<>(dates.keySet());
         return Result.converted(RecurrenceSchedule.builder()
                 .dates(dates)
-                .startTime(startTime.toString())
+                .startTime(startTime.format(START_TIME_FORMAT))
                 .timeZone(SYDNEY.getId())
                 .createDaysBefore(recurrenceData.getCreateDaysBefore())
                 .reservedSlots(recurrenceData.getReservedSlots() == null
                         ? new ArrayList<>() : new ArrayList<>(recurrenceData.getReservedSlots()))
                 .version(FIRST_VERSION)
-                .lastPattern(RecurrencePattern.builder()
+                .lastPattern(sortedDates.isEmpty() ? null : RecurrencePattern.builder()
                         .frequency(recurrenceData.getFrequency())
-                        .startDate(sortedDates.isEmpty() ? null : sortedDates.first())
-                        .endDate(sortedDates.isEmpty() ? null : sortedDates.last())
+                        .startDate(sortedDates.first())
+                        .endDate(sortedDates.last())
                         .build())
                 .build());
     }
@@ -290,27 +288,6 @@ public final class RecurrenceScheduleConversion {
      */
     static LocalDate intendedDate(Instant recurrence, ZoneOffset seriesOffset) {
         return recurrence.atOffset(seriesOffset).toLocalDate();
-    }
-
-    /**
-     * The date a session key was made for, or null when it is unclear. A key at the UTC time of the base
-     * event came from the current base event. A key at its Sydney time came from a base event on the other
-     * side of a daylight saving change. Any other key is at an edited start time, and its date is clear
-     * only when its own Sydney date and its date at the base offset agree.
-     */
-    @Nullable
-    private static LocalDate sessionDate(Instant key, ZoneOffset seriesOffset, LocalTime seriesUtcTime,
-            LocalTime seriesStartTime) {
-        LocalDate dateAtSeriesOffset = intendedDate(key, seriesOffset);
-        if (key.atZone(ZoneOffset.UTC).toLocalTime().equals(seriesUtcTime)) {
-            return dateAtSeriesOffset;
-        }
-        ZonedDateTime sydneyTime = key.atZone(SYDNEY);
-        if (sydneyTime.toLocalTime().equals(seriesStartTime)
-                || sydneyTime.toLocalDate().equals(dateAtSeriesOffset)) {
-            return sydneyTime.toLocalDate();
-        }
-        return null;
     }
 
     private static LocalDateTime sydneyDateTime(Timestamp timestamp) {
