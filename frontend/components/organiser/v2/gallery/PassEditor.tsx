@@ -1,6 +1,6 @@
 import Image from "@/components/elements/AppImage";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
-import { ImageConfig, ImageType, PASS_HEIGHT, PASS_WIDTH } from "@/interfaces/ImageTypes";
+import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
 import { loadPhoto, PassPhoto, savePhoto } from "@/services/src/images/passPhoto";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
@@ -73,9 +73,6 @@ export function PassEditor({ userId }: { userId: string }) {
             }}
           />
         </label>
-        <p className="text-xs leading-5 text-foreground-muted">
-          Use a photo at least {PASS_WIDTH} × {PASS_HEIGHT} px. Keep the action in the centre for the Google Wallet banner.
-        </p>
         {status && <p role="status">{status}</p>}
         {error && <p role="alert">{error}</p>}
       </div>
