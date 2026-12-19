@@ -1,6 +1,7 @@
 export enum ImageType {
   THUMBNAIL = "thumbnail",
   IMAGE = "image",
+  PASS = "pass",
   FORM = "form",
   PROFILE_PICTURE = "profile_picture",
 }
@@ -27,7 +28,7 @@ interface TypeConfig {
   defaultAspectRatio: number; // For non-form types
   aspectText: string;
   displayName: string;
-  containerAspect: "aspect-square" | "aspect-video" | "aspect-[5/4]";
+  containerAspect: "aspect-square" | "aspect-video" | "aspect-[5/4]" | "aspect-[4/5]";
   defaultImageWidth: number;
   defaultImageHeight: number;
   title: string;
@@ -37,6 +38,9 @@ interface TypeConfig {
 
 export const DEFAULT_EVENT_IMAGE_URL =
   "https://firebasestorage.googleapis.com/v0/b/socialsports-44162.appspot.com/o/users%2Fgeneric%2Fgeneric-sports.jpeg?alt=media&token=045e6ecd-8ca7-4c18-a136-71e4aab7aaa5";
+
+export const PASS_WIDTH = 1080;
+export const PASS_HEIGHT = 1350;
 
 export const ImageConfig: Record<ImageType, TypeConfig> = {
   [ImageType.THUMBNAIL]: {
@@ -79,6 +83,27 @@ export const ImageConfig: Record<ImageType, TypeConfig> = {
     defaultImageHeight: 225,
     title: "Event Images",
     description: "16:9 aspect ratio - Used for event detail pages",
+    supportedTypes: ["image/jpeg", "image/png"],
+  },
+  [ImageType.PASS]: {
+    allowedOrientations: [ImageOrientation.PORTRAIT],
+    orientationConfigs: {
+      [ImageOrientation.PORTRAIT]: {
+        aspectText: "4:5 portrait",
+        aspectRatio: 4 / 5,
+        minCropWidth: PASS_WIDTH,
+        minCropHeight: PASS_HEIGHT,
+        displayWidth: "w-full",
+      },
+    },
+    defaultAspectRatio: 4 / 5,
+    aspectText: "4:5 portrait",
+    displayName: "Pass photo",
+    containerAspect: "aspect-[4/5]",
+    defaultImageWidth: PASS_WIDTH,
+    defaultImageHeight: PASS_HEIGHT,
+    title: "Passes",
+    description: "One photo for all your wallet tickets.",
     supportedTypes: ["image/jpeg", "image/png"],
   },
   [ImageType.FORM]: {

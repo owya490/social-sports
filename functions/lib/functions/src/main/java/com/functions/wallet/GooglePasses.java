@@ -43,10 +43,16 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
                 .refreshAccessToken().getTokenValue();
         String classId = issuer + ".event_" + data.event().getEventId();
         create("eventTicketClass", eventClass(data, classId), access);
+        var photo = PassPhoto.find(data.event().getOrganiserId());
         var references = new ArrayList<Map<String, String>>();
         for (Ticket ticket : data.tickets()) {
             String id = issuer + ".ticket_" + ticket.getTicketId();
-            create("eventTicketObject", ticketObject(data, ticket, id, classId), access);
+            var object = new LinkedHashMap<>(ticketObject(data, ticket, id, classId));
+            photo.ifPresent(image -> {
+                object.put("hexBackgroundColor", image.background());
+                object.put("heroImage", Map.of("sourceUri", Map.of("uri", image.posterUrl())));
+            });
+            create("eventTicketObject", object, access);
             references.add(Map.of("id", id));
         }
         String header = encode(JSON.writeValueAsBytes(Map.of("alg", "RS256", "typ", "JWT")));

@@ -3,7 +3,6 @@ package com.functions.wallet;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.global.handlers.Global;
 import com.functions.tickets.models.Ticket;
-import com.functions.users.services.Users;
 import com.functions.utils.UrlUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -38,8 +37,6 @@ import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
 
 record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate intermediate) {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
     private static final DateTimeFormatter SCHEDULE = DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a", Locale.ENGLISH);
 
     static ApplePasses configured() throws Exception {
@@ -78,37 +75,41 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
     }
 
     byte[] download(WalletOrder data) throws Exception {
-        String firstName = organiserFirstName(data.event().getOrganiserId());
+        String organiser = data.event().getOrganiserId();
+        var poster = PassPhoto.find(organiser)
+                .flatMap(photo -> photo.artwork().map(bytes -> new ApplePosterTicket(photo, bytes)));
+        Layout layout = poster.isPresent() ? poster.get() : AppleStandardTicket.forOrganiser(organiser);
+        Map<String, byte[]> assets = new LinkedHashMap<>();
+        for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
+            assets.put(file, readAsset(file));
+        }
+        layout.addAssets(assets);
+
         Map<String, byte[]> bundle = new LinkedHashMap<>();
         for (int index = 0; index < data.tickets().size(); index++) {
-            byte[] pass = pass(data, index, firstName);
+            var description = description(data, index, layout);
+            byte[] pass = pass(description, new LinkedHashMap<>(assets));
             if (data.tickets().size() == 1) return pass;
             bundle.put("ticket-" + (index + 1) + ".pkpass", pass);
         }
         return zip(bundle);
     }
 
-    private static String organiserFirstName(String id) throws InterruptedException {
-        if (id == null || id.isBlank()) return "";
-        try {
-            var profile = Users.getPublicUserDataById(id);
-            return profile == null || profile.getFirstName() == null ? "" : profile.getFirstName().strip();
-        } catch (InterruptedException e) {
-            throw e;
-        } catch (Exception e) {
-            // A profile lookup failure must not prevent ticket downloads.
-            return "";
+    static byte[] readAsset(String file) throws IOException {
+        try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
+            if (resource == null) throw new IOException("Missing Wallet asset " + file);
+            return resource.readAllBytes();
         }
     }
 
-    private byte[] pass(WalletOrder data, int index, String firstName) throws Exception {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("pass.json", JSON.writeValueAsBytes(description(data, index, firstName)));
-        for (String file : List.of("icon.png", "icon@2x.png", "logo.png", "logo@2x.png", "logo@3x.png")) {
-            try (var resource = ApplePasses.class.getResourceAsStream("/wallet/" + file)) {
-                files.put(file, resource.readAllBytes());
-            }
-        }
+    interface Layout {
+        default void addAssets(Map<String, byte[]> assets) throws IOException {}
+
+        void apply(Map<String, Object> pass, WalletOrder data, int index, List<Map<String, String>> backFields);
+    }
+
+    private byte[] pass(Map<String, Object> description, Map<String, byte[]> files) throws Exception {
+        files.put("pass.json", JSON.writeValueAsBytes(description));
         Map<String, String> hashes = new LinkedHashMap<>();
         // PassKit requires SHA-1 for the file manifest.
         MessageDigest digest = MessageDigest.getInstance("SHA-1");
@@ -123,10 +124,9 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         return zip(files);
     }
 
-    private Map<String, Object> description(WalletOrder data, int index, String firstName) {
+    private Map<String, Object> description(WalletOrder data, int index, Layout layout) {
         var event = data.event();
         var ticket = data.tickets().get(index);
-        var start = data.start();
         Map<String, Object> pass = new LinkedHashMap<>();
         pass.put("formatVersion", 1);
         pass.put("passTypeIdentifier", subjectAttribute(BCStyle.UID));
@@ -134,10 +134,6 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         pass.put("serialNumber", ticket.getTicketId());
         pass.put("organizationName", "SPORTSHUB");
         pass.put("description", event.getName());
-        pass.put("backgroundColor", "rgb(0, 0, 0)");
-        pass.put("foregroundColor", "rgb(255, 255, 255)");
-        pass.put("labelColor", "rgb(170, 170, 170)");
-        pass.put("relevantDate", start.toInstant().toString());
         pass.put("expirationDate", data.expires().toString());
         pass.put("barcodes", List.of(Map.of("format", "PKBarcodeFormatQR", "message", ticket.getTicketId(),
                 "messageEncoding", "iso-8859-1")));
@@ -147,25 +143,7 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
             pass.put("featuredActions", List.of(Map.of(
                     "identifier", "organiser-schedule", "type", "viewSchedule", "url", profileUrl)));
         }
-        var eventField = field("event", event.getName());
-        var auxiliary = new ArrayList<Map<String, ?>>();
-        if (event.getLocation() != null && !event.getLocation().isBlank()) {
-            auxiliary.add(field("venue", shortVenue(event.getLocation())));
-        }
-        int row = auxiliary.isEmpty() ? 0 : 1;
-        auxiliary.add(Map.of("key", "time", "label", "TIME", "value", TIME.format(start),
-                "row", row, "textAlignment", "PKTextAlignmentLeft"));
-        if (data.tickets().size() > 1) {
-            auxiliary.add(Map.of("key", "ticketNumber", "label", "TICKET",
-                    "value", (index + 1) + " of " + data.tickets().size(),
-                    "row", row, "textAlignment", "PKTextAlignmentRight"));
-        }
-        pass.put("eventTicket", Map.of(
-                "headerFields", List.of(field("date", DATE.format(start))),
-                "primaryFields", List.of(firstName.isEmpty() ? eventField : field("organiser", firstName)),
-                "secondaryFields", firstName.isEmpty() ? List.of() : List.of(eventField),
-                "auxiliaryFields", auxiliary,
-                "backFields", details(data, ticket, profileUrl)));
+        layout.apply(pass, data, index, details(data, ticket, profileUrl));
         return pass;
     }
 
@@ -206,7 +184,7 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         return link;
     }
 
-    private static Map<String, String> field(String key, String value) {
+    static Map<String, String> field(String key, String value) {
         return Map.of("key", key, "label", key.toUpperCase(Locale.ROOT), "value", value == null ? "" : value);
     }
 
