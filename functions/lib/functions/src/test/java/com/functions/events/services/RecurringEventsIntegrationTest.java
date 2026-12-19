@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -45,6 +46,8 @@ import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 
+import sun.misc.Unsafe;
+
 /**
  * Fixes how recurring series behave against a real Firestore, so a change to the series
  * storage must keep these results.
@@ -61,10 +64,10 @@ public class RecurringEventsIntegrationTest {
     private static final LocalDate FIRST_CREATION_DAY = LocalDate.of(2026, 8, 23);
     private static final LocalDate SECOND_CREATION_DAY = LocalDate.of(2026, 8, 30);
 
-    // CustomEventLinksRepository and EventCollectionsRepository keep the Firestore handle they
-    // see when their class loads, so every test in this JVM must use the same handle.
+    private static final List<Class<?>> HANDLE_HOLDERS = List.of(FirebaseService.class,
+            CustomEventLinksRepository.class, EventCollectionsRepository.class);
     private static Firestore db;
-    private Firestore previousDb;
+    private final Map<Class<?>, Object> previousHandles = new HashMap<>();
 
     @Before
     public void setUp() throws Exception {
@@ -78,21 +81,17 @@ public class RecurringEventsIntegrationTest {
         }
         clearEmulator(emulator);
         // Firestore runs transaction callbacks on its own threads, where a thread-local
-        // Mockito static mock is not active, so the shared handle is set directly.
-        Field dbField = FirebaseService.class.getDeclaredField("db");
-        dbField.setAccessible(true);
-        previousDb = (Firestore) dbField.get(null);
-        dbField.set(null, db);
-        assertSame(db, staticDb(CustomEventLinksRepository.class));
-        assertSame(db, staticDb(EventCollectionsRepository.class));
+        // Mockito static mock is not active, so each static handle is set directly.
+        for (Class<?> holder : HANDLE_HOLDERS) {
+            previousHandles.put(holder, setStaticDb(holder, db));
+            assertSame(db, staticDbField(holder).get(null));
+        }
     }
 
     @After
     public void tearDown() throws Exception {
-        if (db != null) {
-            Field dbField = FirebaseService.class.getDeclaredField("db");
-            dbField.setAccessible(true);
-            dbField.set(null, previousDb);
+        for (Map.Entry<Class<?>, Object> previous : previousHandles.entrySet()) {
+            setStaticDb(previous.getKey(), previous.getValue());
         }
     }
 
@@ -512,10 +511,28 @@ public class RecurringEventsIntegrationTest {
         return db.collection(path).get().get().getDocuments().stream().map(DocumentSnapshot::getId).toList();
     }
 
-    private static Object staticDb(Class<?> repository) throws Exception {
-        Field field = repository.getDeclaredField("db");
+    private static Field staticDbField(Class<?> holder) throws Exception {
+        Field field = holder.getDeclaredField("db");
         field.setAccessible(true);
-        return field.get(null);
+        return field;
+    }
+
+    // Returns the previous handle. The repositories copy the handle into a static final field
+    // when their class first loads, and another test in the same JVM may load them first.
+    // Reflection cannot write a static final field, so this uses Unsafe.
+    private static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
+        Field field = staticDbField(holder);
+        // Reading the field loads the class first, so its initializer cannot overwrite the write.
+        Object previous = field.get(null);
+        if (!Modifier.isFinal(field.getModifiers())) {
+            field.set(null, handle);
+            return previous;
+        }
+        Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        Unsafe unsafe = (Unsafe) unsafeField.get(null);
+        unsafe.putObjectVolatile(unsafe.staticFieldBase(field), unsafe.staticFieldOffset(field), handle);
+        return previous;
     }
 
     private static Timestamp timestamp(String instant) {
