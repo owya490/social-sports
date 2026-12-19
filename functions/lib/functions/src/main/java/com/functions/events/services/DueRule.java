@@ -42,30 +42,13 @@ public final class DueRule {
     }
 
     /**
-     * A scheduled date whose registration deadline is not in the future. It is never created and
-     * counts as finished.
-     */
-    public static boolean isExpired(RecurrenceSchedule schedule, LocalDate date, Duration registrationDeadlineOffset,
-            Instant now) {
-        return RecurrenceScheduleTimes.isExpired(schedule, date, registrationDeadlineOffset, now);
-    }
-
-    /**
-     * Generation is on and the date is still scheduled after its create date. Evaluate it after the
-     * cron run has created the due dates, so a date that the run caught up is not missed.
-     */
-    public static boolean isMissed(RecurrenceSchedule schedule, boolean recurrenceEnabled, LocalDate date,
-            LocalDate today) {
-        return recurrenceEnabled && isScheduled(schedule, date) && today.isAfter(createDate(schedule, date));
-    }
-
-    /**
      * A missed date on the day after its create date: the one day the cron reports it. Report an ERROR,
      * or a WARN when {@link #isExpiredAtCreate} is true.
      */
     public static boolean isFirstMissedDay(RecurrenceSchedule schedule, boolean recurrenceEnabled, LocalDate date,
             LocalDate today) {
-        return isMissed(schedule, recurrenceEnabled, date, today)
+        return recurrenceEnabled
+                && isScheduled(schedule, date)
                 && today.equals(createDate(schedule, date).plusDays(1));
     }
 
@@ -100,13 +83,14 @@ public final class DueRule {
     }
 
     /**
-     * Whether a scheduled date is not yet expired. The cron moves a series to Inactive only when none is
-     * left. Generation being off does not matter: the organiser can turn it back on.
+     * The cron moves a series to Inactive when no scheduled date can still be created. The organiser
+     * can turn generation back on, so this check applies even when generation is off.
      */
     public static boolean hasDateThatCanStillBeCreated(RecurrenceSchedule schedule,
             Duration registrationDeadlineOffset, Instant now) {
         return dates(schedule).stream().anyMatch(date -> isScheduled(schedule, date)
-                && !isExpired(schedule, date, registrationDeadlineOffset, now));
+                && !RecurrenceScheduleTimes.isExpired(schedule, date, registrationDeadlineOffset, now)
+                && !isExpiredAtCreate(schedule, date, registrationDeadlineOffset));
     }
 
     private static boolean isScheduled(RecurrenceSchedule schedule, LocalDate date) {

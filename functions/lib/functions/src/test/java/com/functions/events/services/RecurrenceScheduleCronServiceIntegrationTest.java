@@ -33,6 +33,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
@@ -40,6 +41,8 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -48,6 +51,7 @@ import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.models.AuthContext;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
@@ -194,6 +198,72 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals(List.of(FIRST, SECOND), recurrenceData.getAllRecurrences());
         assertEquals(Map.of(), recurrenceData.getPastRecurrences());
         assertTrue(collectionIds("Events/Active/Private").isEmpty());
+    }
+
+    @Test
+    public void editingInADueDateCreatesOneSessionAndReturnsTheStoredVersion() throws Exception {
+        LocalDate today = LocalDate.now(SYDNEY);
+        String dueDate = today.plusDays(1).toString();
+        String laterDate = today.plusDays(7).toString();
+        seedOrganiser();
+        seedConvertedSeries(true, Map.of(), today);
+        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest(SERIES_ID, 1L,
+                List.of(dueDate, laterDate), null, null, null, null, null, null, null, null);
+
+        UpdateRecurrenceSeriesResponse response = new UpdateRecurrenceSeriesHandler().handle(request,
+                AuthContext.authenticated(ORGANISER_ID));
+
+        RecurrenceSchedule saved = schedule(SERIES_ID, true, false);
+        RecurrenceDate published = saved.getDates().get(dueDate);
+        List<QueryDocumentSnapshot> sessions = db.collection("Events/Active/Public").get().get().getDocuments();
+        assertEquals(1, sessions.size());
+        assertEquals(SERIES_ID, sessions.get(0).getString("recurrenceTemplateId"));
+        assertEquals(dueDate, sessions.get(0).getString("recurrenceDate"));
+        assertEquals(created(sessions.get(0).getId()), published);
+        assertEquals(Long.valueOf(3L), saved.getVersion());
+        assertEquals(saved.getVersion(), response.version());
+    }
+
+    @Test
+    public void conversionAfterCutoverKeepsADateTheOldCronStillOwnedAndCreatesIt() throws Exception {
+        seedOrganiser();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+
+        // The first date's create date (23 August) is after cutover but before today.
+        RunResult result = cron(LocalDate.of(2026, 8, 24), LocalDate.of(2026, 8, 22)).runAll();
+
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(RecurrenceDateStatus.CREATED, schedule(SERIES_ID, true, false).getDates().get(FIRST_DATE).getStatus());
+    }
+
+    @Test
+    public void conversionWithoutACutoverDateFailsTheSeriesWithoutWrites() throws Exception {
+        seedOrganiser();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+        Map<String, Object> before = doc("RecurringEvents/Active/Public/" + SERIES_ID);
+
+        RunResult result = new RecurrenceScheduleCronService(
+                Clock.fixed(runInstant(LocalDate.of(2026, 8, 24)), ZoneOffset.UTC), null).runAll();
+
+        assertEquals(List.of(SERIES_ID), result.failedSeriesIds());
+        assertEquals(before, doc("RecurringEvents/Active/Public/" + SERIES_ID));
+    }
+
+    @Test
+    public void aSeriesWithoutARegistrationDeadlineIsHeldWithoutWrites() throws Exception {
+        seedOrganiser();
+        NewEventData eventData = eventData(false);
+        eventData.setRegistrationDeadline(null);
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData, List.of()));
+        Map<String, Object> before = doc("RecurringEvents/Active/Public/" + SERIES_ID);
+
+        RunResult result = cron(LocalDate.of(2026, 8, 24)).runAll();
+
+        assertEquals(List.of(SERIES_ID), result.heldSeriesIds());
+        assertEquals(before, doc("RecurringEvents/Active/Public/" + SERIES_ID));
     }
 
     @Test
@@ -571,7 +641,11 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     private static RecurrenceScheduleCronService cron(LocalDate today) {
-        return new RecurrenceScheduleCronService(Clock.fixed(runInstant(today), ZoneOffset.UTC));
+        return cron(today, today);
+    }
+
+    private static RecurrenceScheduleCronService cron(LocalDate today, LocalDate cutoverDate) {
+        return new RecurrenceScheduleCronService(Clock.fixed(runInstant(today), ZoneOffset.UTC), cutoverDate);
     }
 
     // The cron runs at 00:00 Sydney time; a few minutes later is still that day.
