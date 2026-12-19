@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static com.functions.events.services.RecurrenceScheduleConversion.SessionLocation.DELETED;
+import static com.functions.events.services.RecurrenceScheduleConversion.SessionLocation.LIVE;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -26,7 +28,6 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleConversion.Result;
-import com.functions.events.services.RecurrenceScheduleConversion.Session;
 import com.functions.events.services.RecurrenceScheduleConversion.SessionLocation;
 import com.google.cloud.Timestamp;
 
@@ -40,7 +41,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 21),
                 Map.of("2026-12-21 19:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-21T08:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(21, schedule.getDates().size());
@@ -61,7 +62,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 21),
                 Map.of("2026-12-21 19:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-21T08:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(SCHEDULED, schedule.getDates().get("2027-04-12"));
@@ -76,8 +77,8 @@ public class RecurrenceScheduleConversionTest {
                 "2026-09-28 23:30:00 GMT+10", "event-2"));
 
         RecurrenceSchedule schedule = convert(series, Map.of(
-                "event-1", live("2026-09-21T13:30:00Z"),
-                "event-2", live("2026-09-28T13:30:00Z")), LocalDate.of(2026, 9, 29));
+                "event-1", LIVE,
+                "event-2", LIVE), LocalDate.of(2026, 9, 29));
 
         assertEquals("23:30", schedule.getStartTime());
         assertEquals(9, schedule.getDates().size());
@@ -89,7 +90,7 @@ public class RecurrenceScheduleConversionTest {
     public void intendedDateMovesForwardWhenDaylightSavingPulledItBeforeMidnight() {
         // 13:30Z is 23:30 AEST on Monday 12 April 2027; the series runs at 00:30.
         assertEquals(LocalDate.of(2027, 4, 13), RecurrenceScheduleConversion.intendedDate(
-                Timestamp.parseTimestamp("2027-04-12T13:30:00Z"), LocalTime.of(0, 30)));
+                Instant.parse("2027-04-12T13:30:00Z"), LocalTime.of(0, 30)));
     }
 
     @Test
@@ -100,7 +101,7 @@ public class RecurrenceScheduleConversionTest {
                         "2027-07-30T23:00:00Z"),
                 Map.of("2027-01-31 10:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2027-01-30T23:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(Map.of(
@@ -120,7 +121,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(weekly("2026-12-28T07:00:00Z", 8),
                 Map.of("2026-12-21 18:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-21T07:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(9, schedule.getDates().size());
@@ -130,10 +131,11 @@ public class RecurrenceScheduleConversionTest {
 
     @Test
     public void keepsMovedSessionOnTheDateItWasCreatedFor() {
+        // The session now starts on 23 December. Its current start is not an input.
         RecurrenceTemplate series = series(weekly("2026-12-22T07:00:00Z", 9),
                 Map.of("2026-12-22 18:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-23T07:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(9, schedule.getDates().size());
@@ -147,7 +149,7 @@ public class RecurrenceScheduleConversionTest {
                 Map.of("2026-12-22 20:00:00 GMT+11", "event-1"));
 
         RecurrenceSchedule schedule = convert(series,
-                Map.of("event-1", new Session(SessionLocation.DELETED, at("2026-12-22T09:00:00Z"))),
+                Map.of("event-1", DELETED),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("event-1").build(),
@@ -160,7 +162,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(weekly("2026-12-21T12:30:00Z", 9),
                 Map.of("2026-12-21 23:30:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-21T12:30:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals("23:30", schedule.getStartTime());
@@ -173,7 +175,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(weekly("2026-12-07T08:00:00Z", 4),
                 Map.of("2026-12-07 19:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-07T08:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 15));
 
         assertEquals(Map.of(
@@ -188,7 +190,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceTemplate series = series(false, 6, weekly("2026-12-07T08:00:00Z", 4),
                 Map.of("2026-12-07 19:00:00 GMT+11", "event-1"));
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-07T08:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 15));
 
         assertEquals(SCHEDULED, schedule.getDates().get("2026-12-14"));
@@ -202,8 +204,8 @@ public class RecurrenceScheduleConversionTest {
                 "2026-12-14 19:00:00 GMT+11", "event-2"));
 
         RecurrenceSchedule schedule = convert(series, Map.of(
-                "event-1", live("2026-12-07T07:00:00Z"),
-                "event-2", live("2026-12-14T08:00:00Z")), LocalDate.of(2026, 12, 10));
+                "event-1", LIVE,
+                "event-2", LIVE), LocalDate.of(2026, 12, 10));
 
         assertEquals("19:00", schedule.getStartTime());
         assertEquals(Map.of(
@@ -234,7 +236,7 @@ public class RecurrenceScheduleConversionTest {
                 .recurrenceData(series.getRecurrenceData().toBuilder().reservedSlots(reservedSlots).build())
                 .build();
 
-        RecurrenceSchedule schedule = convert(series, Map.of("event-1", live("2026-12-24T07:00:00Z")),
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE),
                 LocalDate.of(2026, 12, 19));
 
         assertEquals(reservedSlots, schedule.getReservedSlots());
@@ -247,9 +249,79 @@ public class RecurrenceScheduleConversionTest {
         Map<String, String> pastRecurrences = Map.of("2026-12-21 18:00:00 GMT+11", "event-1");
         RecurrenceTemplate series = series(weekly("2026-12-28T07:00:00Z", 8), pastRecurrences);
 
-        convert(series, Map.of("event-1", live("2026-12-21T07:00:00Z")), LocalDate.of(2026, 12, 19));
+        convert(series, Map.of("event-1", LIVE), LocalDate.of(2026, 12, 19));
 
         assertEquals(series(weekly("2026-12-28T07:00:00Z", 8), pastRecurrences), series);
+    }
+
+    @Test
+    public void givesOrphanSessionTheCorrectedDateOfItsKey() {
+        // The orphan key is 00:30 AEDT on Tuesday 6 October, which daylight saving moved from Monday 23:30.
+        RecurrenceTemplate series = series(true, 2, weekly("2027-04-12T13:30:00Z", 4), Map.of(
+                "2026-10-06 00:30:00 GMT+11", "event-1",
+                "2027-04-12 23:30:00 GMT+10", "event-2"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE, "event-2", LIVE),
+                LocalDate.of(2027, 4, 10));
+
+        assertEquals("23:30", schedule.getStartTime());
+        assertEquals(created("event-1"), schedule.getDates().get("2026-10-05"));
+        assertFalse(schedule.getDates().containsKey("2026-10-06"));
+        assertAllOn(DayOfWeek.MONDAY, schedule);
+    }
+
+    @Test
+    public void acceptsStartTimeThatDiffersOnlyByDaylightSaving() {
+        // Both are 08:00Z: 18:00 AEST for the base event, 19:00 AEDT for the latest session.
+        RecurrenceTemplate series = series(weekly("2026-09-21T08:00:00Z", 6),
+                Map.of("2026-10-19 19:00:00 GMT+11", "event-1"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE), LocalDate.of(2026, 10, 15));
+
+        assertEquals("19:00", schedule.getStartTime());
+    }
+
+    @Test
+    public void acceptsStartTimeEqualToBaseEvent() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3),
+                Map.of("2026-12-21 19:00:00 GMT+11", "event-1"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE), LocalDate.of(2026, 12, 19));
+
+        assertEquals("19:00", schedule.getStartTime());
+    }
+
+    @Test
+    public void holdsSeriesWhoseStartTimeWasEditedAfterLatestSession() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T09:00:00Z", 3),
+                Map.of("2026-12-14 19:00:00 GMT+11", "event-1"));
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of("event-1", LIVE),
+                LocalDate.of(2026, 12, 19));
+
+        assertHeld(HoldReason.START_TIME_MISMATCH, result);
+        assertTrue(result.holdDetail(), result.holdDetail().contains("19:00"));
+        assertTrue(result.holdDetail(), result.holdDetail().contains("20:00"));
+    }
+
+    @Test
+    public void keepsLiveSessionWhenADeletedSessionHasTheSameDate() {
+        // On 22 December the deleted session came first; on 29 December it came second.
+        RecurrenceTemplate series = series(weekly("2026-12-22T08:00:00Z", 4), Map.of(
+                "2026-12-22 18:00:00 GMT+11", "event-1",
+                "2026-12-22 19:00:00 GMT+11", "event-2",
+                "2026-12-29 18:00:00 GMT+11", "event-3",
+                "2026-12-29 19:00:00 GMT+11", "event-4"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of(
+                "event-1", DELETED,
+                "event-2", LIVE,
+                "event-3", LIVE,
+                "event-4", DELETED), LocalDate.of(2026, 12, 25));
+
+        assertEquals(created("event-2"), schedule.getDates().get("2026-12-22"));
+        assertEquals(created("event-3"), schedule.getDates().get("2026-12-29"));
+        assertEquals(4, schedule.getDates().size());
     }
 
     @Test
@@ -263,14 +335,14 @@ public class RecurrenceScheduleConversionTest {
     }
 
     @Test
-    public void holdsSeriesWithTwoSessionsOnOneDate() {
-        RecurrenceTemplate series = series(weekly("2026-12-22T07:00:00Z", 9), Map.of(
+    public void holdsSeriesWithTwoLiveSessionsOnOneDate() {
+        RecurrenceTemplate series = series(weekly("2026-12-22T08:00:00Z", 9), Map.of(
                 "2026-12-22 18:00:00 GMT+11", "event-1",
                 "2026-12-22 19:00:00 GMT+11", "event-2"));
 
         Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of(
-                "event-1", live("2026-12-22T07:00:00Z"),
-                "event-2", live("2026-12-22T08:00:00Z")), LocalDate.of(2026, 12, 19));
+                "event-1", LIVE,
+                "event-2", LIVE), LocalDate.of(2026, 12, 19));
 
         assertHeld(HoldReason.TWO_SESSIONS_ON_ONE_DATE, result);
     }
@@ -332,7 +404,7 @@ public class RecurrenceScheduleConversionTest {
                 Map.of("2026-12-21T08:00:00Z", "event-1"));
 
         Result result = RecurrenceScheduleConversion.convert(List.of(series),
-                Map.of("event-1", live("2026-12-21T08:00:00Z")), LocalDate.of(2026, 12, 19));
+                Map.of("event-1", LIVE), LocalDate.of(2026, 12, 19));
 
         assertHeld(HoldReason.INVALID_DATA, result);
     }
@@ -342,7 +414,7 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceScheduleConversion.convert(List.of(), Map.of(), LocalDate.of(2026, 12, 19));
     }
 
-    private static RecurrenceSchedule convert(RecurrenceTemplate series, Map<String, Session> sessions,
+    private static RecurrenceSchedule convert(RecurrenceTemplate series, Map<String, SessionLocation> sessions,
             LocalDate today) {
         Result result = RecurrenceScheduleConversion.convert(List.of(series), sessions, today);
         assertFalse(String.valueOf(result.holdDetail()), result.isHeld());
@@ -384,10 +456,6 @@ public class RecurrenceScheduleConversionTest {
 
     private static Timestamp at(String instant) {
         return Timestamp.parseTimestamp(instant);
-    }
-
-    private static Session live(String startDate) {
-        return new Session(SessionLocation.LIVE, at(startDate));
     }
 
     private static RecurrenceDate created(String eventId) {
