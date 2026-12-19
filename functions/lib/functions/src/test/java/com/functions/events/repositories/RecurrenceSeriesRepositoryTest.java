@@ -11,6 +11,7 @@ import java.util.Map;
 
 import org.junit.Test;
 
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
 import com.google.cloud.firestore.FieldValue;
@@ -31,6 +32,7 @@ public class RecurrenceSeriesRepositoryTest {
 
     @Test
     public void writeRejectsMirroredFields() {
+        assertInvalidFields(Map.of("startDate", "caller value"), Map.of());
         for (String key : List.of("allRecurrences", "pastRecurrences", "createDaysBefore", "reservedSlots")) {
             assertInvalidFields(Map.of(), Map.of(key, "caller value"));
         }
@@ -46,6 +48,11 @@ public class RecurrenceSeriesRepositoryTest {
     public void writeRejectsSentinelsInsideMapsAndLists() {
         assertInvalidFields(Map.of("attendees", Map.of("player@example.com", FieldValue.increment(1))), Map.of());
         assertInvalidFields(Map.of(), Map.of("unknown", List.of(Map.of("child", FieldValue.delete()))));
+    }
+
+    @Test
+    public void writeRejectsModelObjectsThatStayMutable() {
+        assertInvalidFields(Map.of("ticketTypes", List.of(new EventTicketType())), Map.of());
     }
 
     private static void assertInvalidFields(Map<String, Object> eventData, Map<String, Object> recurrenceData) {

@@ -77,7 +77,7 @@ public final class RecurrenceSeriesRepository {
                             .map(slot -> new ReservedSlot(slot.getEmail(), slot.getName(), slot.getSlots()))
                             .toList())
                     .build();
-            eventDataFields = copyFields(eventDataFields, Set.of());
+            eventDataFields = copyFields(eventDataFields, Set.of("startDate"));
             recurrenceDataFields = copyFields(recurrenceDataFields,
                     Set.of("allRecurrences", "pastRecurrences", "createDaysBefore", "reservedSlots"));
         }
@@ -110,7 +110,12 @@ public final class RecurrenceSeriesRepository {
         if (value instanceof List<?> list) {
             return list.stream().map(RecurrenceSeriesRepository::copyFieldValue).toList();
         }
-        return value;
+        // A model object stays mutable after the copy, so callers convert it to a map first.
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean
+                || value instanceof Timestamp) {
+            return value;
+        }
+        throw new IllegalArgumentException("Unsupported field value type " + value.getClass().getName());
     }
 
     /**
@@ -203,18 +208,23 @@ public final class RecurrenceSeriesRepository {
 
     private static Map<String, Object> eventDataUpdates(SeriesCopy copy, SeriesWrite write) {
         Map<String, Object> updates = new HashMap<>(write.eventDataFields());
-        Map<String, Object> base = copyChildren(copy.data(), "eventData");
-        base.putAll(write.eventDataFields());
-        // The old cron copies the base event's duration and deadline offset to each session, so the
-        // base start keeps the schedule's start time and the other two move with it.
-        Instant start = baseEventTime(base, "startDate");
+        Map<?, ?> stored = (Map<?, ?>) copy.data().get("eventData");
+        // The old cron copies the base event's duration and deadline offset to each session. The base
+        // start follows the schedule; a stored end or deadline moves with it, and a caller value is final.
+        Instant start = baseEventTime(stored, "startDate");
         LocalDate date = start.atZone(ZoneId.of(write.schedule().getTimeZone())).toLocalDate();
         Instant newStart = RecurrenceScheduleTimes.startInstant(write.schedule(), date);
         Duration shift = Duration.between(start, newStart);
         updates.put("startDate", RecurrenceScheduleTimes.toTimestamp(newStart));
-        updates.put("endDate", RecurrenceScheduleTimes.toTimestamp(baseEventTime(base, "endDate").plus(shift)));
-        updates.put("registrationDeadline", RecurrenceScheduleTimes.toTimestamp(
-                baseEventTime(base, "registrationDeadline").plus(shift)));
+        for (String key : List.of("endDate", "registrationDeadline")) {
+            if (!write.eventDataFields().containsKey(key)) {
+                updates.put(key, RecurrenceScheduleTimes.toTimestamp(baseEventTime(stored, key).plus(shift)));
+            }
+        }
+        Instant end = baseEventTime(updates, "endDate");
+        if (!end.isAfter(newStart) || baseEventTime(updates, "registrationDeadline").isAfter(end)) {
+            throw new IllegalArgumentException("eventData needs start < endDate and registrationDeadline <= endDate");
+        }
         return updates;
     }
 

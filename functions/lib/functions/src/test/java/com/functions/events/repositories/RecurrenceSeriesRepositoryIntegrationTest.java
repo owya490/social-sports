@@ -2,6 +2,7 @@ package com.functions.events.repositories;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -160,6 +161,24 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     }
 
     @Test
+    public void updateRejectsADeadlineAfterTheShiftedEnd() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+
+        try {
+            FirebaseService.createFirestoreTransaction(transaction -> {
+                SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
+                RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW,
+                        Map.of("registrationDeadline", Timestamp.parseTimestamp("2027-01-04T09:15:00Z")), Map.of()),
+                        transaction);
+                return null;
+            });
+            fail("A deadline after the shifted end was written");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(seriesDocument(true, false), doc(ACTIVE_PUBLIC));
+        }
+    }
+
+    @Test
     public void moveFailsWhenACopyAlreadyExistsAtTheNewPath() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
         db.document(ACTIVE_PRIVATE).set(seriesDocument(true, true)).get();
@@ -194,21 +213,26 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     }
 
     @Test
-    public void updateShiftsACallerEndAndDeadlineToTheScheduleStartTime() throws Exception {
+    public void updateKeepsACallerEndAndDeadlineAndProjectsWithTheirOffset() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
 
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(
                     "endDate", Timestamp.parseTimestamp("2027-01-04T11:00:00Z"),
-                    "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T08:00:00Z")), Map.of()), transaction);
+                    "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T07:30:00Z")), Map.of()), transaction);
             return null;
         });
 
         DocumentSnapshot snapshot = db.document(ACTIVE_PUBLIC).get().get();
         assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.startDate"));
-        assertEquals(Timestamp.parseTimestamp("2027-01-04T10:30:00Z"), snapshot.get("eventData.endDate"));
+        assertEquals(Timestamp.parseTimestamp("2027-01-04T11:00:00Z"), snapshot.get("eventData.endDate"));
         assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.registrationDeadline"));
+        // With the stored one-hour deadline, 11 January would already be closed at NOW.
+        assertEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ZERO, NOW).allRecurrences(),
+                snapshot.get("recurrenceData.allRecurrences"));
+        assertNotEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ofHours(-1), NOW).allRecurrences(),
+                snapshot.get("recurrenceData.allRecurrences"));
     }
 
     @Test
