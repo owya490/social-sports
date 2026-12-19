@@ -2,11 +2,15 @@ package com.functions.events.handlers;
 
 import java.time.Clock;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.events.services.RecurringEventsService;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
@@ -15,6 +19,7 @@ import com.functions.utils.JavaUtils;
 
 public class UpdateRecurrenceSeriesHandler
         implements Handler<UpdateRecurrenceSeriesRequest, UpdateRecurrenceSeriesResponse> {
+    private static final Logger logger = LoggerFactory.getLogger(UpdateRecurrenceSeriesHandler.class);
 
     @Override
     public UpdateRecurrenceSeriesRequest parse(UnifiedRequest data) {
@@ -42,13 +47,22 @@ public class UpdateRecurrenceSeriesHandler
         }
         String uid = authContext.requireUid();
         edit(request, uid, Clock.systemUTC());
-        // TODO(cutover-plan J3): Publish due dates with runSeries after the edit commits.
+        // The edit is committed; the daily cron creates any date this call misses.
+        try {
+            publish(request.recurrenceTemplateId());
+        } catch (Exception e) {
+            logger.error("Publishing due dates failed after editing series {}", request.recurrenceTemplateId(), e);
+        }
         RecurrenceSchedule schedule = readSchedule(request.recurrenceTemplateId(), uid);
         return new UpdateRecurrenceSeriesResponse(request.recurrenceTemplateId(), schedule.getVersion(), schedule);
     }
 
     protected void edit(UpdateRecurrenceSeriesRequest request, String uid, Clock clock) throws Exception {
         RecurringEventsService.updateRecurrenceSeries(request, uid, clock);
+    }
+
+    protected void publish(String recurrenceTemplateId) throws Exception {
+        new RecurrenceScheduleCronService(Clock.systemUTC()).runSeries(recurrenceTemplateId);
     }
 
     protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) throws Exception {

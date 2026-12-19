@@ -90,7 +90,7 @@ public class UpdateRecurrenceSeriesHandlerTest {
     }
 
     @Test
-    public void returnsTheVersionAndScheduleFromTheReadAfterTheEdit() throws Exception {
+    public void publishesAfterTheEditAndReturnsTheReadEvenWhenPublishingFails() throws Exception {
         List<String> calls = new ArrayList<>();
         UpdateRecurrenceSeriesRequest request = parse("""
                 {"recurrenceTemplateId": "series-1", "version": 1, "eventData": {"paused": true}}
@@ -106,6 +106,13 @@ public class UpdateRecurrenceSeriesHandlerTest {
             }
 
             @Override
+            protected void publish(String recurrenceTemplateId) throws Exception {
+                assertEquals("series-1", recurrenceTemplateId);
+                calls.add("publish");
+                throw new Exception("cron failed");
+            }
+
+            @Override
             protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) {
                 assertEquals("series-1", recurrenceTemplateId);
                 assertEquals("organiser-1", uid);
@@ -116,7 +123,7 @@ public class UpdateRecurrenceSeriesHandlerTest {
 
         UpdateRecurrenceSeriesResponse response = handler.handle(request, OWNER);
 
-        assertEquals(List.of("edit", "read"), calls);
+        assertEquals(List.of("edit", "publish", "read"), calls);
         assertEquals("series-1", response.recurrenceTemplateId());
         assertEquals(Long.valueOf(3L), response.version());
         assertSame(current, response.schedule());
