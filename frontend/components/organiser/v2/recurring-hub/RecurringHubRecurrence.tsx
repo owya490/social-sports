@@ -19,6 +19,7 @@ import Skeleton from "react-loading-skeleton";
 
 type RecurringHubRecurrenceProps = {
   loading: boolean;
+  readOnly: boolean;
   updating: boolean;
   startDate: Timestamp;
   newRecurrenceData: NewRecurrenceFormData;
@@ -31,6 +32,7 @@ type RecurringHubRecurrenceProps = {
 
 type RecurrenceNumberListboxProps = {
   label: string;
+  disabled: boolean;
   value: number;
   options: number[];
   formatOption: (value: number) => string;
@@ -41,17 +43,18 @@ const RECURRENCE_AMOUNT_OPTIONS = Array.from({ length: MAX_RECURRENCE_AMOUNT }, 
 
 function RecurrenceNumberListbox({
   label,
+  disabled,
   value,
   options,
   formatOption,
   onChange,
 }: RecurrenceNumberListboxProps) {
   return (
-    <Listbox value={value} onChange={onChange}>
+    <Listbox value={value} onChange={onChange} disabled={disabled}>
       <div className="relative min-w-[10rem] shrink-0">
         <Listbox.Button
           aria-label={label}
-          className="relative w-full rounded-xl border border-border bg-background py-2 pl-3 pr-10 text-left text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="relative w-full rounded-xl border border-border bg-background py-2 pl-3 pr-10 text-left text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span className="block truncate">{formatOption(value)}</span>
           <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
@@ -127,6 +130,7 @@ function formatRecurrenceDate(date: Timestamp) {
 
 export function RecurringHubRecurrence({
   loading,
+  readOnly,
   updating,
   startDate,
   newRecurrenceData,
@@ -141,20 +145,21 @@ export function RecurringHubRecurrence({
   const maxCreateDays =
     RecurringEventsFrequencyMetadata[newRecurrenceData.frequency].maxPriorDaysForEventCreation;
   const recurrenceEnabled = newRecurrenceData.recurrenceEnabled;
+  const showUpcomingDates = recurrenceEnabled && !readOnly;
 
   useEffect(() => {
     setRecurrenceDates(calculateRecurrenceDates(newRecurrenceData, startDate));
   }, [startDate, newRecurrenceData.frequency, newRecurrenceData.recurrenceAmount]);
 
   useEffect(() => {
-    if (newRecurrenceData.createDaysBefore > maxCreateDays) {
+    if (!readOnly && newRecurrenceData.createDaysBefore > maxCreateDays) {
       setNewRecurrenceData({
         ...newRecurrenceData,
         createDaysBefore: maxCreateDays,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only clamp when frequency/max changes
-  }, [newRecurrenceData.frequency, maxCreateDays]);
+  }, [readOnly, newRecurrenceData.frequency, maxCreateDays]);
 
   if (loading) {
     return (
@@ -169,22 +174,25 @@ export function RecurringHubRecurrence({
     <EventHubStage className="space-y-8">
       <div
         className={
-          recurrenceEnabled
+          showUpcomingDates
             ? "grid gap-8 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-border lg:rounded-xl lg:border lg:border-border lg:bg-background lg:overflow-hidden"
             : undefined
         }
       >
-        <section className={recurrenceEnabled ? "lg:p-5 min-w-0" : undefined}>
+        <section className={showUpcomingDates ? "lg:p-5 min-w-0" : undefined}>
           <h3 className="text-sm font-semibold text-foreground font-sans mb-1">Schedule</h3>
           <div className="divide-y divide-border border-t border-border">
             <EventHubPreferenceRow
               title="Create future events"
               description={
-                isRecurrenceEnded
+                readOnly
+                  ? "These settings control automatic event creation."
+                  : isRecurrenceEnded
                   ? "This series has ended. Turn on and review the upcoming dates before saving to restart it. Existing events stay unchanged."
                   : "Turn off to stop automatic event creation. Changes take effect when you save the schedule. Existing events stay unchanged."
               }
               checked={newRecurrenceData.recurrenceEnabled}
+              disabled={readOnly}
               onChange={(next) => setNewRecurrenceData({ ...newRecurrenceData, recurrenceEnabled: next })}
             />
 
@@ -210,10 +218,11 @@ export function RecurringHubRecurrence({
                           type="button"
                           role="radio"
                           aria-checked={active}
+                          disabled={readOnly}
                           onClick={() =>
                             setNewRecurrenceData({ ...newRecurrenceData, frequency: option.value })
                           }
-                          className={`rounded-xl border px-3 py-2 text-sm font-medium font-sans transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                          className={`rounded-xl border px-3 py-2 text-sm font-medium font-sans transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60 ${
                             active
                               ? "border-foreground bg-foreground text-background"
                               : "border-border bg-background text-foreground hover:bg-surface-hover"
@@ -235,6 +244,7 @@ export function RecurringHubRecurrence({
                   </div>
                   <RecurrenceNumberListbox
                     label="Number of recurrences"
+                    disabled={readOnly}
                     value={newRecurrenceData.recurrenceAmount}
                     options={RECURRENCE_AMOUNT_OPTIONS}
                     formatOption={(value) => (value === 1 ? "Once" : `${value} times`)}
@@ -253,6 +263,7 @@ export function RecurringHubRecurrence({
                   </div>
                   <RecurrenceNumberListbox
                     label="Create days before"
+                    disabled={readOnly}
                     value={newRecurrenceData.createDaysBefore}
                     options={Array.from({ length: maxCreateDays }, (_, index) => index + 1)}
                     formatOption={(value) => `${value} ${value === 1 ? "day" : "days"}`}
@@ -266,7 +277,7 @@ export function RecurringHubRecurrence({
           </div>
         </section>
 
-        {recurrenceEnabled ? (
+        {showUpcomingDates ? (
           <section className="min-w-0 lg:p-5 lg:flex lg:flex-col">
             <div className="flex items-baseline justify-between gap-3 mb-3">
               <h3 className="text-sm font-semibold text-foreground font-sans">Upcoming dates</h3>
@@ -306,7 +317,7 @@ export function RecurringHubRecurrence({
 
       <section>
         <h3 className="text-sm font-semibold text-foreground font-sans mb-3">Reserved slots</h3>
-        <div className="rounded-xl border border-border bg-background p-4 sm:p-5">
+        <fieldset disabled={readOnly} className="min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5">
           <ReservedSlotsForm
             reservedSlots={newRecurrenceData.reservedSlots || []}
             setReservedSlots={(slots: ReservedSlot[]) =>
@@ -314,11 +325,11 @@ export function RecurringHubRecurrence({
             }
             maxCapacity={capacity}
           />
-        </div>
+        </fieldset>
       </section>
 
       <div className="flex justify-end">
-        <EventHubPrimaryButton onClick={submitNewRecurrenceData} disabled={!dirty || updating}>
+        <EventHubPrimaryButton onClick={submitNewRecurrenceData} disabled={readOnly || !dirty || updating}>
           <CheckIcon className="h-4 w-4" aria-hidden />
           {updating ? "Saving…" : "Save schedule"}
         </EventHubPrimaryButton>
