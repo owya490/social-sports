@@ -1,0 +1,173 @@
+import { EventId } from "@/interfaces/EventTypes";
+import {
+  RecurrenceDate,
+  RecurrenceDateKey,
+  RecurrenceDateStatus,
+  RecurrenceSchedule,
+} from "@/interfaces/RecurringEventTypes";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EventHubGhostButton, EventHubPrimaryButton } from "../event-hub/EventHubStage";
+import { SeriesDateActionButton } from "./SeriesDateActionButton";
+import { SeriesSaveDiff, SeriesSaveDiffProps } from "./SeriesSaveDiff";
+
+jest.mock("../event-hub/EventHubStage", () => {
+  const actual = jest.requireActual("../event-hub/EventHubStage");
+  return {
+    ...actual,
+    EventHubGhostButton: jest.fn(actual.EventHubGhostButton),
+    EventHubPrimaryButton: jest.fn(actual.EventHubPrimaryButton),
+  };
+});
+
+jest.mock("./SeriesDateActionButton", () => {
+  const actual = jest.requireActual("./SeriesDateActionButton");
+  return { SeriesDateActionButton: jest.fn(actual.SeriesDateActionButton) };
+});
+
+const backButton = jest.mocked(EventHubGhostButton);
+const saveButton = jest.mocked(EventHubPrimaryButton);
+const actionButton = jest.mocked(SeriesDateActionButton);
+
+const scheduled: RecurrenceDate = { status: RecurrenceDateStatus.SCHEDULED, eventId: null };
+const opensImmediately = "Opens for booking immediately";
+const schedule: RecurrenceSchedule = {
+  dates: { "2027-03-15": scheduled },
+  startTime: "19:00",
+  timeZone: "Australia/Sydney",
+  createDaysBefore: 6,
+  reservedSlots: [],
+  version: 4,
+  lastPattern: null,
+};
+
+function dateRow(markup: string, date: RecurrenceDateKey) {
+  return markup.match(new RegExp(`<li[^>]*data-date="${date}"[^>]*>.*?</li>`))?.[0];
+}
+
+describe("SeriesSaveDiff", () => {
+  const props: SeriesSaveDiffProps = {
+    before: schedule,
+    after: schedule,
+    recurrenceEnabled: true,
+    registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
+    // Sydney has reached 3 March, so a 9 March date is due even though it is still 2 March in UTC.
+    now: new Date("2027-03-02T23:00:00Z"),
+    onConfirm: jest.fn(),
+    onBack: jest.fn(),
+    onCancelSession: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("lists added and removed dates and labels only the due date as opening immediately", () => {
+    const after = { ...schedule, dates: { "2027-03-09": scheduled, "2027-03-10": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
+
+    const added = markup.match(/<section aria-label="Dates added">.*?<\/section>/)?.[0] ?? "";
+    const removed = markup.match(/<section aria-label="Dates removed">.*?<\/section>/)?.[0] ?? "";
+    expect(dateRow(added, "2027-03-09")).toContain("Tuesday 9 March 2027");
+    expect(dateRow(added, "2027-03-09")).toContain(opensImmediately);
+    expect(dateRow(added, "2027-03-10")).toContain("Wednesday 10 March 2027");
+    expect(dateRow(added, "2027-03-10")).not.toContain(opensImmediately);
+    expect(dateRow(removed, "2027-03-15")).toContain("Monday 15 March 2027");
+  });
+
+  it.each([
+    { reason: "its registration deadline has passed", recurrenceEnabled: true, startTime: "10:30" },
+    { reason: "generation is off", recurrenceEnabled: false, startTime: "19:00" },
+  ])("does not show immediate booking when $reason", ({ recurrenceEnabled, startTime }) => {
+    const after = { ...schedule, startTime, dates: { "2027-03-03": scheduled } };
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} after={after} recurrenceEnabled={recurrenceEnabled} />
+    );
+
+    expect(dateRow(markup, "2027-03-03")).toContain("Wednesday 3 March 2027");
+    expect(dateRow(markup, "2027-03-03")).not.toContain(opensImmediately);
+  });
+
+  it("lists unchanged dates that open on save when the lead time grows", () => {
+    const after = { ...schedule, createDaysBefore: 12 };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
+
+    const alsoOpens =
+      markup.match(/<section aria-label="Also opens for booking when you save">.*?<\/section>/)?.[0] ?? "";
+    expect(dateRow(alsoOpens, "2027-03-15")).toContain("Monday 15 March 2027");
+    expect(dateRow(alsoOpens, "2027-03-15")).toContain(opensImmediately);
+    expect(markup).not.toContain('aria-label="Dates added"');
+  });
+
+  it("shows the new start time for scheduled dates and says published sessions keep their time", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={{ ...schedule, startTime: "20:30" }} />);
+
+    expect(markup).toContain(
+      "Scheduled dates start at 8:30 pm instead of 7:00 pm. Published sessions keep their time."
+    );
+  });
+
+  it("keeps a published session outside the new pattern and offers to cancel it", () => {
+    const eventId = "event-8" as EventId;
+    const dates = {
+      ...schedule.dates,
+      "2027-03-08": { status: RecurrenceDateStatus.CREATED, eventId },
+      "2027-03-22": { status: RecurrenceDateStatus.CREATED, eventId: "event-22" as EventId },
+    };
+    const before = { ...schedule, dates };
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-15", "2027-03-22"]} />
+    );
+
+    expect(markup).toContain('aria-label="Published sessions outside the new pattern"');
+    expect(dateRow(markup, "2027-03-08")).toContain("Mon 8 Mar is already published and stays.");
+    expect(dateRow(markup, "2027-03-08")).toContain(">Cancel session</button>");
+    expect(markup).not.toContain('data-date="2027-03-22"');
+    expect(actionButton).toHaveBeenCalledTimes(1);
+    actionButton.mock.calls[0][0].onClick();
+    expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-08", eventId);
+  });
+
+  it("calls onConfirm and onBack from the enabled buttons", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} />);
+
+    expect(markup).toContain("Save schedule");
+    expect(markup).toContain(">Back</button>");
+    const [save] = saveButton.mock.calls[0];
+    const [back] = backButton.mock.calls[0];
+    expect(save.disabled).toBe(false);
+    expect(back.disabled).toBe(false);
+    save.onClick?.();
+    back.onClick?.();
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    expect(props.onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an alert and disables Save when there are more than 99 scheduled dates", () => {
+    const dates = Object.fromEntries(
+      Array.from({ length: 100 }, (_, day) => [
+        new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
+        scheduled,
+      ])
+    );
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={{ ...schedule, dates }} />);
+
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain("A series can have at most 99 scheduled dates. This schedule has 100.");
+    expect(saveButton.mock.calls[0][0].disabled).toBe(true);
+    expect(backButton.mock.calls[0][0].disabled).toBe(false);
+  });
+
+  it("disables Save and Back while saving", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} saving />);
+
+    expect(markup).toContain("Saving…");
+    expect(saveButton.mock.calls[0][0].disabled).toBe(true);
+    expect(backButton.mock.calls[0][0].disabled).toBe(true);
+  });
+
+  it("says when the save does not change any dates", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} />);
+
+    expect(markup).toContain("This save does not change any dates.");
+  });
+});

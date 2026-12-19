@@ -1,0 +1,130 @@
+"use client";
+
+import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
+import { EventId } from "@/interfaces/EventTypes";
+import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
+import { MAX_SCHEDULED_DATES } from "@/services/src/recurringEvents/recurrenceDates";
+import { CheckIcon } from "@heroicons/react/24/outline";
+import { ReactNode } from "react";
+import { SeriesDateActionButton } from "./SeriesDateActionButton";
+import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDiffInput } from "./seriesSchedule";
+
+export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
+  saving?: boolean;
+  onConfirm: () => void;
+  onBack: () => void;
+  onCancelSession: (date: RecurrenceDateKey, eventId: EventId) => void;
+};
+
+function OpensImmediatelyLabel() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-foreground font-sans">
+      Opens for booking immediately
+    </span>
+  );
+}
+
+function DiffSection({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h3 className="mb-1 flex items-baseline justify-between gap-3 text-sm font-semibold text-foreground font-sans">
+        {title}
+        <span className="text-xs font-normal text-foreground-muted tabular-nums">{count}</span>
+      </h3>
+      <ul className="divide-y divide-border border-t border-border">{children}</ul>
+    </section>
+  );
+}
+
+export function SeriesSaveDiff({ saving = false, onConfirm, onBack, onCancelSession, ...input }: SeriesSaveDiffProps) {
+  const diff = diffSeriesSchedule(input);
+  const unchangedOpening = [...diff.opensImmediately].filter((date) => !diff.added.includes(date)).sort();
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-base font-semibold text-foreground font-sans">Review changes</h2>
+        <p className="mt-1 text-sm text-foreground-secondary font-sans">
+          {diff.hasChanges ? "Check the dates before you save." : "This save does not change any dates."}
+        </p>
+      </div>
+
+      {diff.tooManyDates ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-border bg-background px-4 py-3 text-sm text-danger font-sans"
+        >
+          A series can have at most {MAX_SCHEDULED_DATES} scheduled dates. This schedule has {diff.scheduledCount}.
+          Remove dates or choose an earlier end date.
+        </p>
+      ) : null}
+
+      {diff.startTimeChanged ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          Scheduled dates start at {formatStartTime(input.after.startTime)} instead of{" "}
+          {formatStartTime(input.before.startTime)}. Published sessions keep their time.
+        </p>
+      ) : null}
+
+      {diff.added.length > 0 ? (
+        <DiffSection title="Dates added" count={diff.added.length}>
+          {diff.added.map((date) => (
+            <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
+              {diff.opensImmediately.has(date) ? <OpensImmediatelyLabel /> : null}
+            </li>
+          ))}
+        </DiffSection>
+      ) : null}
+
+      {diff.removed.length > 0 ? (
+        <DiffSection title="Dates removed" count={diff.removed.length}>
+          {diff.removed.map((date) => (
+            <li key={date} data-date={date} className="py-2.5 text-sm text-foreground-secondary font-sans line-through">
+              {formatSeriesDate(date, "long")}
+            </li>
+          ))}
+        </DiffSection>
+      ) : null}
+
+      {unchangedOpening.length > 0 ? (
+        <DiffSection title="Also opens for booking when you save" count={unchangedOpening.length}>
+          {unchangedOpening.map((date) => (
+            <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
+              <OpensImmediatelyLabel />
+            </li>
+          ))}
+        </DiffSection>
+      ) : null}
+
+      {diff.createdOutsidePattern.length > 0 ? (
+        <DiffSection title="Published sessions outside the new pattern" count={diff.createdOutsidePattern.length}>
+          {diff.createdOutsidePattern.map(({ date, eventId }) => (
+            <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <span className="text-sm text-foreground font-sans">
+                {formatSeriesDate(date, "short")} is already published and stays.
+              </span>
+              <SeriesDateActionButton
+                label="Cancel session"
+                ariaLabel={`Cancel the session on ${formatSeriesDate(date, "long")}`}
+                tone="danger"
+                onClick={() => onCancelSession(date, eventId)}
+              />
+            </li>
+          ))}
+        </DiffSection>
+      ) : null}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <EventHubGhostButton onClick={onBack} disabled={saving}>
+          Back
+        </EventHubGhostButton>
+        <EventHubPrimaryButton onClick={onConfirm} disabled={saving || diff.tooManyDates}>
+          <CheckIcon className="h-4 w-4" aria-hidden />
+          {saving ? "Saving…" : "Save schedule"}
+        </EventHubPrimaryButton>
+      </div>
+    </div>
+  );
+}
