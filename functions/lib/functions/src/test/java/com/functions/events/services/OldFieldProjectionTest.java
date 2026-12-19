@@ -16,6 +16,7 @@ import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.services.OldFieldProjection.OldFields;
+import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.google.cloud.Timestamp;
 
 public class OldFieldProjectionTest {
@@ -59,6 +60,20 @@ public class OldFieldProjectionTest {
 
         assertEquals(timestamps("2026-12-28T08:00:00Z"), atDeadline.allRecurrences());
         assertEquals(timestamps("2026-12-21T08:00:00Z", "2026-12-28T08:00:00Z"), beforeDeadline.allRecurrences());
+    }
+
+    @Test
+    public void appliesBaseEventDeadlineOffsetToScheduledDate() {
+        RecurrenceSchedule schedule = schedule("19:00", "Australia/Sydney", Map.of("2026-12-28", scheduled()));
+        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(
+                Timestamp.parseTimestamp("2026-12-21T08:00:00Z"),
+                Timestamp.parseTimestamp("2026-12-21T06:00:00Z"));
+
+        OldFields beforeDeadline = OldFieldProjection.project(schedule, offset, Instant.parse("2026-12-28T05:59:59Z"));
+        OldFields atDeadline = OldFieldProjection.project(schedule, offset, Instant.parse("2026-12-28T06:00:00Z"));
+
+        assertEquals(timestamps("2026-12-28T08:00:00Z"), beforeDeadline.allRecurrences());
+        assertEquals(List.of(), atDeadline.allRecurrences());
     }
 
     @Test
