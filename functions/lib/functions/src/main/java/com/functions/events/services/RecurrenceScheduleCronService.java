@@ -41,6 +41,7 @@ import com.functions.events.services.ReservedSlotService.NewEventBooking;
 import com.functions.events.utils.EventIdGenerator;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.handlers.Global;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
@@ -55,6 +56,9 @@ import com.google.cloud.firestore.Transaction;
 public class RecurrenceScheduleCronService {
     private static final Logger logger = LoggerFactory.getLogger(RecurrenceScheduleCronService.class);
     static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
+    // Add the production cutover date at release.
+    private static final Map<String, LocalDate> CUTOVER_DATES = Map.of(
+            "socialsports-44162", LocalDate.of(2026, 12, 21));
     // A series never has this many dates; the bound only stops a loop that a defect could cause.
     private static final int MAX_ATTEMPTS_PER_SERIES = 1000;
 
@@ -69,6 +73,12 @@ public class RecurrenceScheduleCronService {
     public RecurrenceScheduleCronService(Clock clock, @Nullable LocalDate cutoverDate) {
         this.clock = clock;
         this.cutoverDate = cutoverDate;
+    }
+
+    @Nullable
+    public static LocalDate configuredCutoverDate() {
+        String project = Global.getEnv("PROJECT_NAME");
+        return project == null ? null : CUTOVER_DATES.get(project);
     }
 
     public record RunResult(List<String> createdEventIds, List<String> heldSeriesIds, List<String> failedSeriesIds,

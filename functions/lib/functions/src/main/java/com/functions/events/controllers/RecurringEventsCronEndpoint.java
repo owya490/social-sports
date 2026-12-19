@@ -36,7 +36,8 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
             return;
         }
 
-        RunResult result = new RecurrenceScheduleCronService(Clock.systemUTC(), null).runAll();
+        RunResult result = new RecurrenceScheduleCronService(Clock.systemUTC(),
+                RecurrenceScheduleCronService.configuredCutoverDate()).runAll();
         response.setContentType("application/json");
         response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(result));
     }
