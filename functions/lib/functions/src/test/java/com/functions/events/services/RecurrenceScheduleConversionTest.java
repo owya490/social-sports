@@ -404,6 +404,45 @@ public class RecurrenceScheduleConversionTest {
     }
 
     @Test
+    public void acceptsTheCreatedEventIdUnderAnEarlierStartTimeKey() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 2),
+                Map.of("2026-12-21 19:00:00 GMT+11", "event-1"));
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder().startTime("18:30").timeZone("Australia/Sydney")
+                .dates(Map.of("2026-12-21", created("event-1"))).build();
+
+        assertTrue(RecurrenceScheduleConversion.oldFieldsChanged(series, schedule).isEmpty());
+    }
+
+    @Test
+    public void reportsASessionOnlyRecordedByTheOldCron() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 2), Map.of(
+                "2026-12-21 19:00:00 GMT+11", "event-1",
+                "2026-12-28 19:00:00 GMT+11", "event-2"));
+        RecurrenceDate cancelled = RecurrenceDate.builder()
+                .status(RecurrenceDateStatus.CANCELLED).eventId("event-2").build();
+        for (RecurrenceDate uncreated : List.of(SCHEDULED, cancelled)) {
+            RecurrenceSchedule schedule = RecurrenceSchedule.builder().dates(Map.of(
+                    "2026-12-21", created("event-1"), "2026-12-28", uncreated)).build();
+
+            String detail = RecurrenceScheduleConversion.oldFieldsChanged(series, schedule).orElseThrow();
+            assertTrue(detail, detail.contains("event-2"));
+            assertTrue(detail, detail.contains("2026-12-28 19:00:00 GMT+11"));
+        }
+    }
+
+    @Test
+    public void acceptsNullAndEmptyPastRecurrences() {
+        RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 1), Map.of());
+        RecurrenceTemplate missing = series.toBuilder().recurrenceData(series.getRecurrenceData().toBuilder()
+                .pastRecurrences(null).build()).build();
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder()
+                .dates(Map.of("2026-12-21", created("event-1"))).build();
+
+        assertTrue(RecurrenceScheduleConversion.oldFieldsChanged(series, schedule).isEmpty());
+        assertTrue(RecurrenceScheduleConversion.oldFieldsChanged(missing, schedule).isEmpty());
+    }
+
+    @Test
     public void keepsLaterDeletedSessionWhenTwoDeletedSessionsShareADate() {
         RecurrenceTemplate series = series(weekly("2026-12-22T08:00:00Z", 2), Map.of(
                 "2026-12-22 18:00:00 GMT+11", "event-1",
@@ -427,6 +466,34 @@ public class RecurrenceScheduleConversionTest {
                 Map.of("event-1", LIVE, "event-2", LIVE), LocalDate.of(2026, 12, 19));
 
         assertHeld(HoldReason.TWO_SESSIONS_ON_ONE_DATE, result);
+    }
+
+    @Test
+    public void keepsDateOfSessionCreatedBeforeBaseDateMovedAcrossDaylightSaving() {
+        // The base event moved from 23:30 AEST in September to 23:30 AEDT (12:30Z) in December.
+        RecurrenceTemplate series = series(weekly("2026-12-21T12:30:00Z", 2), Map.of(
+                "2026-09-21 23:30:00 GMT+10", "event-1",
+                "2026-12-21 23:30:00 GMT+11", "event-2"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE, "event-2", LIVE),
+                LocalDate.of(2026, 12, 19));
+
+        assertEquals(created("event-1"), schedule.getDates().get("2026-09-21"));
+        assertEquals(created("event-2"), schedule.getDates().get("2026-12-21"));
+        assertEquals(3, schedule.getDates().size());
+    }
+
+    @Test
+    public void holdsSessionAtAnotherTimeWhoseDateIsUnclear() {
+        // 23:00 AEST on 21 September is 00:00 on 22 September at the base event's AEDT offset.
+        RecurrenceTemplate series = series(weekly("2026-12-21T12:30:00Z", 2), Map.of(
+                "2026-09-21 23:00:00 GMT+10", "event-1",
+                "2026-12-21 23:30:00 GMT+11", "event-2"));
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series),
+                Map.of("event-1", LIVE, "event-2", LIVE), LocalDate.of(2026, 12, 19));
+
+        assertHeld(HoldReason.START_TIME_MISMATCH, result);
     }
 
     @Test

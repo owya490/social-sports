@@ -185,19 +185,17 @@ public class RecurrenceTemplateRepository {
     }
 
     private static DocumentReference getRecurrenceTemplateDocRef(boolean isActive, boolean isPrivate) {
-        Firestore db = FirebaseService.getFirestore();
-        return db.collection(RECURRING_EVENTS)
-                .document(isActive ? ACTIVE : INACTIVE)
-                .collection(isPrivate ? PRIVATE : PUBLIC)
-                .document();
+        return getRecurrenceTemplateCollectionRef(isActive, isPrivate).document();
     }
 
-    private static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
-        Firestore db = FirebaseService.getFirestore();
-        return db.collection(RECURRING_EVENTS)
+    static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
+        return getRecurrenceTemplateCollectionRef(isActive, isPrivate).document(recurrenceTemplateId);
+    }
+
+    static CollectionReference getRecurrenceTemplateCollectionRef(boolean isActive, boolean isPrivate) {
+        return FirebaseService.getFirestore().collection(RECURRING_EVENTS)
                 .document(isActive ? ACTIVE : INACTIVE)
-                .collection(isPrivate ? PRIVATE : PUBLIC)
-                .document(recurrenceTemplateId);
+                .collection(isPrivate ? PRIVATE : PUBLIC);
     }
 
 

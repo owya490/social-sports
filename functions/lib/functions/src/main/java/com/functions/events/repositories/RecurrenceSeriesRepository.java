@@ -1,36 +1,40 @@
 package com.functions.events.repositories;
 
+import static com.functions.events.repositories.RecurrenceTemplateRepository.getRecurrenceTemplateCollectionRef;
+import static com.functions.events.repositories.RecurrenceTemplateRepository.getRecurrenceTemplateDocRef;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.ACTIVE;
-import static com.functions.firebase.services.FirebaseService.CollectionPaths.INACTIVE;
 import static com.functions.firebase.services.FirebaseService.CollectionPaths.PRIVATE;
-import static com.functions.firebase.services.FirebaseService.CollectionPaths.PUBLIC;
-import static com.functions.firebase.services.FirebaseService.CollectionPaths.RECURRING_EVENTS;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
-import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
+import com.functions.events.models.ReservedSlot;
 import com.functions.events.services.OldFieldProjection;
 import com.functions.events.services.OldFieldProjection.OldFields;
+import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.firebase.services.FirebaseService;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.firestore.Transaction;
+import com.google.cloud.firestore.TransactionOptions;
 
 /**
  * Reads and writes a series together with its {@link RecurrenceSchedule}, which is stored in the
@@ -43,10 +47,6 @@ import com.google.cloud.firestore.Transaction;
  */
 public final class RecurrenceSeriesRepository {
     public static final String SCHEDULE = "schedule";
-    public static final String ALL_RECURRENCES = "recurrenceData.allRecurrences";
-    public static final String PAST_RECURRENCES = "recurrenceData.pastRecurrences";
-    public static final String EVENT_DATA_IS_ACTIVE = "eventData.isActive";
-    public static final String EVENT_DATA_IS_PRIVATE = "eventData.isPrivate";
 
     private static final List<Boolean> BOTH = List.of(true, false);
 
@@ -64,56 +64,58 @@ public final class RecurrenceSeriesRepository {
     }
 
     /**
-     * The fields that one write replaces. The old fields are required, so that no write of the
-     * schedule leaves {@code allRecurrences} and {@code pastRecurrences} out of step with it.
-     *
-     * @param otherFields more fields to replace, keyed by dot-separated field path below
-     *                    {@code eventData} or {@code recurrenceData}, for example
-     *                    {@code "eventData.paused"}. A value replaces the whole stored value at its
-     *                    path, so name the leaf fields that change: a write of all of
-     *                    {@code eventData} would drop the fields that the Java models do not map. A
-     *                    map key that contains a dot, such as an email in {@code eventData.attendees},
-     *                    cannot be named. Values can be null but not {@link FieldValue} sentinels.
+     * A schedule and the direct child fields to replace in {@code eventData} and
+     * {@code recurrenceData}. The repository derives the rollback fields from the schedule.
      */
-    public record SeriesWrite(RecurrenceSchedule schedule, OldFields oldFields, Map<String, Object> otherFields) {
+    public record SeriesWrite(RecurrenceSchedule schedule, Instant now, Map<String, Object> eventDataFields,
+            Map<String, Object> recurrenceDataFields) {
         public SeriesWrite {
-            Objects.requireNonNull(schedule, "schedule");
-            Objects.requireNonNull(oldFields, "oldFields");
-            otherFields = otherFields == null ? Map.of()
-                    : Collections.unmodifiableMap(new LinkedHashMap<>(otherFields));
-        }
-
-        /**
-         * A write whose old fields are {@link OldFieldProjection#project} of {@code schedule}.
-         */
-        public static SeriesWrite projected(RecurrenceSchedule schedule, Duration registrationDeadlineOffset,
-                Instant now, Map<String, Object> otherFields) {
-            return new SeriesWrite(schedule, OldFieldProjection.project(schedule, registrationDeadlineOffset, now),
-                    otherFields);
-        }
-
-        Map<String, Object> fieldUpdates() {
-            Map<String, Object> updates = new LinkedHashMap<>();
-            updates.put(SCHEDULE, schedule);
-            updates.put(ALL_RECURRENCES, oldFields.allRecurrences());
-            updates.put(PAST_RECURRENCES, oldFields.pastRecurrences());
-            for (Map.Entry<String, Object> field : otherFields.entrySet()) {
-                requireValidPath(field.getKey());
-                requireNoOverlap(field.getKey(), updates.keySet());
-                if (field.getValue() instanceof FieldValue) {
-                    throw new IllegalArgumentException("Field " + field.getKey() + " has a FieldValue sentinel");
-                }
-                updates.put(field.getKey(), field.getValue());
-            }
-            return updates;
+            Objects.requireNonNull(now, "now");
+            schedule = schedule.toBuilder()
+                    .dates(Map.copyOf(schedule.getDates()))
+                    .reservedSlots(schedule.getReservedSlots().stream()
+                            .map(slot -> new ReservedSlot(slot.getEmail(), slot.getName(), slot.getSlots()))
+                            .toList())
+                    .build();
+            eventDataFields = copyFields(eventDataFields, Set.of("startDate"));
+            recurrenceDataFields = copyFields(recurrenceDataFields,
+                    Set.of("allRecurrences", "pastRecurrences", "createDaysBefore", "reservedSlots"));
         }
     }
 
-    public static DocumentReference ref(String seriesId, boolean isActive, boolean isPrivate) {
-        return FirebaseService.getFirestore().collection(RECURRING_EVENTS)
-                .document(isActive ? ACTIVE : INACTIVE)
-                .collection(isPrivate ? PRIVATE : PUBLIC)
-                .document(seriesId);
+    private static Map<String, Object> copyFields(Map<String, Object> fields, Set<String> reservedFields) {
+        if (fields == null) {
+            return Map.of();
+        }
+        Map<String, Object> copy = new HashMap<>();
+        fields.forEach((key, value) -> {
+            if (key == null || key.isEmpty() || !Character.isJavaIdentifierStart(key.codePointAt(0))
+                    || !key.codePoints().allMatch(Character::isJavaIdentifierPart) || reservedFields.contains(key)) {
+                throw new IllegalArgumentException("Cannot write child field " + key);
+            }
+            copy.put(key, copyFieldValue(value));
+        });
+        return Collections.unmodifiableMap(copy);
+    }
+
+    private static Object copyFieldValue(Object value) {
+        if (value instanceof FieldValue) {
+            throw new IllegalArgumentException("FieldValue sentinels are not supported");
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> copy = new HashMap<>();
+            map.forEach((key, child) -> copy.put(key, copyFieldValue(child)));
+            return Collections.unmodifiableMap(copy);
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(RecurrenceSeriesRepository::copyFieldValue).toList();
+        }
+        // A model object stays mutable after the copy, so callers convert it to a map first.
+        if (value == null || value instanceof String || value instanceof Number || value instanceof Boolean
+                || value instanceof Timestamp) {
+            return value;
+        }
+        throw new IllegalArgumentException("Unsupported field value type " + value.getClass().getName());
     }
 
     /**
@@ -128,13 +130,6 @@ public final class RecurrenceSeriesRepository {
     }
 
     /**
-     * Reads all four paths outside a transaction, for read-only tools.
-     */
-    public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {
-        return toCopies(seriesId, FirebaseService.getFirestore().getAll(allRefs(seriesId)).get());
-    }
-
-    /**
      * Every copy of every series.
      *
      * @param copies     the copies of each series, keyed by series ID
@@ -145,30 +140,28 @@ public final class RecurrenceSeriesRepository {
     }
 
     /**
-     * Reads every copy of every series outside a transaction, for read-only tools. A document that
-     * does not map is reported in {@link AllSeries#unreadable()}, so one bad document does not hide
-     * the others.
+     * Reads every copy from one snapshot so a concurrent move cannot hide or duplicate a series.
      */
     public static AllSeries readAllSeries() throws ExecutionException, InterruptedException {
         Firestore db = FirebaseService.getFirestore();
-        Map<String, List<SeriesCopy>> series = new HashMap<>();
-        Map<String, String> unreadable = new HashMap<>();
-        for (boolean isActive : BOTH) {
-            for (boolean isPrivate : BOTH) {
-                for (QueryDocumentSnapshot snapshot : db.collection(RECURRING_EVENTS)
-                        .document(isActive ? ACTIVE : INACTIVE)
-                        .collection(isPrivate ? PRIVATE : PUBLIC)
-                        .get().get().getDocuments()) {
-                    try {
-                        SeriesCopy copy = toCopy(snapshot.getId(), snapshot, isActive, isPrivate);
-                        series.computeIfAbsent(snapshot.getId(), ignored -> new ArrayList<>()).add(copy);
-                    } catch (RuntimeException e) {
-                        unreadable.put(snapshot.getReference().getPath(), e.toString());
+        return db.runTransaction(transaction -> {
+            Map<String, List<SeriesCopy>> series = new HashMap<>();
+            Map<String, String> unreadable = new HashMap<>();
+            for (boolean isActive : BOTH) {
+                for (boolean isPrivate : BOTH) {
+                    for (QueryDocumentSnapshot snapshot : transaction
+                            .get(getRecurrenceTemplateCollectionRef(isActive, isPrivate)).get().getDocuments()) {
+                        try {
+                            SeriesCopy copy = toCopy(snapshot.getId(), snapshot, isActive, isPrivate);
+                            series.computeIfAbsent(snapshot.getId(), ignored -> new ArrayList<>()).add(copy);
+                        } catch (RuntimeException e) {
+                            unreadable.put(snapshot.getReference().getPath(), e.toString());
+                        }
                     }
                 }
             }
-        }
-        return new AllSeries(series, unreadable);
+            return new AllSeries(series, unreadable);
+        }, TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
     }
 
     /**
@@ -176,11 +169,14 @@ public final class RecurrenceSeriesRepository {
      * their stored value.
      */
     public static void update(SeriesCopy copy, SeriesWrite write, Transaction transaction) {
-        Map<String, Object> updates = write.fieldUpdates();
-        for (String field : updates.keySet()) {
-            // The path of the copy decides these values; only a move changes them.
-            requireNoOverlap(field, List.of(EVENT_DATA_IS_ACTIVE, EVENT_DATA_IS_PRIVATE));
+        if (write.eventDataFields().containsKey("isActive") || write.eventDataFields().containsKey("isPrivate")) {
+            throw new IllegalArgumentException("Move the series to change isActive or isPrivate");
         }
+        Map<String, Object> eventData = eventDataUpdates(copy, write);
+        Map<String, Object> updates = new HashMap<>();
+        updates.put(SCHEDULE, write.schedule());
+        eventData.forEach((key, value) -> updates.put("eventData." + key, value));
+        recurrenceDataUpdates(write, eventData).forEach((key, value) -> updates.put("recurrenceData." + key, value));
         transaction.update(copy.ref(), updates);
     }
 
@@ -195,64 +191,74 @@ public final class RecurrenceSeriesRepository {
         if (copy.isActive() == isActive && copy.isPrivate() == isPrivate) {
             throw new IllegalArgumentException("Series " + copy.seriesId() + " is already at this path");
         }
-        Map<String, Object> updates = write.fieldUpdates();
-        // Applied last, so they win over an eventData value in the write.
-        updates.remove(EVENT_DATA_IS_ACTIVE);
-        updates.remove(EVENT_DATA_IS_PRIVATE);
-        updates.put(EVENT_DATA_IS_ACTIVE, isActive);
-        updates.put(EVENT_DATA_IS_PRIVATE, isPrivate);
-        transaction.create(ref(copy.seriesId(), isActive, isPrivate), applyFieldUpdates(copy.data(), updates));
+        Map<String, Object> eventUpdates = eventDataUpdates(copy, write);
+        Map<String, Object> eventData = copyChildren(copy.data(), "eventData");
+        eventData.putAll(eventUpdates);
+        eventData.put("isActive", isActive);
+        eventData.put("isPrivate", isPrivate);
+        Map<String, Object> recurrenceData = copyChildren(copy.data(), "recurrenceData");
+        recurrenceData.putAll(recurrenceDataUpdates(write, eventUpdates));
+        Map<String, Object> data = new HashMap<>(copy.data());
+        data.put(SCHEDULE, write.schedule());
+        data.put("eventData", eventData);
+        data.put("recurrenceData", recurrenceData);
+        transaction.create(getRecurrenceTemplateDocRef(copy.seriesId(), isActive, isPrivate), data);
         transaction.delete(copy.ref());
     }
 
-    /**
-     * Returns a copy of {@code data} with each dot-separated field path set to its value, as
-     * {@link Transaction#update} would set it. Maps on the path are copied, so {@code data} does not
-     * change.
-     */
-    static Map<String, Object> applyFieldUpdates(Map<String, Object> data, Map<String, Object> updates) {
-        Map<String, Object> result = new HashMap<>(data);
-        for (Map.Entry<String, Object> update : updates.entrySet()) {
-            String[] segments = update.getKey().split("\\.");
-            Map<String, Object> parent = result;
-            for (int i = 0; i < segments.length - 1; i++) {
-                Object child = parent.get(segments[i]);
-                Map<String, Object> childCopy = new HashMap<>();
-                if (child instanceof Map<?, ?> childMap) {
-                    childMap.forEach((key, value) -> childCopy.put((String) key, value));
-                } else if (child != null) {
-                    throw new IllegalArgumentException("Field " + update.getKey() + " goes through "
-                            + segments[i] + ", which is not a map");
-                }
-                parent.put(segments[i], childCopy);
-                parent = childCopy;
-            }
-            parent.put(segments[segments.length - 1], update.getValue());
-        }
-        return result;
-    }
-
-    private static final Pattern FIELD_PATH = Pattern.compile("(eventData|recurrenceData)(\\.[^.~*/\\[\\]]+)+");
-
-    private static void requireValidPath(String field) {
-        if (!FIELD_PATH.matcher(field).matches()) {
-            throw new IllegalArgumentException("Field " + field + " is not a path below eventData or recurrenceData");
-        }
-    }
-
-    private static void requireNoOverlap(String field, Iterable<String> paths) {
-        for (String path : paths) {
-            if (field.equals(path) || field.startsWith(path + ".") || path.startsWith(field + ".")) {
-                throw new IllegalArgumentException("Field " + field + " overlaps " + path);
+    private static Map<String, Object> eventDataUpdates(SeriesCopy copy, SeriesWrite write) {
+        Map<String, Object> updates = new HashMap<>(write.eventDataFields());
+        Map<?, ?> stored = (Map<?, ?>) copy.data().get("eventData");
+        // The old cron copies the base event's duration and deadline offset to each session. The base
+        // start follows the schedule; a stored end or deadline moves with it, and a caller value is final.
+        Instant start = baseEventTime(stored, "startDate");
+        LocalDate date = start.atZone(ZoneId.of(write.schedule().getTimeZone())).toLocalDate();
+        Instant newStart = RecurrenceScheduleTimes.startInstant(write.schedule(), date);
+        Duration shift = Duration.between(start, newStart);
+        updates.put("startDate", RecurrenceScheduleTimes.toTimestamp(newStart));
+        for (String key : List.of("endDate", "registrationDeadline")) {
+            if (!write.eventDataFields().containsKey(key)) {
+                updates.put(key, RecurrenceScheduleTimes.toTimestamp(baseEventTime(stored, key).plus(shift)));
             }
         }
+        Instant end = baseEventTime(updates, "endDate");
+        if (!end.isAfter(newStart) || baseEventTime(updates, "registrationDeadline").isAfter(end)) {
+            throw new IllegalArgumentException("eventData needs start < endDate and registrationDeadline <= endDate");
+        }
+        return updates;
+    }
+
+    private static Instant baseEventTime(Map<?, ?> eventData, String key) {
+        if (eventData != null && eventData.get(key) instanceof Timestamp time) {
+            return time.toSqlTimestamp().toInstant();
+        }
+        throw new IllegalArgumentException("Missing timestamp at eventData." + key);
+    }
+
+    private static Map<String, Object> recurrenceDataUpdates(SeriesWrite write, Map<String, Object> eventData) {
+        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset((Timestamp) eventData.get("startDate"),
+                (Timestamp) eventData.get("registrationDeadline"));
+        RecurrenceSchedule schedule = write.schedule();
+        OldFields oldFields = OldFieldProjection.project(schedule, offset, write.now());
+        Map<String, Object> updates = new HashMap<>(write.recurrenceDataFields());
+        updates.put("allRecurrences", oldFields.allRecurrences());
+        updates.put("pastRecurrences", oldFields.pastRecurrences());
+        updates.put("createDaysBefore", schedule.getCreateDaysBefore());
+        updates.put("reservedSlots", schedule.getReservedSlots());
+        return updates;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> copyChildren(Map<String, Object> data, String key) {
+        Map<String, Object> children = (Map<String, Object>) data.get(key);
+        return children == null ? new HashMap<>() : new HashMap<>(children);
     }
 
     private static DocumentReference[] allRefs(String seriesId) {
         List<DocumentReference> refs = new ArrayList<>();
         for (boolean isActive : BOTH) {
             for (boolean isPrivate : BOTH) {
-                refs.add(ref(seriesId, isActive, isPrivate));
+                refs.add(getRecurrenceTemplateDocRef(seriesId, isActive, isPrivate));
             }
         }
         return refs.toArray(new DocumentReference[0]);
