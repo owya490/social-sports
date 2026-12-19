@@ -175,7 +175,9 @@ public class RecurrenceSeriesCreateIntegrationTest {
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
         DocumentSnapshot profile = snapshot(PRIVATE_PROFILE);
 
-        CreateRecurrenceSeriesResponse retry = handle(request(eventData(true), List.of("2027-01-10"), "19:00", ZONE), OWNER);
+        Map<String, Object> retryEventData = eventData(true);
+        retryEventData.put("organiserId", OTHER_OWNER);
+        CreateRecurrenceSeriesResponse retry = handle(request(retryEventData, List.of("2027-01-10"), "19:00", ZONE), OWNER);
 
         assertEquals(created, retry);
         assertEquals(saved.getUpdateTime(), snapshot(ACTIVE_PUBLIC).getUpdateTime());

@@ -8,9 +8,11 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 
 import org.junit.Test;
 
+import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
@@ -60,14 +62,55 @@ public class CreateRecurrenceSeriesHandlerTest {
     }
 
     @Test
+    public void rejectsNonBooleanSeriesAndEventSettings() throws Exception {
+        for (String value : List.of("2", "-1", "\"true\"", "null")) {
+            for (String field : List.of("\"recurrenceEnabled\": " + value,
+                    "\"eventData\": {\"paused\": " + value + "}")) {
+                try {
+                    parse("{" + field + "}");
+                    fail("Parsed non-boolean input: " + field);
+                } catch (IllegalArgumentException expected) {
+                }
+            }
+        }
+    }
+
+    @Test
     public void rejectsUnsafeDocumentIds() throws Exception {
-        for (String id : List.of("", "a/b", ".", "..", "__reserved__", "é".repeat(751))) {
+        for (String id : List.of("", "a/b", ".", "..", "__reserved__", "é", "league#2", "league?2",
+                "league 2", "a".repeat(129))) {
             CreateRecurrenceSeriesRequest request = parse("{\"recurrenceTemplateId\": \"" + id + "\"}");
             try {
                 new CreateRecurrenceSeriesHandler().handle(request, OWNER);
                 fail("Accepted an invalid recurrenceTemplateId");
             } catch (IllegalArgumentException expected) {
                 assertEquals("A valid recurrenceTemplateId is required", expected.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void propagatesFailuresWhenReadingAnExistingSeriesForARetry() throws Exception {
+        CreateRecurrenceSeriesRequest request = parse("{\"recurrenceTemplateId\": \"series-1\"}");
+        for (Exception failure : List.of(new ExecutionException(new IllegalStateException("read failed")),
+                new InterruptedException("read interrupted"))) {
+            CreateRecurrenceSeriesHandler handler = new CreateRecurrenceSeriesHandler() {
+                @Override
+                protected void create(CreateRecurrenceSeriesRequest create, String uid, Clock clock) {
+                    throw new RecurrenceSeriesVersionConflictException("Existing series");
+                }
+
+                @Override
+                protected RecurrenceSchedule readSchedule(String id, String uid) throws Exception {
+                    throw failure;
+                }
+            };
+
+            try {
+                handler.handle(request, OWNER);
+                fail("Accepted a failed retry lookup");
+            } catch (Exception actual) {
+                assertSame(failure, actual);
             }
         }
     }

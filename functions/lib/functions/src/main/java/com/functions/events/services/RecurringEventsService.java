@@ -46,7 +46,6 @@ import com.google.common.annotations.VisibleForTesting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -154,24 +153,12 @@ public class RecurringEventsService {
     public static void createRecurrenceSeries(CreateRecurrenceSeriesRequest request, String uid, Clock clock)
             throws Exception {
         String id = request.recurrenceTemplateId();
-        if (id == null || id.isBlank() || id.contains("/") || id.equals(".") || id.equals("..")
-                || id.matches("(?s)__.*__") || !StandardCharsets.UTF_8.newEncoder().canEncode(id)
-                || id.getBytes(StandardCharsets.UTF_8).length > 1500) {
+        if (id == null || !id.matches("[A-Za-z0-9_-]{1,128}") || id.matches("__.*__")) {
             throw new IllegalArgumentException("A valid recurrenceTemplateId is required");
         }
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
-            boolean exists;
-            try {
-                exists = !RecurrenceSeriesRepository.readAllCopies(id, transaction).isEmpty();
-            } catch (RuntimeException e) {
-                // An unreadable old copy still reserves the ID.
-                if (RecurrenceTemplateRepository.findRecurrenceTemplateRefs(id, transaction).isEmpty()) {
-                    throw e;
-                }
-                exists = true;
-            }
-            if (exists) {
+            if (RecurrenceSeriesRepository.exists(id, transaction)) {
                 throw new RecurrenceSeriesVersionConflictException("A recurrence series with this ID already exists");
             }
 
@@ -202,7 +189,8 @@ public class RecurringEventsService {
         });
     }
 
-    private static RecurrenceSchedule newSeriesSchedule(CreateRecurrenceSeriesRequest request, NewEventData eventData,
+    @VisibleForTesting
+    static RecurrenceSchedule newSeriesSchedule(CreateRecurrenceSeriesRequest request, NewEventData eventData,
             Instant now) {
         if (request.dates() == null || request.dates().isEmpty() || request.dates().size() > 99) {
             throw new IllegalArgumentException("A new series needs from 1 to 99 dates");
@@ -226,6 +214,7 @@ public class RecurringEventsService {
         applySeriesSettings(builder, request.startTime(), request.createDaysBefore(), request.reservedSlots(),
                 request.pattern());
         RecurrenceSchedule schedule = builder.build();
+        validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
         Duration deadlineOffset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
                 eventData.getRegistrationDeadline());
         validateNewSeriesDates(schedule, dates.keySet(), now, deadlineOffset);
@@ -595,6 +584,16 @@ public class RecurringEventsService {
         }
     }
 
+    private static void validateReservedCapacity(List<ReservedSlot> slots, Map<String, EventTicketType> ticketTypes) {
+        long reserved = slots.stream().filter(Objects::nonNull).map(ReservedSlot::getSlots)
+                .filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
+        long capacity = ticketTypes == null ? 0 : ticketTypes.values().stream().filter(Objects::nonNull)
+                .map(EventTicketType::getCapacity).filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
+        if (reserved > capacity) {
+            throw new IllegalArgumentException("Reserved slots must not exceed total ticket capacity");
+        }
+    }
+
     @VisibleForTesting
     static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
             Instant now, NewEventData baseEvent, Timestamp requestedDeadline) {
@@ -655,6 +654,14 @@ public class RecurringEventsService {
             throw new IllegalArgumentException("The edit cannot increase the number of scheduled dates above 99");
         }
         RecurrenceSchedule schedule = builder.dates(merged).build();
+        Map<String, Object> eventData = request.eventData();
+        boolean ticketTypesSupplied = eventData != null && eventData.containsKey("eventTicketTypes");
+        if (ticketTypesSupplied || request.reservedSlots() != null) {
+            Map<String, EventTicketType> ticketTypes = ticketTypesSupplied
+                    ? seriesEventDataMapper.convertValue(eventData.get("eventTicketTypes"), new TypeReference<>() {})
+                    : baseEvent.getEventTicketTypes();
+            validateReservedCapacity(schedule.getReservedSlots(), ticketTypes);
+        }
         if (!addedOrRestored.isEmpty()) {
             Duration deadlineOffset;
             if (requestedDeadline == null) {

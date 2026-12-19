@@ -2,7 +2,7 @@ package com.functions.events.handlers;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.util.concurrent.ExecutionException;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,7 +11,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
-import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
@@ -28,6 +27,9 @@ public class CreateRecurrenceSeriesHandler
     private static final Logger logger = LoggerFactory.getLogger(CreateRecurrenceSeriesHandler.class);
     private static final ObjectReader requestReader = JavaUtils.objectMapper
             .readerFor(CreateRecurrenceSeriesRequest.class).without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+    private static final List<String> eventBooleanFields = List.of("isActive", "isPrivate", "paymentsActive",
+            "stripeFeeToCustomer", "promotionalCodesEnabled", "paused", "hideVacancy", "waitlistEnabled",
+            "bookingApprovalEnabled", "showAttendeesOnEventPage");
 
     @Override
     public CreateRecurrenceSeriesRequest parse(UnifiedRequest data) {
@@ -39,10 +41,23 @@ public class CreateRecurrenceSeriesHandler
         if (createDaysBefore != null && !createDaysBefore.isNull() && !createDaysBefore.isIntegralNumber()) {
             throw new IllegalArgumentException("createDaysBefore must be an integer");
         }
+        validateBooleanFields(data.data());
         try {
             return requestReader.readValue(data.data());
         } catch (IOException e) {
             throw new IllegalArgumentException("Failed to parse recurrence series request", e);
+        }
+    }
+
+    static void validateBooleanFields(JsonNode data) {
+        if (data.has("recurrenceEnabled") && !data.get("recurrenceEnabled").isBoolean()) {
+            throw new IllegalArgumentException("recurrenceEnabled must be a boolean");
+        }
+        JsonNode eventData = data.path("eventData");
+        for (String field : eventBooleanFields) {
+            if (eventData.has(field) && !eventData.get(field).isBoolean()) {
+                throw new IllegalArgumentException("eventData." + field + " must be a boolean");
+            }
         }
     }
 
@@ -59,18 +74,10 @@ public class CreateRecurrenceSeriesHandler
         try {
             create(request, uid, clock);
         } catch (RecurrenceSeriesVersionConflictException conflict) {
-            if (request.eventData() != null && request.eventData().containsKey("organiserId")
-                    && !uid.equals(request.eventData().get("organiserId"))) {
-                throw conflict;
-            }
             // A timed-out create may already have committed. Only its owner can recover the response.
             try {
                 schedule = readSchedule(id, uid);
-            } catch (AuthorizationException | RecurrenceTemplateNotFoundException
-                    | RecurrenceSeriesVersionConflictException e) {
-                throw conflict;
-            } catch (ExecutionException e) {
-                logger.error("Could not read existing recurrence series {}", id, e);
+            } catch (AuthorizationException | RecurrenceSeriesVersionConflictException e) {
                 throw conflict;
             }
             return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule);

@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutionException;
 
 import javax.annotation.Nullable;
 
+import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
@@ -128,12 +129,28 @@ public final class RecurrenceSeriesRepository {
      */
     public static List<SeriesCopy> readAllCopies(String seriesId, Transaction transaction)
             throws ExecutionException, InterruptedException {
-        return toCopies(seriesId, transaction.getAll(allRefs(seriesId)).get());
+        return toCopies(seriesId, readSnapshots(seriesId, transaction));
+    }
+
+    public static boolean exists(String seriesId, Transaction transaction)
+            throws ExecutionException, InterruptedException {
+        return readSnapshots(seriesId, transaction).stream().anyMatch(DocumentSnapshot::exists);
     }
 
     public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {
-        return FirebaseService.getFirestore().runTransaction(transaction -> readAllCopies(seriesId, transaction),
-                TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
+        List<DocumentSnapshot> snapshots = FirebaseService.getFirestore()
+                .runTransaction(transaction -> readSnapshots(seriesId, transaction),
+                        TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
+        try {
+            return toCopies(seriesId, snapshots);
+        } catch (RuntimeException e) {
+            throw new RecurrenceSeriesVersionConflictException("Unable to read the stored recurrence series", e);
+        }
+    }
+
+    private static List<DocumentSnapshot> readSnapshots(String seriesId, Transaction transaction)
+            throws ExecutionException, InterruptedException {
+        return transaction.getAll(allRefs(seriesId)).get();
     }
 
     /**

@@ -1,8 +1,14 @@
 package com.functions.events.services;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
+
 import com.functions.events.models.Attendee;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import org.junit.Test;
@@ -14,6 +20,34 @@ import java.util.Map;
 import java.util.Date;
 
 public class RecurringEventsServiceTest {
+    @Test
+    public void createLimitsReservationsToTheSumOfTicketCapacities() {
+        NewEventData event = new NewEventData();
+        event.setStartDate(Timestamp.parseTimestamp("2027-02-01T07:00:00Z"));
+        event.setEndDate(Timestamp.parseTimestamp("2027-02-01T09:00:00Z"));
+        event.setRegistrationDeadline(Timestamp.parseTimestamp("2027-02-01T06:00:00Z"));
+        EventTicketType general = new EventTicketType();
+        general.setCapacity(6);
+        EventTicketType other = new EventTicketType();
+        other.setCapacity(4);
+        event.setEventTicketTypes(Map.of("general", general, "other", other));
+        Instant now = Instant.parse("2027-01-11T06:30:00Z");
+        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6),
+                new ReservedSlot("other@example.com", "Other", 4));
+        CreateRecurrenceSeriesRequest request = new CreateRecurrenceSeriesRequest("series", Map.of(),
+                List.of("2027-02-01"), "18:00", "Australia/Sydney", 2, true, slots, null);
+
+        assertEquals(slots, RecurringEventsService.newSeriesSchedule(request, event, now).getReservedSlots());
+
+        other.setCapacity(3);
+        try {
+            RecurringEventsService.newSeriesSchedule(request, event, now);
+            fail("Accepted reservations above total ticket capacity");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("Reserved slots must not exceed total ticket capacity", expected.getMessage());
+        }
+    }
+
     @Test
     public void testCalculateAllRecurrenceDates() {
         Timestamp startTime = Timestamp.of(Date.from(Instant.now()));
