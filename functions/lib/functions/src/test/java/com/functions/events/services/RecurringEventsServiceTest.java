@@ -29,9 +29,11 @@ public class RecurringEventsServiceTest {
         EventTicketType general = new EventTicketType();
         general.setName("General Admission");
         general.setCapacity(6);
+        general.setVacancy(6);
         EventTicketType other = new EventTicketType();
         other.setName("Other");
         other.setCapacity(4);
+        other.setVacancy(4);
         event.setEventTicketTypes(Map.of("general", general, "other", other));
         Instant now = Instant.parse("2027-01-11T06:30:00Z");
         List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6));
@@ -46,9 +48,9 @@ public class RecurringEventsServiceTest {
                 "Australia/Sydney", 2, true, tooMany, null);
         try {
             RecurringEventsService.newSeriesSchedule(request, event, now);
-            fail("Accepted reservations above the reserved-slot ticket type capacity");
+            fail("Accepted reservations above the reserved-slot ticket type vacancy");
         } catch (IllegalArgumentException expected) {
-            assertEquals("Reserved slots must not exceed the capacity of the reserved-slot ticket type",
+            assertEquals("Reserved slots must not exceed the vacancy of the reserved-slot ticket type",
                     expected.getMessage());
         }
     }

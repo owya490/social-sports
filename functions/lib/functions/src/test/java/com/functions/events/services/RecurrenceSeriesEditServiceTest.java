@@ -233,9 +233,11 @@ public class RecurrenceSeriesEditServiceTest {
         EventTicketType general = new EventTicketType();
         general.setName("General Admission");
         general.setCapacity(6);
+        general.setVacancy(6);
         EventTicketType other = new EventTicketType();
         other.setName("Other");
         other.setCapacity(4);
+        other.setVacancy(4);
         NewEventData event = new NewEventData();
         event.setEventTicketTypes(Map.of("general", general, "other", other));
         RecurrenceSchedule stored = schedule(Map.of());
@@ -247,14 +249,15 @@ public class RecurrenceSeriesEditServiceTest {
 
         UpdateRecurrenceSeriesRequest reduceCapacity = new UpdateRecurrenceSeriesRequest("series", 2L, null,
                 null, null, null, null, null, null, null,
-                Map.of("eventTicketTypes", Map.of("general", Map.of("name", "General Admission", "capacity", 5),
-                        "other", Map.of("name", "Other", "capacity", 4))));
+                Map.of("eventTicketTypes", Map.of("general", Map.of("name", "General Admission", "capacity", 5, "vacancy", 5),
+                        "other", Map.of("name", "Other", "capacity", 4, "vacancy", 4))));
         assertInvalidEdit(() -> RecurringEventsService.mergeSeriesSchedule(reserved, reduceCapacity, NOW, event, null),
                 "Accepted a capacity reduction below the stored reservations");
 
         general.setCapacity(5);
+        general.setVacancy(5);
         assertInvalidEdit(() -> RecurringEventsService.mergeSeriesSchedule(stored, reserve, NOW, event, null),
-                "Accepted new reservations above the reserved-slot ticket type capacity");
+                "Accepted new reservations above the reserved-slot ticket type vacancy");
     }
 
     @Test
