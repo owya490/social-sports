@@ -73,12 +73,36 @@ async function preparePhoto(file: File) {
 
 const posterRef = (id: string) => ref(storage, `users/${id}/passes/poster.png`);
 
-export async function loadPhoto(id: string): Promise<PassPhoto | null> {
+export type SavedPhoto = Omit<PassPhoto, "url"> & { source: Blob | string };
+
+// The static Wallet URL must revalidate. Keep one preview per organiser in the browser.
+async function previewSource(id: string, generation: string, poster?: Blob): Promise<Blob | string> {
+  const target = posterRef(id);
+  const download = async () => (await getDownloadURL(target)) + "&v=" + generation;
+  try {
+    const cache = await caches.open("pass-previews");
+    const key = "/" + target.fullPath;
+    if (!poster) {
+      const saved = await cache.match(key);
+      if (saved?.headers.get("X-Generation") === generation) return await saved.blob();
+      const response = await fetch(await download());
+      if (!response.ok) return response.url;
+      poster = await response.blob();
+    }
+    await cache.put(key, new Response(poster, { headers: { "X-Generation": generation } }));
+    return poster;
+  } catch {
+    // Storage can be unavailable or full in private browsing.
+    return poster ?? download();
+  }
+}
+
+export async function loadPhoto(id: string): Promise<SavedPhoto | null> {
   const target = posterRef(id);
   try {
     const { customMetadata, generation } = await getMetadata(target);
     return {
-      url: (await getDownloadURL(target)) + "&v=" + generation,
+      source: await previewSource(id, generation),
       background: customMetadata?.background?.match(/^#[0-9a-f]{6}$/i)?.[0] ?? "#090909",
       foreground: customMetadata?.foreground === "#000000" ? "#000000" : "#ffffff",
     };
@@ -88,11 +112,11 @@ export async function loadPhoto(id: string): Promise<PassPhoto | null> {
   }
 }
 
-export async function savePhoto(id: string, file: File): Promise<PassPhoto> {
+export async function savePhoto(id: string, file: File): Promise<SavedPhoto> {
   const { poster, background, foreground } = await preparePhoto(file);
-  const { ref: target, metadata } = await uploadBytes(posterRef(id), poster, {
+  const { metadata } = await uploadBytes(posterRef(id), poster, {
     cacheControl: "no-cache",
     customMetadata: { background, foreground },
   });
-  return { url: (await getDownloadURL(target)) + "&v=" + metadata.generation, background, foreground };
+  return { source: await previewSource(id, metadata.generation, poster), background, foreground };
 }

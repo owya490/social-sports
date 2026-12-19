@@ -1,30 +1,57 @@
 import Image from "@/components/elements/AppImage";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
-import { loadPhoto, PassPhoto, savePhoto } from "@/services/src/images/passPhoto";
+import { loadPhoto, PassPhoto, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
 import { PhotoIcon } from "@heroicons/react/24/outline";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PassPreview } from "./PassPreview";
 
 const config = ImageConfig[ImageType.PASS];
 
 export function PassEditor({ userId }: { userId: string }) {
+  const currentUser = useRef<string | null>(null);
   const [photo, setPhoto] = useState<PassPhoto | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState("Loading photo…");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadPhoto(userId)
-      .then(setPhoto)
-      .catch(() => setError("Could not load your pass photo."))
-      .finally(() => setStatus(""));
+  const showPhoto = useCallback((result: SavedPhoto | null) => {
+    if (currentUser.current !== userId) return;
+    if (!result) return setPhoto(null);
+    const { source, background, foreground } = result;
+    const url = typeof source === "string" ? source : URL.createObjectURL(source);
+    setPhoto({ url, background, foreground });
   }, [userId]);
+
+  useEffect(() => {
+    currentUser.current = userId;
+    let active = true;
+    loadPhoto(userId)
+      .then((result) => {
+        if (active) showPhoto(result);
+      })
+      .catch(() => {
+        if (active) setError("Could not load your pass photo.");
+      })
+      .finally(() => {
+        if (active) setStatus("");
+      });
+    return () => {
+      active = false;
+      currentUser.current = null;
+    };
+  }, [userId, showPhoto]);
+
+  useEffect(() => {
+    return () => {
+      if (photo?.url.startsWith("blob:")) URL.revokeObjectURL(photo.url);
+    };
+  }, [photo]);
 
   async function upload(image: File) {
     setStatus("Updating photo…");
     try {
-      setPhoto(await savePhoto(userId, image));
+      showPhoto(await savePhoto(userId, image));
     } catch {
       setError("Could not update your pass photo. Try again.");
     } finally {
