@@ -179,6 +179,42 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     }
 
     @Test
+    public void updateAcceptsAnEndEqualToTheStart() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
+
+        FirebaseService.createFirestoreTransaction(transaction -> {
+            SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
+            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(
+                    "endDate", Timestamp.parseTimestamp("2027-01-04T07:30:00Z"),
+                    "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T07:30:00Z")), Map.of()), transaction);
+            return null;
+        });
+
+        DocumentSnapshot snapshot = db.document(ACTIVE_PUBLIC).get().get();
+        assertEquals(snapshot.get("eventData.startDate"), snapshot.get("eventData.endDate"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void updateRejectsASeriesWithoutARegistrationDeadline() throws Exception {
+        Map<String, Object> stored = seriesDocument(true, false);
+        ((Map<String, Object>) stored.get("eventData")).remove("registrationDeadline");
+        db.document(ACTIVE_PUBLIC).set(stored).get();
+
+        try {
+            FirebaseService.createFirestoreTransaction(transaction -> {
+                SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
+                RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(), Map.of()),
+                        transaction);
+                return null;
+            });
+            fail("A series without a registration deadline was written");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(stored, doc(ACTIVE_PUBLIC));
+        }
+    }
+
+    @Test
     public void moveFailsWhenACopyAlreadyExistsAtTheNewPath() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
         db.document(ACTIVE_PRIVATE).set(seriesDocument(true, true)).get();
