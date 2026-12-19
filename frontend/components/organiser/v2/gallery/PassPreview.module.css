@@ -26,6 +26,9 @@
 .preview {
   container-type: inline-size;
   width: min(100%, 330px);
+  /* Reserve the Google pass height, including the overlap with its banner. */
+  aspect-ratio: 100 / 162.4;
+  align-content: center;
 }
 
 /* The poster renderer ships fixed pixel dimensions and injects ID selectors. */
