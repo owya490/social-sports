@@ -1,0 +1,233 @@
+package com.functions.events.services;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.functions.events.models.NewEventData;
+import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.RecurrenceDate;
+import com.functions.events.models.RecurrenceDateStatus;
+import com.functions.events.models.RecurrencePattern;
+import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.RecurrenceTemplate;
+import com.functions.utils.TimeUtils;
+import com.google.cloud.Timestamp;
+
+/**
+ * Converts a series that stores a rule ({@code allRecurrences} and {@code pastRecurrences}) into a
+ * {@link RecurrenceSchedule}. It reads plain inputs and writes nothing, so the caller decides what
+ * to store.
+ */
+public final class RecurrenceScheduleConversion {
+    static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
+    private static final DateTimeFormatter PAST_RECURRENCE_KEY_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss O");
+    private static final Duration DAYLIGHT_SAVING_SHIFT = Duration.ofHours(1);
+    private static final long FIRST_VERSION = 1L;
+
+    // Google Places addresses end in "<state> <postcode>, Australia". Only the end of the text is
+    // read, because the place name in front of it is free text.
+    private static final Pattern AUSTRALIAN_STATE = Pattern.compile(
+            "(?:^|[\\s,])(NSW|ACT|VIC|TAS|SA|QLD|WA|NT|New South Wales|Australian Capital Territory"
+                    + "|Victoria|Tasmania|South Australia|Queensland|Western Australia|Northern Territory)"
+                    + "(?:\\s+\\d{4})?\\s*,\\s*Australia\\s*$");
+    private static final List<String> DAYLIGHT_SAVING_STATES = List.of(
+            "NSW", "ACT", "VIC", "TAS", "SA",
+            "New South Wales", "Australian Capital Territory", "Victoria", "Tasmania", "South Australia");
+
+    private RecurrenceScheduleConversion() {
+    }
+
+    public enum SessionLocation {
+        /** In Events, Active or InActive. */
+        LIVE,
+        /** In DeletedEvents. */
+        DELETED
+    }
+
+    public record Session(SessionLocation location, Timestamp startDate) {
+    }
+
+    public enum HoldReason {
+        MULTIPLE_COPIES,
+        TWO_SESSIONS_ON_ONE_DATE,
+        NO_DAYLIGHT_SAVING,
+        MISSING_SESSION,
+        INVALID_DATA
+    }
+
+    public record Result(RecurrenceSchedule schedule, HoldReason holdReason, String holdDetail) {
+        static Result converted(RecurrenceSchedule schedule) {
+            return new Result(schedule, null, null);
+        }
+
+        static Result held(HoldReason reason, String detail) {
+            return new Result(null, reason, detail);
+        }
+
+        public boolean isHeld() {
+            return holdReason != null;
+        }
+    }
+
+    /**
+     * @param copies   the series document from each of the four paths where it exists
+     * @param sessions the sessions named in {@code pastRecurrences}, by event ID; leave out an
+     *                 event that is in neither Events nor DeletedEvents
+     * @param today    the Sydney date of the cron run that converts the series
+     */
+    public static Result convert(List<RecurrenceTemplate> copies, Map<String, Session> sessions, LocalDate today) {
+        if (copies.isEmpty()) {
+            throw new IllegalArgumentException("A series must have at least one copy to convert");
+        }
+        if (copies.size() > 1) {
+            return Result.held(HoldReason.MULTIPLE_COPIES, copies.size() + " copies");
+        }
+        RecurrenceTemplate template = copies.get(0);
+        NewEventData eventData = template.getEventData();
+        RecurrenceData recurrenceData = template.getRecurrenceData();
+        if (eventData == null || recurrenceData == null || recurrenceData.getCreateDaysBefore() == null) {
+            return Result.held(HoldReason.INVALID_DATA, "eventData, recurrenceData or createDaysBefore is missing");
+        }
+        if (!isInDaylightSavingState(eventData.getLocation())) {
+            return Result.held(HoldReason.NO_DAYLIGHT_SAVING, "location: " + eventData.getLocation());
+        }
+
+        List<PastRecurrence> pastRecurrences = new ArrayList<>();
+        Map<String, String> pastRecurrenceMap = recurrenceData.getPastRecurrences() == null
+                ? Map.of() : recurrenceData.getPastRecurrences();
+        for (Map.Entry<String, String> entry : pastRecurrenceMap.entrySet()) {
+            OffsetDateTime keyTime;
+            try {
+                keyTime = OffsetDateTime.parse(entry.getKey(), PAST_RECURRENCE_KEY_FORMAT);
+            } catch (DateTimeParseException e) {
+                return Result.held(HoldReason.INVALID_DATA, "pastRecurrences key: " + entry.getKey());
+            }
+            Session session = entry.getValue() == null ? null : sessions.get(entry.getValue());
+            if (session == null) {
+                return Result.held(HoldReason.MISSING_SESSION, "event " + entry.getValue() + " for " + entry.getKey());
+            }
+            pastRecurrences.add(new PastRecurrence(entry.getKey(), keyTime, entry.getValue(), session));
+        }
+
+        LocalTime startTime;
+        if (!pastRecurrences.isEmpty()) {
+            startTime = pastRecurrences.stream()
+                    .max(Comparator.comparing(pastRecurrence -> pastRecurrence.keyTime().toInstant()))
+                    .orElseThrow()
+                    .keyTime().atZoneSameInstant(SYDNEY).toLocalTime();
+        } else if (eventData.getStartDate() != null) {
+            startTime = sydneyDateTime(eventData.getStartDate()).toLocalTime();
+        } else {
+            return Result.held(HoldReason.INVALID_DATA, "no pastRecurrences and no eventData.startDate");
+        }
+
+        Map<String, Timestamp> recurrencesByKey = new HashMap<>();
+        List<Timestamp> allRecurrences = recurrenceData.getAllRecurrences() == null
+                ? List.of() : recurrenceData.getAllRecurrences();
+        for (Timestamp recurrence : allRecurrences) {
+            recurrencesByKey.put(TimeUtils.getTimestampStringFromTimezone(recurrence, SYDNEY), recurrence);
+        }
+
+        Map<String, RecurrenceDate> dates = new HashMap<>();
+        for (PastRecurrence pastRecurrence : pastRecurrences) {
+            Timestamp recurrence = recurrencesByKey.remove(pastRecurrence.key());
+            LocalDate date;
+            if (recurrence != null) {
+                date = intendedDate(recurrence, startTime);
+            } else if (pastRecurrence.session().startDate() != null) {
+                date = sydneyDateTime(pastRecurrence.session().startDate()).toLocalDate();
+            } else {
+                return Result.held(HoldReason.INVALID_DATA, "no start for event " + pastRecurrence.eventId());
+            }
+            RecurrenceDateStatus status = pastRecurrence.session().location() == SessionLocation.DELETED
+                    ? RecurrenceDateStatus.CANCELLED : RecurrenceDateStatus.CREATED;
+            RecurrenceDate previous = dates.put(date.toString(), RecurrenceDate.builder()
+                    .status(status).eventId(pastRecurrence.eventId()).build());
+            if (previous != null) {
+                return Result.held(HoldReason.TWO_SESSIONS_ON_ONE_DATE,
+                        date + ": " + previous.getEventId() + " and " + pastRecurrence.eventId());
+            }
+        }
+
+        Map<String, RecurrenceDate> uncreatedDates = new HashMap<>();
+        for (Timestamp recurrence : recurrencesByKey.values()) {
+            String date = intendedDate(recurrence, startTime).toString();
+            if (dates.containsKey(date)) {
+                continue;
+            }
+            LocalDate oldCreateDate = sydneyDateTime(recurrence).toLocalDate()
+                    .minusDays(recurrenceData.getCreateDaysBefore());
+            boolean missedByOldCron = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled())
+                    && oldCreateDate.isBefore(today);
+            RecurrenceDate previous = uncreatedDates.put(date, RecurrenceDate.builder()
+                    .status(missedByOldCron ? RecurrenceDateStatus.CANCELLED : RecurrenceDateStatus.SCHEDULED)
+                    .build());
+            if (previous != null) {
+                return Result.held(HoldReason.INVALID_DATA, "two allRecurrences entries on " + date);
+            }
+        }
+        dates.putAll(uncreatedDates);
+
+        TreeSet<String> sortedDates = new TreeSet<>(dates.keySet());
+        return Result.converted(RecurrenceSchedule.builder()
+                .dates(dates)
+                .startTime(startTime.toString())
+                .timeZone(SYDNEY.getId())
+                .createDaysBefore(recurrenceData.getCreateDaysBefore())
+                .reservedSlots(recurrenceData.getReservedSlots() == null
+                        ? new ArrayList<>() : new ArrayList<>(recurrenceData.getReservedSlots()))
+                .version(FIRST_VERSION)
+                .lastPattern(RecurrencePattern.builder()
+                        .frequency(recurrenceData.getFrequency())
+                        .startDate(sortedDates.isEmpty() ? null : sortedDates.first())
+                        .endDate(sortedDates.isEmpty() ? null : sortedDates.last())
+                        .build())
+                .build());
+    }
+
+    static boolean isInDaylightSavingState(String location) {
+        if (location == null) {
+            return false;
+        }
+        Matcher matcher = AUSTRALIAN_STATE.matcher(location);
+        return matcher.find() && DAYLIGHT_SAVING_STATES.contains(matcher.group(1));
+    }
+
+    /**
+     * The Sydney date the organiser meant for an instant. The old rule steps instants in UTC, so a
+     * daylight saving change shifts the Sydney time by one hour, and near midnight also the date.
+     */
+    static LocalDate intendedDate(Timestamp recurrence, LocalTime startTime) {
+        LocalDateTime local = sydneyDateTime(recurrence);
+        LocalDate date = local.toLocalDate();
+        for (LocalDate neighbour : List.of(date.minusDays(1), date.plusDays(1))) {
+            Duration shift = Duration.between(LocalDateTime.of(neighbour, startTime), local).abs();
+            if (shift.compareTo(DAYLIGHT_SAVING_SHIFT) <= 0) {
+                return neighbour;
+            }
+        }
+        return date;
+    }
+
+    private static LocalDateTime sydneyDateTime(Timestamp timestamp) {
+        return timestamp.toSqlTimestamp().toInstant().atZone(SYDNEY).toLocalDateTime();
+    }
+
+    private record PastRecurrence(String key, OffsetDateTime keyTime, String eventId, Session session) {
+    }
+}
