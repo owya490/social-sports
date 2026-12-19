@@ -1,10 +1,12 @@
 package com.functions.events.repositories;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import org.junit.Test;
 
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.ReservedSlot;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
 import com.google.cloud.firestore.FieldValue;
 
@@ -53,6 +56,14 @@ public class RecurrenceSeriesRepositoryTest {
     @Test
     public void writeRejectsModelObjectsThatStayMutable() {
         assertInvalidFields(Map.of("ticketTypes", List.of(new EventTicketType())), Map.of());
+    }
+
+    @Test
+    public void writeDropsNullReservedSlots() {
+        ReservedSlot slot = new ReservedSlot("player@example.com", "Player", 2);
+        SeriesWrite write = new SeriesWrite(SCHEDULE.toBuilder().reservedSlots(Arrays.asList(null, slot)).build(),
+                Instant.EPOCH, Map.of(), Map.of());
+        assertEquals(List.of(slot), write.schedule().getReservedSlots());
     }
 
     private static void assertInvalidFields(Map<String, Object> eventData, Map<String, Object> recurrenceData) {
