@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import org.junit.Test;
 
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.NewRecurrenceData;
@@ -76,6 +77,31 @@ public class UpdateRecurrenceTemplateHandlerTest {
         };
 
         handler.handle(new UpdateRecurrenceTemplateRequest("missing", null, new NewRecurrenceData()),
+                AuthContext.authenticated("organiser-1"));
+    }
+
+    @Test(expected = RecurrenceTemplateConflictException.class)
+    public void rejectsUpdateWhenSecondStoredCopyHasSchedule() {
+        DocumentSnapshot first = mock(DocumentSnapshot.class);
+        when(first.getString("eventData.organiserId")).thenReturn("organiser-1");
+        when(first.getData()).thenReturn(Map.of());
+        DocumentSnapshot second = mock(DocumentSnapshot.class);
+        when(second.getData()).thenReturn(Map.of("schedule", Map.of("version", 1)));
+
+        UpdateRecurrenceTemplateHandler handler = new UpdateRecurrenceTemplateHandler() {
+            @Override
+            protected List<DocumentSnapshot> find(String ignored) {
+                return List.of(first, second);
+            }
+
+            @Override
+            protected Optional<String> update(UpdateRecurrenceTemplateRequest ignored,
+                    RecurrenceTemplate ignoredExistingTemplate) {
+                throw new AssertionError("A converted series must not be updated");
+            }
+        };
+
+        handler.handle(new UpdateRecurrenceTemplateRequest("template-1", null, new NewRecurrenceData()),
                 AuthContext.authenticated("organiser-1"));
     }
 

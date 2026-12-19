@@ -273,6 +273,28 @@ public class RecurringEventsIntegrationTest {
     }
 
     @Test
+    public void cronKeepsScheduleWhenItMovesAConvertedSeriesToInactive() throws Exception {
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        String activePath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String inactivePath = "RecurringEvents/InActive/Private/" + TEMPLATE_ID;
+        var schedule = Map.of("version", 1L, "dates", Map.of("2026-09-01", Map.of("status", "CANCELLED")));
+        db.document(activePath).update("schedule", schedule).get();
+
+        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
+                SECOND_CREATION_DAY.plusDays(1)));
+
+        Map<String, Object> moved = doc(inactivePath);
+        assertEquals(schedule, moved.get("schedule"));
+        assertFalse(db.document(activePath).get().get().exists());
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(moved, doc(inactivePath));
+        assertFalse(db.document(activePath).get().get().exists());
+    }
+
+    @Test
     public void reservedSlotsAreCappedToGeneralAdmissionVacancy() throws Exception {
         seedOrganiser();
         NewEventData eventData = eventData(true);

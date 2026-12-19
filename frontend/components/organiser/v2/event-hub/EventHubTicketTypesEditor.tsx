@@ -253,7 +253,7 @@ export function EventHubTicketTypesEditor({
       {error ? <p className="text-sm text-danger font-sans">{error}</p> : null}
 
       <EventTicketTypeFormDialog
-        open={dialogOpen}
+        open={dialogOpen && isActive}
         onClose={() => {
           setDialogOpen(false);
           setEditingId(null);

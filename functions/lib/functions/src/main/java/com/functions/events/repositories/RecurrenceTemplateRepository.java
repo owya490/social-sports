@@ -23,35 +23,26 @@ public class RecurrenceTemplateRepository {
 
 
     public static Optional<RecurrenceTemplate> getRecurrenceTemplate(String recurrenceTemplateId) {
-        for (boolean isActive : List.of(true, false)) {
-            for (boolean isPrivate : List.of(true, false)) {
-                DocumentReference recurrenceTemplateDocRef = getRecurrenceTemplateDocRef(
-                        recurrenceTemplateId, isActive, isPrivate);
-                try {
-                    DocumentSnapshot snapshot = recurrenceTemplateDocRef.get().get();
-                    if (snapshot.exists()) {
-                        return Optional.ofNullable(snapshot.toObject(RecurrenceTemplate.class));
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while loading recurrence template "
-                            + recurrenceTemplateId, e);
-                } catch (ExecutionException e) {
-                    throw new IllegalStateException("Failed to load recurrence template "
-                            + recurrenceTemplateId, e);
+        for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {
+            try {
+                DocumentSnapshot snapshot = ref.get().get();
+                if (snapshot.exists()) {
+                    return Optional.ofNullable(snapshot.toObject(RecurrenceTemplate.class));
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while loading recurrence template "
+                        + recurrenceTemplateId, e);
+            } catch (ExecutionException e) {
+                throw new IllegalStateException("Failed to load recurrence template "
+                        + recurrenceTemplateId, e);
             }
         }
         return Optional.empty();
     }
 
     public static List<DocumentSnapshot> getRecurrenceTemplateSnapshots(String recurrenceTemplateId) {
-        List<DocumentReference> refs = new ArrayList<>();
-        for (boolean isActive : List.of(true, false)) {
-            for (boolean isPrivate : List.of(true, false)) {
-                refs.add(getRecurrenceTemplateDocRef(recurrenceTemplateId, isActive, isPrivate));
-            }
-        }
+        List<DocumentReference> refs = getRecurrenceTemplateRefs(recurrenceTemplateId);
         try {
             return FirebaseService.getFirestore().getAll(refs.toArray(DocumentReference[]::new)).get()
                     .stream().filter(DocumentSnapshot::exists).toList();
@@ -64,16 +55,12 @@ public class RecurrenceTemplateRepository {
         }
     }
 
-    public static Optional<RecurrenceTemplate> getRecurrenceTemplateInTransaction(
+    public static Optional<DocumentSnapshot> getRecurrenceTemplateSnapshotInTransaction(
             String recurrenceTemplateId, Transaction transaction) throws Exception {
-        for (boolean isActive : List.of(true, false)) {
-            for (boolean isPrivate : List.of(true, false)) {
-                DocumentReference recurrenceTemplateDocRef = getRecurrenceTemplateDocRef(
-                        recurrenceTemplateId, isActive, isPrivate);
-                DocumentSnapshot snapshot = transaction.get(recurrenceTemplateDocRef).get();
-                if (snapshot.exists()) {
-                    return Optional.ofNullable(snapshot.toObject(RecurrenceTemplate.class));
-                }
+        for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {
+            DocumentSnapshot snapshot = transaction.get(ref).get();
+            if (snapshot.exists()) {
+                return Optional.of(snapshot);
             }
         }
         return Optional.empty();
@@ -81,14 +68,10 @@ public class RecurrenceTemplateRepository {
 
     public static List<DocumentReference> findRecurrenceTemplateRefs(String recurrenceTemplateId, Transaction transaction) throws Exception {
         List<DocumentReference> refs = new ArrayList<>();
-        for (boolean isActive : List.of(true, false)) {
-            for (boolean isPrivate : List.of(true, false)) {
-                DocumentReference recurrenceTemplateDocRef = getRecurrenceTemplateDocRef(
-                        recurrenceTemplateId, isActive, isPrivate);
-                DocumentSnapshot snapshot = transaction.get(recurrenceTemplateDocRef).get();
-                if (snapshot.exists()) {
-                    refs.add(recurrenceTemplateDocRef);
-                }
+        for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {
+            DocumentSnapshot snapshot = transaction.get(ref).get();
+            if (snapshot.exists()) {
+                refs.add(ref);
             }
         }
         return refs;
@@ -212,7 +195,15 @@ public class RecurrenceTemplateRepository {
                 .document();
     }
 
-    private static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
+    private static List<DocumentReference> getRecurrenceTemplateRefs(String recurrenceTemplateId) {
+        return List.of(
+                getRecurrenceTemplateDocRef(recurrenceTemplateId, true, true),
+                getRecurrenceTemplateDocRef(recurrenceTemplateId, true, false),
+                getRecurrenceTemplateDocRef(recurrenceTemplateId, false, true),
+                getRecurrenceTemplateDocRef(recurrenceTemplateId, false, false));
+    }
+
+    public static DocumentReference getRecurrenceTemplateDocRef(String recurrenceTemplateId, boolean isActive, boolean isPrivate) {
         Firestore db = FirebaseService.getFirestore();
         return db.collection(RECURRING_EVENTS)
                 .document(isActive ? ACTIVE : INACTIVE)
