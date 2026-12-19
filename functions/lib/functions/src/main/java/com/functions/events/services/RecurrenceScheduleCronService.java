@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
+import javax.annotation.Nullable;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,9 +59,16 @@ public class RecurrenceScheduleCronService {
     private static final int MAX_ATTEMPTS_PER_SERIES = 1000;
 
     private final Clock clock;
+    @Nullable
+    private final LocalDate cutoverDate;
 
-    public RecurrenceScheduleCronService(Clock clock) {
+    /**
+     * @param cutoverDate the first Sydney date on which the old cron no longer runs. Conversion needs it;
+     *                    a caller that only runs converted series may pass null.
+     */
+    public RecurrenceScheduleCronService(Clock clock, @Nullable LocalDate cutoverDate) {
         this.clock = clock;
+        this.cutoverDate = cutoverDate;
     }
 
     public record RunResult(List<String> createdEventIds, List<String> heldSeriesIds, List<String> failedSeriesIds,
@@ -125,7 +134,7 @@ public class RecurrenceScheduleCronService {
         boolean converted = false;
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
             Attempt attempt = FirebaseService.createFirestoreTransaction(
-                    transaction -> attempt(seriesId, today, now, eventIdByDate, transaction));
+                    transaction -> attempt(seriesId, today, cutoverDate, now, eventIdByDate, transaction));
             switch (attempt.outcome()) {
                 case NOT_FOUND -> {
                     logger.warn("Series {} not found; skipping", seriesId);
@@ -218,7 +227,7 @@ public class RecurrenceScheduleCronService {
      * One transaction. Reads everything first, then does one step: convert the series, create its
      * earliest due date, or, when nothing is due, bring the series up to date.
      */
-    private static Attempt attempt(String seriesId, LocalDate today, Instant now, Map<String, String> eventIdByDate,
+    private static Attempt attempt(String seriesId, LocalDate today, @Nullable LocalDate cutoverDate, Instant now, Map<String, String> eventIdByDate,
             Transaction transaction) throws Exception {
         List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(seriesId, transaction);
         if (copies.isEmpty()) {
@@ -242,6 +251,9 @@ public class RecurrenceScheduleCronService {
 
         RecurrenceSchedule schedule = copy.schedule();
         if (schedule == null) {
+            if (cutoverDate == null) {
+                throw new IllegalStateException("Series " + seriesId + " needs conversion but no cutover date is set");
+            }
             // The conversion commits on its own. If it shared a transaction with a creation that fails, the
             // next day's conversion would see the date as missed by the old cron and cancel it.
             Set<String> pastEventIds = new HashSet<>();
@@ -251,7 +263,7 @@ public class RecurrenceScheduleCronService {
             }
             RecurrenceScheduleConversion.Result result = RecurrenceScheduleConversion.convert(List.of(template),
                     sessionLocations(EventsRepository.getStoredEventsInTransaction(pastEventIds, transaction)),
-                    today);
+                    cutoverDate);
             if (result.isHeld()) {
                 return Attempt.held(result.holdReason(), result.holdDetail());
             }
