@@ -24,7 +24,7 @@ export type SeriesSession = {
 
 /**
  * - `scheduled`: the cron creates the session on its create date.
- * - `notCreated`: the registration deadline passed before a session was created.
+ * - `notCreated`: the session ended before the cron could create it.
  * - `created`: the session exists.
  * - `cancelled`: cancelled before a session existed.
  * - `deleted`: the session was deleted, which cannot be undone.
@@ -43,20 +43,20 @@ export type SeriesDateEntry = {
   sessionDate: RecurrenceDateKey | null;
 };
 
-function registrationDeadline(
+function sessionEnd(
   date: RecurrenceDateKey,
   schedule: RecurrenceSchedule,
-  registrationDeadlineBeforeStartMs: number
+  sessionDurationMs: number
 ): Date {
   const start = sessionStartInstant(date, schedule.startTime, schedule.timeZone);
-  return new Date(start.getTime() - registrationDeadlineBeforeStartMs);
+  return new Date(start.getTime() + sessionDurationMs);
 }
 
 function seriesDateKind(
   date: RecurrenceDateKey,
   value: RecurrenceDate,
   schedule: RecurrenceSchedule,
-  registrationDeadlineBeforeStartMs: number,
+  sessionDurationMs: number,
   now: Date
 ): SeriesDateKind {
   switch (value.status) {
@@ -65,7 +65,7 @@ function seriesDateKind(
     case RecurrenceDateStatus.CANCELLED:
       return value.eventId ? "deleted" : "cancelled";
     default:
-      return registrationDeadline(date, schedule, registrationDeadlineBeforeStartMs).getTime() <= now.getTime()
+      return sessionEnd(date, schedule, sessionDurationMs).getTime() <= now.getTime()
         ? "notCreated"
         : "scheduled";
   }
@@ -74,20 +74,21 @@ function seriesDateKind(
 export function buildSeriesDateEntries(
   schedule: RecurrenceSchedule,
   sessions: SeriesSession[],
-  registrationDeadlineBeforeStartMs: number,
+  sessionDurationMs: number,
   now: Date
 ): SeriesDateEntry[] {
   const sessionsById = new Map(sessions.map((session) => [session.eventId, session]));
   return Object.entries(schedule.dates)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([date, value]) => {
-      const kind = seriesDateKind(date, value, schedule, registrationDeadlineBeforeStartMs, now);
+      const kind = seriesDateKind(date, value, schedule, sessionDurationMs, now);
       const eventId = value.eventId ?? null;
       const session = kind === "created" && eventId ? (sessionsById.get(eventId) ?? null) : null;
       const sessionDate = session ? dateKeyInTimeZone(session.start, schedule.timeZone) : null;
       const canUndoCancel =
         kind === "cancelled" &&
-        registrationDeadline(date, schedule, registrationDeadlineBeforeStartMs).getTime() > now.getTime();
+        date >= dateKeyInTimeZone(now, schedule.timeZone) &&
+        sessionEnd(date, schedule, sessionDurationMs).getTime() > now.getTime();
       return { date, kind, eventId, session, sessionDate: sessionDate !== date ? sessionDate : null, canUndoCancel };
     });
 }
@@ -170,9 +171,9 @@ export type SeriesScheduleDiffInput = {
   patternFromDate?: RecurrenceDateKey;
   recurrenceEnabled: boolean;
   /**
-   * How long before its start each session closes registration, as on the series base event.
+   * Each session has the same duration as the base event.
    */
-  registrationDeadlineBeforeStartMs: number;
+  sessionDurationMs: number;
   now: Date;
 };
 
@@ -186,7 +187,7 @@ export function diffSeriesSchedule({
   patternDates,
   patternFromDate,
   recurrenceEnabled,
-  registrationDeadlineBeforeStartMs,
+  sessionDurationMs,
   now,
 }: SeriesScheduleDiffInput): SeriesScheduleDiff {
   const keys = [...new Set([...Object.keys(before.dates), ...Object.keys(after.dates)])].sort();
@@ -202,7 +203,7 @@ export function diffSeriesSchedule({
         date,
         createDaysBefore: after.createDaysBefore,
         recurrenceEnabled,
-        registrationDeadline: registrationDeadline(date, after, registrationDeadlineBeforeStartMs),
+        sessionEnd: sessionEnd(date, after, sessionDurationMs),
         now,
       });
     })

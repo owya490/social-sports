@@ -24,7 +24,7 @@ export type SeriesScheduleCalendarProps = {
    * The month to show, formatted as YYYY-MM.
    */
   month: string;
-  registrationDeadlineBeforeStartMs: number;
+  sessionDurationMs: number;
   now: Date;
   readOnly?: boolean;
   onPrevMonth: () => void;
@@ -155,7 +155,7 @@ export function SeriesScheduleCalendar({
   schedule,
   sessions,
   month,
-  registrationDeadlineBeforeStartMs,
+  sessionDurationMs,
   now,
   readOnly = false,
   onPrevMonth,
@@ -166,7 +166,7 @@ export function SeriesScheduleCalendar({
   onDeleteSession,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
-  const entries = buildSeriesDateEntries(schedule, sessions, registrationDeadlineBeforeStartMs, now);
+  const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
   const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]));
   const monthEntries = entries.filter((entry) => entry.date.startsWith(`${month}-`));
   const gridDates = monthGridDates(month);

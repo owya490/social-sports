@@ -59,6 +59,7 @@ describe("SeriesSaveDiff", () => {
     after: schedule,
     recurrenceEnabled: true,
     paused: false,
+    sessionDurationMs: 2 * 60 * 60 * 1000,
     registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
     // Sydney has reached 3 March, so a 9 March date is due even though it is still 2 March in UTC.
     now: new Date("2027-03-02T23:00:00Z"),
@@ -95,16 +96,19 @@ describe("SeriesSaveDiff", () => {
 
     expect(dateRow(markup, "2027-03-03")).toContain("Wednesday 3 March 2027");
     expect(dateRow(markup, "2027-03-03")).not.toContain(opensImmediately);
+    if (recurrenceEnabled) {
+      expect(dateRow(markup, "2027-03-03")).toContain("Created immediately, registration closed");
+    }
   });
 
   it("lists unchanged dates that open on save when the lead time grows", () => {
     const after = { ...schedule, createDaysBefore: 12 };
     const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
 
-    const alsoOpens =
-      markup.match(/<section aria-label="Also opens for booking when you save">.*?<\/section>/)?.[0] ?? "";
-    expect(dateRow(alsoOpens, "2027-03-15")).toContain("Monday 15 March 2027");
-    expect(dateRow(alsoOpens, "2027-03-15")).toContain(opensImmediately);
+    const alsoCreated =
+      markup.match(/<section aria-label="Also created when you save">.*?<\/section>/)?.[0] ?? "";
+    expect(dateRow(alsoCreated, "2027-03-15")).toContain("Monday 15 March 2027");
+    expect(dateRow(alsoCreated, "2027-03-15")).toContain(opensImmediately);
     expect(markup).not.toContain('aria-label="Dates added"');
     expect(markup).toContain("Sessions are created 12 days before instead of 6.");
   });

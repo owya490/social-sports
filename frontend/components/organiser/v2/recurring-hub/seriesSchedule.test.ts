@@ -63,10 +63,10 @@ describe("buildSeriesDateEntries", () => {
   });
 
   it.each([
-    ["2027-03-02T23:00:00Z", "notCreated"],
-    ["2027-03-02T22:30:00Z", "notCreated"],
-    ["2027-03-02T22:29:00Z", "scheduled"],
-  ])("marks a date %s as %s for a 09:30 Sydney deadline", (instant, kind) => {
+    ["2027-03-03T01:00:00Z", "notCreated"],
+    ["2027-03-03T00:30:00Z", "notCreated"],
+    ["2027-03-03T00:29:00Z", "scheduled"],
+  ])("marks a date %s as %s for a 11:30 Sydney end time", (instant, kind) => {
     const entries = buildSeriesDateEntries(
       schedule({ "2027-03-03": scheduled }, { startTime: "10:30" }),
       [],
@@ -77,7 +77,7 @@ describe("buildSeriesDateEntries", () => {
     expect(entries[0].kind).toBe(kind);
   });
 
-  it("uses the series time zone for deadlines and moved sessions", () => {
+  it("uses the series time zone for end times and moved sessions", () => {
     const sessions = [
       { eventId: "event-1" as EventId, name: "Badminton", start: new Date("2027-03-01T11:00:00Z") },
       { eventId: "event-2" as EventId, name: "Badminton", start: new Date("2027-03-09T11:00:00Z") },
@@ -139,7 +139,7 @@ describe("diffSeriesSchedule", () => {
     before,
     after: before,
     recurrenceEnabled: true,
-    registrationDeadlineBeforeStartMs: oneHourMs,
+    sessionDurationMs: oneHourMs,
     now,
     ...overrides,
   });
@@ -178,9 +178,9 @@ describe("diffSeriesSchedule", () => {
     expect(diff.createdImmediately.size).toBe(0);
   });
 
-  it("shows existing dates due after a lead-time increase and skips expired dates", () => {
+  it("includes an ongoing session after a lead-time increase and skips ended dates", () => {
     const after = schedule(
-      { "2027-03-03": scheduled, "2027-03-08": scheduled, "2027-03-15": scheduled },
+      { "2027-03-02": scheduled, "2027-03-03": scheduled, "2027-03-08": scheduled, "2027-03-15": scheduled },
       {
         createDaysBefore: 12,
         startTime: "09:30",
@@ -189,7 +189,7 @@ describe("diffSeriesSchedule", () => {
 
     const diff = diffSeriesSchedule(input({ before: { ...after, createDaysBefore: 6, startTime: "19:00" }, after }));
 
-    expect([...diff.createdImmediately]).toEqual(["2027-03-08", "2027-03-15"]);
+    expect([...diff.createdImmediately]).toEqual(["2027-03-03", "2027-03-08", "2027-03-15"]);
     expect(diff.startTimeChanged).toBe(true);
     expect(diff.hasChanges).toBe(true);
   });
