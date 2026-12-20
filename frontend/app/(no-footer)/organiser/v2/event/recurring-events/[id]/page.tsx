@@ -61,6 +61,7 @@ export default function OrganiserRecurringHubV2Page() {
   const [section, setSection] = useState<RecurringHubSection>("Details");
   const [sectionReady, setSectionReady] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [readOnly, setReadOnly] = useState(false);
   const [updatingRecurrenceData, setUpdatingRecurrenceData] = useState(false);
 
   const [eventName, setEventName] = useState("");
@@ -112,6 +113,7 @@ export default function OrganiserRecurringHubV2Page() {
         if (!isActive) return;
 
         const { eventData, recurrenceData } = template;
+        setReadOnly(Object.prototype.hasOwnProperty.call(template, "schedule"));
         setEventName(eventData.name);
         setEventStartDate(eventData.startDate);
         setEventEndDate(eventData.endDate);
@@ -183,6 +185,8 @@ export default function OrganiserRecurringHubV2Page() {
   };
 
   const submitNewRecurrenceData = async () => {
+    if (readOnly) return;
+
     const requestId = recurrenceSaveNoticeRequestRef.current + 1;
     recurrenceSaveNoticeRequestRef.current = requestId;
     setUpdatingRecurrenceData(true);
@@ -193,6 +197,7 @@ export default function OrganiserRecurringHubV2Page() {
       setFrequency(newRecurrenceData.frequency);
       try {
         const template = await getRecurrenceTemplate(recurrenceTemplateId);
+        setReadOnly(Object.prototype.hasOwnProperty.call(template, "schedule"));
         const ended = calculateRecurrenceEnded(template);
         setSeriesState({ isActive: template.eventData.isActive, statusAvailable: true });
         setRecurrenceEnded(ended);
@@ -237,6 +242,11 @@ export default function OrganiserRecurringHubV2Page() {
           sectionReady ? "opacity-100" : "opacity-0"
         }`}
       >
+        {readOnly && (
+          <p role="status" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            This series is being updated. Refresh in a few minutes.
+          </p>
+        )}
         {section === "Details" && (
           <EventHubListing
             loading={loading}
@@ -254,7 +264,7 @@ export default function OrganiserRecurringHubV2Page() {
             eventEventLink={eventEventLink}
             eventImage={eventImage}
             eventThumbnail={eventThumbnail}
-            isActive={seriesState.isActive}
+            isActive={seriesState.isActive && !readOnly}
             isPrivate={eventIsPrivate}
             eventTicketTypes={eventTicketTypes}
             eventPromos={eventPromos}
@@ -320,6 +330,7 @@ export default function OrganiserRecurringHubV2Page() {
         {section === "Recurrence" && (
           <RecurringHubRecurrence
             loading={loading}
+            readOnly={readOnly}
             updating={updatingRecurrenceData}
             newRecurrenceData={newRecurrenceData}
             originalRecurrenceData={originalRecurrenceData}
@@ -334,6 +345,7 @@ export default function OrganiserRecurringHubV2Page() {
         {section === "Settings" && (
           <RecurringHubSettings
             loading={loading}
+            readOnly={readOnly}
             recurrenceTemplateId={recurrenceTemplateId}
             paused={eventPaused}
             setPaused={setEventPaused}
