@@ -249,12 +249,13 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
     }
 
     @Test
-    public void updateKeepsACallerEndAndDeadlineAndProjectsWithTheirOffset() throws Exception {
+    public void updateProjectsWithTheEditedDurationEvenWhenRegistrationHasClosed() throws Exception {
+        Instant duringSession = Instant.parse("2027-01-11T10:00:00Z");
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true, false)).get();
 
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = RecurrenceSeriesRepository.readAllCopies(SERIES_ID, transaction).get(0);
-            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, NOW, Map.of(
+            RecurrenceSeriesRepository.update(copy, new SeriesWrite(NEW_SCHEDULE, duringSession, Map.of(
                     "endDate", Timestamp.parseTimestamp("2027-01-04T11:00:00Z"),
                     "registrationDeadline", Timestamp.parseTimestamp("2027-01-04T07:30:00Z")), Map.of()), transaction);
             return null;
@@ -264,10 +265,9 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.startDate"));
         assertEquals(Timestamp.parseTimestamp("2027-01-04T11:00:00Z"), snapshot.get("eventData.endDate"));
         assertEquals(Timestamp.parseTimestamp("2027-01-04T07:30:00Z"), snapshot.get("eventData.registrationDeadline"));
-        // With the stored one-hour deadline, 11 January would already be closed at NOW.
-        assertEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ZERO, NOW).allRecurrences(),
+        assertEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ofMinutes(210), duringSession).allRecurrences(),
                 snapshot.get("recurrenceData.allRecurrences"));
-        assertNotEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ofHours(-1), NOW).allRecurrences(),
+        assertNotEquals(OldFieldProjection.project(NEW_SCHEDULE, Duration.ofMinutes(90), duringSession).allRecurrences(),
                 snapshot.get("recurrenceData.allRecurrences"));
     }
 
@@ -306,7 +306,7 @@ public class RecurrenceSeriesRepositoryIntegrationTest {
         assertTrue(snapshot.exists());
         RecurrenceSchedule schedule = snapshot.get("schedule", RecurrenceSchedule.class);
         assertEquals(NEW_SCHEDULE, schedule);
-        OldFields projected = OldFieldProjection.project(schedule, Duration.ofHours(-1), NOW);
+        OldFields projected = OldFieldProjection.project(schedule, Duration.ofMinutes(90), NOW);
         assertEquals(projected.allRecurrences(), snapshot.get("recurrenceData.allRecurrences"));
         assertEquals(projected.pastRecurrences(), snapshot.get("recurrenceData.pastRecurrences"));
         assertEquals(5L, snapshot.get("recurrenceData.createDaysBefore"));

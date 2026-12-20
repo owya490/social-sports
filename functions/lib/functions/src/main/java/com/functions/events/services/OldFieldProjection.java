@@ -31,10 +31,10 @@ public final class OldFieldProjection {
     }
 
     /**
-     * @param registrationDeadlineOffset see {@link RecurrenceScheduleTimes#registrationDeadlineOffset}
-     * @param now                        expired dates are left out as of this instant
+     * @param duration elapsed time from the start to the end of the base event
+     * @param now omit uncreated sessions that have ended by this instant
      */
-    public static OldFields project(RecurrenceSchedule schedule, Duration registrationDeadlineOffset, Instant now) {
+    public static OldFields project(RecurrenceSchedule schedule, Duration duration, Instant now) {
         List<Timestamp> allRecurrences = new ArrayList<>();
         Map<String, String> pastRecurrences = new HashMap<>();
         for (Map.Entry<String, RecurrenceDate> entry : new TreeMap<>(schedule.getDates()).entrySet()) {
@@ -50,7 +50,7 @@ public final class OldFieldProjection {
                 pastRecurrences.put(TimeUtils.getTimestampStringFromTimezone(start, OLD_KEY_ZONE),
                         recurrenceDate.getEventId());
             } else if (recurrenceDate.getStatus() == RecurrenceDateStatus.SCHEDULED
-                    && !RecurrenceScheduleTimes.isExpired(schedule, date, registrationDeadlineOffset, now)) {
+                    && !RecurrenceScheduleTimes.isExpired(schedule, date, duration, now)) {
                 allRecurrences.add(start);
             }
         }

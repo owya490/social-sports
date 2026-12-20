@@ -403,7 +403,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     @Test
     public void createsEveryDueDateAndMovesTheSeriesToInactiveWhenNoDateCanStillBeCreated() throws Exception {
         seedOrganiser();
-        // createDaysBefore 7: both create dates have come and both deadlines are ahead, so both are due.
+        // createDaysBefore 7: both create dates have come and neither session has ended, so both are due.
         seedConvertedSeries(true, 7, Map.of(FIRST_DATE, scheduled(), SECOND_DATE, scheduled()),
                 LocalDate.of(2026, 8, 17));
 
@@ -461,15 +461,14 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
-    public void aDateExpiredBeforeItsCreateDateLogsAWarningAndKeepsTheSeriesActiveUntilThen() throws Exception {
+    public void sessionEndingAtCreationMidnightWarnsAndMovesInactiveTheNextDay() throws Exception {
         seedOrganiser();
-        // Starts 00:30 on 1 September with createDaysBefore 0; registration closes at 23:30 the day before.
         RecurrenceSchedule schedule = RecurrenceSchedule.builder()
-                .dates(new HashMap<>(Map.of(SECOND_DATE, scheduled()))).startTime("00:30")
+                .dates(new HashMap<>(Map.of(SECOND_DATE, scheduled()))).startTime("00:00")
                 .timeZone("Australia/Sydney").createDaysBefore(0).version(1L).build();
         NewEventData eventData = eventData(false);
-        eventData.setStartDate(timestamp("2026-08-24T14:30:00Z"));
-        eventData.setEndDate(timestamp("2026-08-24T16:30:00Z"));
+        eventData.setStartDate(timestamp("2026-08-24T14:00:00Z"));
+        eventData.setEndDate(timestamp("2026-08-24T14:00:00Z"));
         eventData.setRegistrationDeadline(timestamp("2026-08-24T13:30:00Z"));
         seedSeries(true, eventData, schedule, LocalDate.of(2026, 8, 20));
 
@@ -479,6 +478,30 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals(List.of(), logs(Level.SEVERE));
         assertEquals(1, logs(Level.WARNING).stream().filter(log -> log.contains("was never created")).count());
         assertTrue(collectionIds("Events/Active/Public").isEmpty());
+    }
+
+    @Test
+    public void createsOnceAfterRegistrationClosesAndKeepsTheDeadline() throws Exception {
+        seedOrganiser();
+        // Registration closes an hour before the session starts and 30 minutes before the cron runs.
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder()
+                .dates(new HashMap<>(Map.of(SECOND_DATE, scheduled()))).startTime("00:30")
+                .timeZone("Australia/Sydney").createDaysBefore(0).version(1L).build();
+        NewEventData eventData = eventData(false);
+        eventData.setStartDate(timestamp("2026-08-24T14:30:00Z"));
+        eventData.setEndDate(timestamp("2026-08-24T16:30:00Z"));
+        eventData.setRegistrationDeadline(timestamp("2026-08-24T13:30:00Z"));
+        seedSeries(true, eventData, schedule, LocalDate.of(2026, 8, 20));
+
+        RunResult result = cron(LocalDate.of(2026, 9, 1)).runAll();
+
+        assertEquals(1, result.createdEventIds().size());
+        Map<String, Object> created = doc("Events/Active/Public/" + result.createdEventIds().get(0));
+        assertEquals(timestamp("2026-08-31T13:30:00Z"), created.get("registrationDeadline"));
+        assertEquals(timestamp("2026-08-31T16:30:00Z"), created.get("endDate"));
+        assertTrue(cron(LocalDate.of(2026, 9, 1)).runAll().createdEventIds().isEmpty());
+        assertEquals(List.of(), logs(Level.SEVERE));
+        assertFalse(logs(Level.WARNING).stream().anyMatch(log -> log.contains("was never created")));
     }
 
     @Test
