@@ -31,7 +31,6 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
-import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 
 /**
@@ -125,6 +124,7 @@ public final class RecurrenceScheduleConversion {
 
         List<PastRecurrence> pastRecurrences = new ArrayList<>();
         Set<String> pastEventIds = new HashSet<>();
+        Set<Instant> pastStarts = new HashSet<>();
         Map<String, String> pastRecurrenceMap = recurrenceData.getPastRecurrences() == null
                 ? Map.of() : recurrenceData.getPastRecurrences();
         for (Map.Entry<String, String> entry : pastRecurrenceMap.entrySet()) {
@@ -141,6 +141,7 @@ public final class RecurrenceScheduleConversion {
             if (!pastEventIds.add(entry.getValue())) {
                 return Result.held(HoldReason.INVALID_DATA, "event " + entry.getValue() + " has more than one key");
             }
+            pastStarts.add(keyTime.toInstant());
             pastRecurrences.add(new PastRecurrence(entry.getKey(), keyTime.toInstant(), entry.getValue(), location));
         }
         pastRecurrences.sort(Comparator.comparing(PastRecurrence::keyInstant));
@@ -150,12 +151,19 @@ public final class RecurrenceScheduleConversion {
         ZoneOffset seriesOffset = SYDNEY.getRules().getOffset(seriesStart);
         LocalTime seriesUtcTime = seriesStart.atZone(ZoneOffset.UTC).toLocalTime();
         LocalTime startTime = seriesStart.atZone(SYDNEY).toLocalTime();
-        if (!pastRecurrences.isEmpty()) {
+        // An edit can leave only deleted sessions from before the current rule. Their dates stay
+        // cancelled, but their old time says nothing about when the new sessions should start.
+        LocalDate baseDate = seriesStart.atZone(SYDNEY).toLocalDate();
+        boolean onlyOldDeletions = pastRecurrences.stream().allMatch(past -> {
+            LocalDate date = past.keyInstant().atZone(SYDNEY).toLocalDate();
+            return past.location() == SessionLocation.DELETED && date.isBefore(baseDate) && date.isBefore(cutoverDate);
+        });
+        if (!pastRecurrences.isEmpty() && !onlyOldDeletions) {
             PastRecurrence latest = pastRecurrences.get(pastRecurrences.size() - 1);
             LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalTime();
-            // The old rule steps in UTC, so a daylight saving change alone keeps the UTC time of day.
-            boolean onlyDaylightSavingShift = latest.keyInstant().atZone(ZoneOffset.UTC).toLocalTime()
-                    .equals(seriesUtcTime);
+            // A session before the current base cannot establish daylight saving drift for this rule.
+            boolean onlyDaylightSavingShift = !latest.keyInstant().isBefore(seriesStart)
+                    && latest.keyInstant().atZone(ZoneOffset.UTC).toLocalTime().equals(seriesUtcTime);
             if (!latestStartTime.equals(startTime) && !onlyDaylightSavingShift) {
                 return Result.held(HoldReason.START_TIME_MISMATCH, "latest session " + latest.key() + " starts at "
                         + latestStartTime + ", series eventData.startDate starts at " + startTime
@@ -170,9 +178,8 @@ public final class RecurrenceScheduleConversion {
             startTime = latestStartTime;
         }
 
-        Set<String> allRecurrenceKeys = new HashSet<>();
+        TreeSet<Instant> ruleStarts = new TreeSet<>();
         List<Timestamp> uncreatedRecurrences = new ArrayList<>();
-        Set<String> pastRecurrenceKeys = pastRecurrenceMap.keySet();
         List<Timestamp> allRecurrences = recurrenceData.getAllRecurrences() == null
                 ? List.of() : recurrenceData.getAllRecurrences();
         for (Timestamp recurrence : allRecurrences) {
@@ -185,8 +192,7 @@ public final class RecurrenceScheduleConversion {
                 return Result.held(HoldReason.INVALID_DATA, "allRecurrences entry " + recurrenceInstant
                         + " is not at the UTC time of eventData.startDate " + seriesStart);
             }
-            String key = TimeUtils.getTimestampStringFromTimezone(recurrence, SYDNEY);
-            if (allRecurrenceKeys.add(key) && !pastRecurrenceKeys.contains(key)) {
+            if (ruleStarts.add(recurrenceInstant) && !pastStarts.contains(recurrenceInstant)) {
                 uncreatedRecurrences.add(recurrence);
             }
         }
@@ -195,7 +201,7 @@ public final class RecurrenceScheduleConversion {
         // that the organiser moved never frees the date it was created for.
         Map<String, PastRecurrence> sessionsByDate = new HashMap<>();
         for (PastRecurrence pastRecurrence : pastRecurrences) {
-            LocalDate sessionDate = allRecurrenceKeys.contains(pastRecurrence.key())
+            LocalDate sessionDate = ruleStarts.contains(pastRecurrence.keyInstant())
                     ? intendedDate(pastRecurrence.keyInstant(), seriesOffset)
                     : pastRecurrence.keyInstant().atZone(SYDNEY).toLocalDate();
             String date = sessionDate.toString();
@@ -231,7 +237,6 @@ public final class RecurrenceScheduleConversion {
                     .build());
         }
 
-        TreeSet<String> sortedDates = new TreeSet<>(dates.keySet());
         return Result.converted(RecurrenceSchedule.builder()
                 .dates(dates)
                 .startTime(startTime.format(START_TIME_FORMAT))
@@ -240,10 +245,10 @@ public final class RecurrenceScheduleConversion {
                 .reservedSlots(recurrenceData.getReservedSlots() == null
                         ? new ArrayList<>() : new ArrayList<>(recurrenceData.getReservedSlots()))
                 .version(FIRST_VERSION)
-                .lastPattern(sortedDates.isEmpty() ? null : RecurrencePattern.builder()
+                .lastPattern(ruleStarts.isEmpty() ? null : RecurrencePattern.builder()
                         .frequency(recurrenceData.getFrequency())
-                        .startDate(sortedDates.first())
-                        .endDate(sortedDates.last())
+                        .startDate(intendedDate(ruleStarts.first(), seriesOffset).toString())
+                        .endDate(intendedDate(ruleStarts.last(), seriesOffset).toString())
                         .build())
                 .build());
     }
