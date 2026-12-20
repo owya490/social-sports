@@ -138,11 +138,11 @@ public class OldNewComparisonTest {
     }
 
     @Test
-    public void skipsADateWithADeadlineAtMidnightOfItsCreateDate() {
+    public void createsADateEvenWhenRegistrationClosesAtCreation() {
         var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
         series.getEventData().setRegistrationDeadline(Timestamp.parseTimestamp("2027-03-26T13:00:00Z"));
 
-        diff(compare(series, MARCH_25, Map.of()), "2027-03-29", DiffType.EXPIRED_NOT_CREATED);
+        diff(compare(series, MARCH_25, Map.of()), "2027-03-29", DiffType.SAME);
     }
 
     @Test
@@ -187,6 +187,7 @@ public class OldNewComparisonTest {
         NewEventData event = new NewEventData();
         event.setLocation("Sydney NSW 2000, Australia");
         event.setStartDate(timestamps.get(0));
+        event.setEndDate(Timestamp.ofTimeSecondsAndNanos(timestamps.get(0).getSeconds() + 3600, 0));
         event.setRegistrationDeadline(timestamps.get(0));
         return RecurrenceTemplate.builder().eventData(event).recurrenceData(RecurrenceData.builder()
                 .frequency(frequency).createDaysBefore(2).recurrenceEnabled(enabled)

@@ -51,7 +51,7 @@ public final class OldNewComparison {
         MISSED_TO_CANCELLED,
         /** The date's create day is today and the old cron did not create it; the first new run does. */
         OPENS_AT_FIRST_RUN,
-        /** The old cron would create it, but its registration deadline is past on its create day. */
+        /** The old cron would create it, but it has ended by the start of its create day. */
         EXPIRED_NOT_CREATED,
         /** The old cron would create a second session for a date that already has one. */
         DUPLICATE_PREVENTED,
@@ -95,8 +95,7 @@ public final class OldNewComparison {
         RecurrenceData recurrenceData = legacy.getRecurrenceData();
         NewEventData eventData = legacy.getEventData();
         boolean enabled = active && Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
-        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
-                eventData.getRegistrationDeadline());
+        Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
         Integer monthlyAnchorDay = monthlyAnchorDay(legacy);
         Set<String> createdKeys = recurrenceData.getPastRecurrences() == null
                 ? Set.of() : recurrenceData.getPastRecurrences().keySet();
@@ -130,7 +129,7 @@ public final class OldNewComparison {
             Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, newDate);
             within90Days |= inWindow(newStart, now, windowEnd);
             boolean oldCreates = enabled && oldDate.minusDays(recurrenceData.getCreateDaysBefore()).isAfter(today);
-            boolean newCreates = newCreates(schedule, enabled, newDate, offset, today, now);
+            boolean newCreates = newCreates(schedule, enabled, newDate, duration, today, now);
             Set<DiffType> types = EnumSet.noneOf(DiffType.class);
             RecurrenceDateStatus status = schedule.getDates().get(date).getStatus();
             if (newCreates) {
@@ -179,14 +178,14 @@ public final class OldNewComparison {
     }
 
     private static boolean newCreates(RecurrenceSchedule schedule, boolean enabled, LocalDate date,
-            Duration offset, LocalDate today, Instant now) {
+            Duration duration, LocalDate today, Instant now) {
         if (!enabled || schedule.getDates().get(date.toString()).getStatus() != RecurrenceDateStatus.SCHEDULED) {
             return false;
         }
         if (RecurringEventsCronRules.createDate(schedule, date).isAfter(today)) {
-            return !RecurringEventsCronRules.isExpiredAtCreate(schedule, date, offset);
+            return !RecurringEventsCronRules.isExpiredAtCreate(schedule, date, duration);
         }
-        return RecurringEventsCronRules.isDue(schedule, true, date, offset, today, now);
+        return RecurringEventsCronRules.isDue(schedule, true, date, duration, today, now);
     }
 
     @Nullable
