@@ -17,7 +17,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 
-public class DueRuleTest {
+public class RecurringEventsCronRulesTest {
     // Sessions start at 19:00 Sydney time and open 6 days before.
     private static final LocalDate DATE = LocalDate.of(2026, 12, 21);
     private static final LocalDate CREATE_DATE = LocalDate.of(2026, 12, 15);
@@ -26,17 +26,18 @@ public class DueRuleTest {
 
     @Test
     public void createDateIsDateMinusCreateDaysBefore() {
-        assertEquals(CREATE_DATE, DueRule.createDate(schedule(Map.of()), DATE));
+        assertEquals(CREATE_DATE, RecurringEventsCronRules.createDate(schedule(Map.of()), DATE));
     }
 
     @Test
     public void isDueFromCreateDateUntilDeadline() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
 
-        assertFalse(DueRule.isDue(schedule, true, DATE, Duration.ZERO, CREATE_DATE.minusDays(1), CRON_RUN));
-        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ZERO, CREATE_DATE, CRON_RUN));
-        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, START.minusSeconds(1)));
-        assertFalse(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, START));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, CREATE_DATE.minusDays(1),
+                CRON_RUN));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, CREATE_DATE, CRON_RUN));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, DATE, START.minusSeconds(1)));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, DATE, START));
     }
 
     @Test
@@ -44,8 +45,10 @@ public class DueRuleTest {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
         Duration twoHoursBefore = Duration.ofHours(-2);
 
-        assertTrue(DueRule.isDue(schedule, true, DATE, twoHoursBefore, DATE, START.minus(Duration.ofHours(2)).minusSeconds(1)));
-        assertFalse(DueRule.isDue(schedule, true, DATE, twoHoursBefore, DATE, START.minus(Duration.ofHours(2))));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, twoHoursBefore, DATE,
+                START.minus(Duration.ofHours(2)).minusSeconds(1)));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, twoHoursBefore, DATE,
+                START.minus(Duration.ofHours(2))));
     }
 
     @Test
@@ -55,10 +58,10 @@ public class DueRuleTest {
                 "2026-12-22", created(),
                 "2026-12-23", cancelled()));
 
-        assertFalse(DueRule.isDue(schedule, false, DATE, Duration.ZERO, CREATE_DATE, CRON_RUN));
-        assertFalse(DueRule.isDue(schedule, true, DATE.plusDays(1), Duration.ZERO, DATE, CRON_RUN));
-        assertFalse(DueRule.isDue(schedule, true, DATE.plusDays(2), Duration.ZERO, DATE, CRON_RUN));
-        assertFalse(DueRule.isDue(schedule, true, DATE.plusDays(3), Duration.ZERO, DATE, CRON_RUN));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, false, DATE, Duration.ZERO, CREATE_DATE, CRON_RUN));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE.plusDays(1), Duration.ZERO, DATE, CRON_RUN));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE.plusDays(2), Duration.ZERO, DATE, CRON_RUN));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE.plusDays(3), Duration.ZERO, DATE, CRON_RUN));
     }
 
     @Test
@@ -68,14 +71,16 @@ public class DueRuleTest {
                 .timeZone("Australia/Perth").createDaysBefore(0).build();
         Instant perthStart = Instant.parse("2026-12-21T11:00:00Z");
 
-        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, perthStart.minusSeconds(1)));
-        assertFalse(DueRule.isDue(schedule, true, DATE, Duration.ZERO, DATE, perthStart));
-        assertTrue(DueRule.isDue(schedule, true, DATE, Duration.ofHours(1), DATE, perthStart.plusSeconds(1)));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, DATE,
+                perthStart.minusSeconds(1)));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, DATE, perthStart));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ofHours(1), DATE,
+                perthStart.plusSeconds(1)));
     }
 
     @Test(expected = NullPointerException.class)
     public void rejectsScheduleWithoutCreateDaysBefore() {
-        DueRule.createDate(schedule(Map.of()).toBuilder().createDaysBefore(null).build(), DATE);
+        RecurringEventsCronRules.createDate(schedule(Map.of()).toBuilder().createDaysBefore(null).build(), DATE);
     }
 
     @Test
@@ -91,17 +96,18 @@ public class DueRuleTest {
     public void isFirstMissedDayOnlyOnDayAfterCreateDate() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
 
-        assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE));
-        assertTrue(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
-        assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(2)));
+        assertFalse(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, CREATE_DATE));
+        assertTrue(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
+        assertFalse(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(2)));
     }
 
     @Test
     public void isNotFirstMissedDayWhenGenerationIsOffOrDateWasCreated() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-22", created()));
 
-        assertFalse(DueRule.isFirstMissedDay(schedule, false, DATE, CREATE_DATE.plusDays(1)));
-        assertFalse(DueRule.isFirstMissedDay(schedule, true, DATE.plusDays(1), CREATE_DATE.plusDays(2)));
+        assertFalse(RecurringEventsCronRules.isFirstMissedDay(schedule, false, DATE, CREATE_DATE.plusDays(1)));
+        assertFalse(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE.plusDays(1),
+                CREATE_DATE.plusDays(2)));
     }
 
     @Test
@@ -110,9 +116,10 @@ public class DueRuleTest {
         // 00:00 Sydney on the create date, 15 December, is 2026-12-14T13:00:00Z.
         Duration deadlineAtCreateDayStart = Duration.between(START, CRON_RUN);
 
-        assertFalse(DueRule.isExpiredAtCreate(schedule, DATE, Duration.ZERO));
-        assertTrue(DueRule.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart));
-        assertFalse(DueRule.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart.plusSeconds(1)));
+        assertFalse(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, Duration.ZERO));
+        assertTrue(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart));
+        assertFalse(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE,
+                deadlineAtCreateDayStart.plusSeconds(1)));
     }
 
     @Test
@@ -121,9 +128,9 @@ public class DueRuleTest {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
         Duration sevenDaysBefore = Duration.ofDays(-7);
 
-        assertFalse(DueRule.isDue(schedule, true, DATE, sevenDaysBefore, CREATE_DATE, CRON_RUN));
-        assertTrue(DueRule.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
-        assertTrue(DueRule.isExpiredAtCreate(schedule, DATE, sevenDaysBefore));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, sevenDaysBefore, CREATE_DATE, CRON_RUN));
+        assertTrue(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
+        assertTrue(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, sevenDaysBefore));
     }
 
     @Test
@@ -135,18 +142,19 @@ public class DueRuleTest {
                 "2026-12-19", created()));
 
         assertEquals(List.of(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 21)),
-                DueRule.dueDates(schedule, true, Duration.ZERO, CREATE_DATE, CRON_RUN));
+                RecurringEventsCronRules.dueDates(schedule, true, Duration.ZERO, CREATE_DATE, CRON_RUN));
         assertEquals(List.of(LocalDate.of(2026, 12, 20)),
-                DueRule.firstMissedDayDates(schedule, true, CREATE_DATE));
+                RecurringEventsCronRules.firstMissedDayDates(schedule, true, CREATE_DATE));
     }
 
     @Test
     public void canStillCreateWhileAScheduledDateIsNotExpired() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-14", created()));
 
-        assertTrue(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ZERO, START.minusSeconds(1)));
-        assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ZERO, START));
-        assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule(Map.of("2026-12-21", cancelled())),
+        assertTrue(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ZERO,
+                START.minusSeconds(1)));
+        assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ZERO, START));
+        assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule(Map.of("2026-12-21", cancelled())),
                 Duration.ZERO, CRON_RUN));
     }
 
@@ -155,8 +163,10 @@ public class DueRuleTest {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
         Instant dayBeforeCreate = CRON_RUN.minus(Duration.ofDays(1));
 
-        assertFalse(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-7), dayBeforeCreate));
-        assertTrue(DueRule.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-6), dayBeforeCreate));
+        assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-7),
+                dayBeforeCreate));
+        assertTrue(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-6),
+                dayBeforeCreate));
     }
 
     private static RecurrenceSchedule schedule(Map<String, RecurrenceDate> dates) {

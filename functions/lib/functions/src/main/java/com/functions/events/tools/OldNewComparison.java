@@ -21,7 +21,7 @@ import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
-import com.functions.events.services.DueRule;
+import com.functions.events.services.RecurringEventsCronRules;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.events.verification.RecurrenceSnapshot.LiveEvent;
 import com.functions.utils.TimeUtils;
@@ -134,7 +134,7 @@ public final class OldNewComparison {
             Set<DiffType> types = EnumSet.noneOf(DiffType.class);
             RecurrenceDateStatus status = schedule.getDates().get(date).getStatus();
             if (newCreates) {
-                boolean opensAtFirstRun = !DueRule.createDate(schedule, newDate).isAfter(today);
+                boolean opensAtFirstRun = !RecurringEventsCronRules.createDate(schedule, newDate).isAfter(today);
                 if (!newDate.equals(oldDate) || (!oldCreates && !opensAtFirstRun)) {
                     types.add(DiffType.DATE_CHANGE);
                 } else if (!newStart.truncatedTo(ChronoUnit.SECONDS).equals(oldStart.truncatedTo(ChronoUnit.SECONDS))) {
@@ -183,10 +183,10 @@ public final class OldNewComparison {
         if (!enabled || schedule.getDates().get(date.toString()).getStatus() != RecurrenceDateStatus.SCHEDULED) {
             return false;
         }
-        if (DueRule.createDate(schedule, date).isAfter(today)) {
-            return !DueRule.isExpiredAtCreate(schedule, date, offset);
+        if (RecurringEventsCronRules.createDate(schedule, date).isAfter(today)) {
+            return !RecurringEventsCronRules.isExpiredAtCreate(schedule, date, offset);
         }
-        return DueRule.isDue(schedule, true, date, offset, today, now);
+        return RecurringEventsCronRules.isDue(schedule, true, date, offset, today, now);
     }
 
     @Nullable
