@@ -160,6 +160,22 @@ public class RecurrenceScheduleConversionTest {
     }
 
     @Test
+    public void keepsPastDeletionWithoutUsingItsTimeForTheNewRule() {
+        RecurrenceTemplate series = series(true, 1, weekly("2027-01-11T06:30:00Z", 50),
+                Map.of("2026-12-14 10:00:00 GMT+11", "deleted"));
+        series.getEventData().setStartDate(at("2027-01-04T06:30:00Z"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("deleted", DELETED), LocalDate.of(2026, 12, 20));
+
+        assertEquals("17:30", schedule.getStartTime());
+        assertEquals(RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("deleted").build(),
+                schedule.getDates().get("2026-12-14"));
+        assertFalse(schedule.getDates().containsKey("2027-01-04"));
+        assertEquals(SCHEDULED, schedule.getDates().get("2027-01-11"));
+        assertEquals(51, schedule.getDates().size());
+    }
+
+    @Test
     public void keepsLateEveningSessionsOnTheirDate() {
         RecurrenceTemplate series = series(weekly("2026-12-21T12:30:00Z", 9),
                 Map.of("2026-12-21 23:30:00 GMT+11", "event-1"));
@@ -288,6 +304,7 @@ public class RecurrenceScheduleConversionTest {
         assertEquals("23:30", schedule.getStartTime());
         assertEquals(created("event-1"), schedule.getDates().get("2026-10-06"));
         assertFalse(schedule.getDates().containsKey("2026-10-05"));
+        assertEquals("2027-04-12", schedule.getLastPattern().getStartDate());
     }
 
     @Test
@@ -325,6 +342,18 @@ public class RecurrenceScheduleConversionTest {
         RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE), LocalDate.of(2026, 10, 15));
 
         assertEquals("19:00", schedule.getStartTime());
+    }
+
+    @Test
+    public void holdsEarlierSessionWhoseUtcTimeMatchesAnEditedStartAcrossDaylightSaving() {
+        RecurrenceTemplate series = series(weekly("2026-10-12T08:00:00Z", 2),
+                Map.of("2026-09-28 18:00:00 GMT+10", "event-1"));
+        series.getEventData().setStartDate(at("2026-10-05T08:00:00Z"));
+
+        Result result = RecurrenceScheduleConversion.convert(List.of(series), Map.of("event-1", LIVE),
+                LocalDate.of(2026, 10, 5));
+
+        assertHeld(HoldReason.START_TIME_MISMATCH, result);
     }
 
     @Test
