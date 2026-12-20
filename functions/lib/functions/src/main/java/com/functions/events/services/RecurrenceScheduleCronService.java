@@ -278,10 +278,12 @@ public class RecurrenceScheduleCronService {
 
         boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
         List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, duration, today, now);
-        Map<String, StoredEvent> storedEvents = EventsRepository.getStoredEventsInTransaction(
-                createdEventIds(schedule), transaction);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                 eventData.getOrganiserId(), seriesId, transaction);
+        Set<String> eventIds = createdEventIds(schedule);
+        Map<String, StoredEvent> storedEvents = links.isEmpty()
+                ? EventsRepository.getArchivedEventsInTransaction(eventIds, transaction)
+                : EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
         RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
         if (!due.isEmpty() && copy.isActive()) {
             return createSession(seriesId, copy, eventData, reconciled, due.get(0), now, storedEvents, links,
@@ -295,7 +297,7 @@ public class RecurrenceScheduleCronService {
                     .add(date.toString());
         }
         List<String> inactiveDue = due.stream().map(LocalDate::toString).toList();
-        List<String> changedLinks = RecurrenceCustomLinkResolver.pointLinks(links,
+        List<String> changedLinks = links.isEmpty() ? List.of() : RecurrenceCustomLinkResolver.pointLinks(links,
                 RecurrenceCustomLinkResolver.resolveTarget(linkSessions(reconciled, storedEvents, null, null), now),
                 transaction);
         boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, duration, now)
@@ -329,7 +331,7 @@ public class RecurrenceScheduleCronService {
         }
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
-        Optional<String> linkTarget = RecurrenceCustomLinkResolver.resolveTarget(
+        Optional<String> linkTarget = links.isEmpty() ? Optional.empty() : RecurrenceCustomLinkResolver.resolveTarget(
                 linkSessions(updated, storedEvents, date, event.getStartDate()), now);
 
         CreateEventHandler.createEvent(event, transaction, eventId);
