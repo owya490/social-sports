@@ -186,7 +186,7 @@ public class RecurrenceInvariantCheckTest {
 
     @Test
     public void reportsDueDateOnlyAfterACronRun() {
-        // Create date 18 Dec (21 Dec minus 3 days) is before today, and the deadline is ahead.
+        // Create date 18 Dec (21 Dec minus 3 days) is before today, and the session has not ended.
         Fixture fixture = new Fixture().createDaysBefore(3).scheduled("2026-12-21");
 
         assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-21",
@@ -200,7 +200,8 @@ public class RecurrenceInvariantCheckTest {
     @Test
     public void reportsDateThatWasDueAtCronButExpiredBeforeTheCheck() {
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
-        fixture.startTime = "00:02";
+        fixture.startTime = "00:00";
+        fixture.duration = Duration.ofMinutes(1);
 
         assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-19",
                         "date is due after the cron run but is not created")),
@@ -320,7 +321,7 @@ public class RecurrenceInvariantCheckTest {
 
     @Test
     public void acceptsOldFieldsThatStillHoldADateThatExpiredSinceTheLastWrite() {
-        // 18 Dec 19:00 Sydney: the deadline passed before NOW, so a projection now leaves it out.
+        // 18 Dec 19:00 Sydney: the session ended before NOW, so a projection now leaves it out.
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-18");
         fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-18T08:00:00Z"));
 
@@ -331,25 +332,15 @@ public class RecurrenceInvariantCheckTest {
     @Test
     public void reportsExpiredOldFieldOnItsCreateDayBeforeCron() {
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
-        fixture.deadlineOffset = Duration.ofDays(-1);
-        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-19T08:00:00Z"));
+        fixture.startTime = "00:00";
+        fixture.duration = Duration.ZERO;
+        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-18T13:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                "allRecurrences has 2026-12-19T08:00:00Z, which the date map does not allow")),
+                "allRecurrences has 2026-12-18T13:00:00Z, which the date map does not allow")),
                 violations(check(fixture)));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
                 Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
-    }
-
-    @Test
-    public void reportsOldFieldsThatHoldADateThatExpiredBeforeItsOldCreateDay() {
-        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-21");
-        fixture.deadlineOffset = Duration.ofDays(-3);
-        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-21T08:00:00Z"));
-
-        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has 2026-12-21T08:00:00Z, which the date map does not allow")),
-                violations(check(fixture)));
     }
 
     @Test
@@ -564,7 +555,7 @@ public class RecurrenceInvariantCheckTest {
         private Boolean recurrenceEnabled = true;
         private int createDaysBefore = 6;
         private Integer oldCreateDaysBefore = 6;
-        private Duration deadlineOffset = Duration.ZERO;
+        private Duration duration = Duration.ofHours(1);
         private String startTime = "19:00";
         private String timeZone = "Australia/Sydney";
 
@@ -649,8 +640,8 @@ public class RecurrenceInvariantCheckTest {
             eventData.setOrganiserId("organiser-1");
             Instant first = Instant.parse("2026-12-21T08:00:00Z");
             eventData.setStartDate(Timestamp.parseTimestamp(first.toString()));
-            eventData.setEndDate(Timestamp.parseTimestamp(first.plus(1, ChronoUnit.HOURS).toString()));
-            eventData.setRegistrationDeadline(Timestamp.parseTimestamp(first.plus(deadlineOffset).toString()));
+            eventData.setEndDate(Timestamp.parseTimestamp(first.plus(duration).toString()));
+            eventData.setRegistrationDeadline(Timestamp.parseTimestamp(first.toString()));
 
             List<Timestamp> allRecurrences = new ArrayList<>();
             Map<String, String> pastRecurrences = new HashMap<>();
@@ -659,7 +650,7 @@ public class RecurrenceInvariantCheckTest {
                         .mapToObj(week -> Timestamp.parseTimestamp(first.plus(7L * week, ChronoUnit.DAYS).toString()))
                         .toList());
             } else if (timeZone.equals("Australia/Sydney")) {
-                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, deadlineOffset, NOW);
+                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, duration, NOW);
                 allRecurrences.addAll(projected.allRecurrences());
                 if (!dropProjectedPastRecurrences) {
                     pastRecurrences.putAll(projected.pastRecurrences());
