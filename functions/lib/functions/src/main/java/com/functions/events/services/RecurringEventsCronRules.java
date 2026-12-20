@@ -13,15 +13,17 @@ import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 
 /**
- * Decides what the cron does with each date of a series. {@code today} is the Sydney date of the cron
- * run and {@code now} its instant; both come from the caller, so the rule reads no clock.
- * {@code registrationDeadlineOffset} is {@link RecurrenceScheduleTimes#registrationDeadlineOffset} of
- * the series base event.
+ * The recurring events cron and the invariant checker share these rules so they agree on which sessions are due.
+ * Both use the Sydney date and time of the cron run. If the checker used the current time,
+ * it could miss a session whose registration deadline passed after the run.
+ *
+ * <p>Each session uses the same {@link RecurrenceScheduleTimes#registrationDeadlineOffset registration deadline offset}
+ * as the base event.
  */
-public final class DueRule {
+public final class RecurringEventsCronRules {
     private static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
 
-    private DueRule() {
+    private RecurringEventsCronRules() {
     }
 
     public static LocalDate createDate(RecurrenceSchedule schedule, LocalDate date) {
