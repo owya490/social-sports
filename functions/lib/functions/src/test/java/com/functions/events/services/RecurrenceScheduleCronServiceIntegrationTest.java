@@ -8,6 +8,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -592,6 +594,13 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals("event-first", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
 
         cron(LocalDate.of(2026, 8, 26)).runAll();
+        assertEquals("event-second", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
+        // An earlier run reaches this series after another run advanced the link.
+        Clock delayed = mock(Clock.class);
+        Instant start = FIRST.toSqlTimestamp().toInstant();
+        when(delayed.instant()).thenReturn(start.minusSeconds(1), start.plusSeconds(1));
+        RunResult result = new RecurrenceScheduleCronService(delayed, null).runAll();
+        assertTrue(result.failedSeriesIds().isEmpty());
         assertEquals("event-second", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
         assertEquals(seriesBefore, doc("RecurringEvents/Active/Public/" + SERIES_ID));
     }

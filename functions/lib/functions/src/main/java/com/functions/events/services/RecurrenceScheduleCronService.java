@@ -134,7 +134,7 @@ public class RecurrenceScheduleCronService {
         boolean converted = false;
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
             Attempt attempt = FirebaseService.createFirestoreTransaction(
-                    transaction -> attempt(seriesId, today, cutoverDate, now, eventIdByDate, transaction));
+                    transaction -> attempt(seriesId, today, now, eventIdByDate, transaction));
             switch (attempt.outcome()) {
                 case NOT_FOUND -> {
                     logger.warn("Series {} not found; skipping", seriesId);
@@ -227,7 +227,7 @@ public class RecurrenceScheduleCronService {
      * One transaction. Reads everything first, then does one step: convert the series, create its
      * earliest due date, or, when nothing is due, bring the series up to date.
      */
-    private static Attempt attempt(String seriesId, LocalDate today, @Nullable LocalDate cutoverDate, Instant now, Map<String, String> eventIdByDate,
+    private Attempt attempt(String seriesId, LocalDate today, Instant now, Map<String, String> eventIdByDate,
             Transaction transaction) throws Exception {
         List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(seriesId, transaction);
         if (copies.isEmpty()) {
@@ -297,8 +297,10 @@ public class RecurrenceScheduleCronService {
                     .add(date.toString());
         }
         List<String> inactiveDue = due.stream().map(LocalDate::toString).toList();
+        // A session can start while this run waits for another transaction to update the link.
         List<String> changedLinks = links.isEmpty() ? List.of() : RecurrenceCustomLinkResolver.pointLinks(links,
-                RecurrenceCustomLinkResolver.resolveTarget(linkSessions(reconciled, storedEvents, null, null), now),
+                RecurrenceCustomLinkResolver.resolveTarget(
+                        linkSessions(reconciled, storedEvents, null, null), clock.instant()),
                 transaction);
         boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, duration, now)
                 && !hasMissedReportAhead(reconciled, enabled, today);
@@ -313,7 +315,7 @@ public class RecurrenceScheduleCronService {
                 cancelledDates(schedule, reconciled), missed, missedExpired, inactiveDue, move);
     }
 
-    private static Attempt createSession(String seriesId, SeriesCopy copy, NewEventData eventData,
+    private Attempt createSession(String seriesId, SeriesCopy copy, NewEventData eventData,
             RecurrenceSchedule schedule, LocalDate date, Instant now,
             Map<String, StoredEvent> storedEvents, List<DocumentSnapshot> links, Map<String, String> eventIdByDate,
             Transaction transaction) throws Exception {
@@ -332,7 +334,7 @@ public class RecurrenceScheduleCronService {
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
         Optional<String> linkTarget = links.isEmpty() ? Optional.empty() : RecurrenceCustomLinkResolver.resolveTarget(
-                linkSessions(updated, storedEvents, date, event.getStartDate()), now);
+                linkSessions(updated, storedEvents, date, event.getStartDate()), clock.instant());
 
         CreateEventHandler.createEvent(event, transaction, eventId);
         ReservedSlotService.writeNewEventBooking(eventId, booking, RecurrenceScheduleTimes.toTimestamp(now),
