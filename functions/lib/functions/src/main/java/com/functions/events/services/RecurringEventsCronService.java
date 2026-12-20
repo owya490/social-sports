@@ -78,8 +78,9 @@ public class RecurringEventsCronService {
         do {
             RecurrenceTransactionResult transactionResult = FirebaseService.createFirestoreTransaction(transaction -> {
                     Optional<RecurrenceTemplate> maybeRecurrenceTemplate =
-                            RecurrenceTemplateRepository.getRecurrenceTemplateInTransaction(
-                                    recurrenceTemplateId, transaction);
+                            RecurrenceTemplateRepository.getRecurrenceTemplateSnapshotInTransaction(
+                                    recurrenceTemplateId, transaction)
+                                    .map(snapshot -> snapshot.toObject(RecurrenceTemplate.class));
                     if (maybeRecurrenceTemplate.isEmpty()) {
                         logger.warn("Recurrence template not found for id: {} during transaction. Skipping processing of this recurring event to avoid TOCTOU failures.",
                                 recurrenceTemplateId);
@@ -166,15 +167,11 @@ public class RecurringEventsCronService {
     }
 
     private static void moveRecurringEventToInactive(String recurrenceId, Transaction transaction) throws Exception {
-        // Get the Recurrence Template from firestore with transaction first
-        Optional<RecurrenceTemplate> maybeRecurrenceTemplate =
-                RecurrenceTemplateRepository.getRecurrenceTemplateInTransaction(recurrenceId, transaction);
-        if (maybeRecurrenceTemplate.isEmpty()) {
-            throw new Exception("Recurrence template does not exist: " + recurrenceId);
-        }
+        DocumentSnapshot source = RecurrenceTemplateRepository.getRecurrenceTemplateSnapshotInTransaction(
+                recurrenceId, transaction)
+                .orElseThrow(() -> new IllegalStateException("Recurrence template does not exist: " + recurrenceId));
 
-        // Mutate the template accordingly to InActive and turn off recurrence
-        RecurrenceTemplate oldRecurrenceTemplate = maybeRecurrenceTemplate.get();
+        RecurrenceTemplate oldRecurrenceTemplate = source.toObject(RecurrenceTemplate.class);
         NewEventData newEventData = oldRecurrenceTemplate.getEventData();
         newEventData.setIsActive(false);
         RecurrenceData newRecurrenceData = oldRecurrenceTemplate.getRecurrenceData().toBuilder().recurrenceEnabled(false).build();
@@ -184,13 +181,7 @@ public class RecurringEventsCronService {
                 .recurrenceData(newRecurrenceData)
                 .build();
 
-        // Copy the template over to InActive and delete from Active
-        try {
-            RecurrenceTemplateRepository.updateRecurrenceTemplate(recurrenceId, newRecurrenceTemplate, transaction);
-            RecurrenceTemplateRepository.deleteRecurrenceTemplate(recurrenceId, true, newEventData.getIsPrivate(), transaction);
-        } catch (Exception e) {
-            logger.error("Unable to move Recurrence Template {}", recurrenceId, e);
-        }
+        RecurrenceTemplateRepository.moveRecurrenceTemplateToInactive(source, newRecurrenceTemplate, transaction);
     }
 
     static Timestamp findNextRecurrenceToCreate(RecurrenceData recurrenceData,

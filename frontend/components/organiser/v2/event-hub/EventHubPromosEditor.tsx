@@ -252,7 +252,7 @@ export function EventHubPromosEditor({
       {error ? <p className="text-sm text-danger font-sans">{error}</p> : null}
 
       <AddEventPromoDialog
-        open={dialogOpen}
+        open={dialogOpen && isActive}
         onClose={() => setDialogOpen(false)}
         sortedTypes={sortedTypes}
         orgPromos={orgPromos}
