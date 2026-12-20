@@ -392,8 +392,8 @@ public class RecurrenceScheduleCronService {
         Map<String, RecurrenceDate> dates = new HashMap<>(schedule.getDates());
         schedule.getDates().forEach((date, recurrenceDate) -> {
             StoredEvent stored = recurrenceDate.getEventId() == null ? null : storedEvents.get(recurrenceDate.getEventId());
-            if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && stored != null && stored.deleted()
-                    && !stored.live()) {
+            if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && stored != null
+                    && stored.hasDeletedCopy() && !stored.hasEventCopy()) {
                 dates.put(date, recurrenceDate.toBuilder().status(RecurrenceDateStatus.CANCELLED).build());
             }
         });
@@ -416,7 +416,7 @@ public class RecurrenceScheduleCronService {
                 return;
             }
             StoredEvent stored = storedEvents.get(recurrenceDate.getEventId());
-            if (stored != null && stored.live() && stored.startDate() != null) {
+            if (stored != null && stored.hasEventCopy() && stored.startDate() != null) {
                 sessions.add(new Session(date, recurrenceDate.getEventId(), toInstant(stored.startDate())));
             }
         });
@@ -470,7 +470,7 @@ public class RecurrenceScheduleCronService {
     private static Map<String, SessionLocation> sessionLocations(Map<String, StoredEvent> storedEvents) {
         Map<String, SessionLocation> locations = new HashMap<>();
         storedEvents.forEach((eventId, stored) -> locations.put(eventId,
-                stored.live() ? SessionLocation.LIVE : SessionLocation.DELETED));
+                stored.hasEventCopy() ? SessionLocation.LIVE : SessionLocation.DELETED));
         return locations;
     }
 
