@@ -292,7 +292,7 @@ public class EventsRepository {
     /**
      * Where an event is stored.
      *
-     * @param startDate the start of the live event; null when the event is not live
+     * @param startDate the live event's start, or null if no timestamp is available
      * @param deleted   whether the event is in DeletedEvents
      */
     public record StoredEvent(Timestamp startDate, boolean live, boolean deleted) {
@@ -344,8 +344,8 @@ public class EventsRepository {
             if (deleted) {
                 stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.live(), true));
             } else if (!previous.live()) {
-                stored.put(snapshot.getId(), new StoredEvent(snapshot.getTimestamp("startDate"), true,
-                        previous.deleted()));
+                Timestamp start = snapshot.get("startDate") instanceof Timestamp time ? time : null;
+                stored.put(snapshot.getId(), new StoredEvent(start, true, previous.deleted()));
             }
         }
     }

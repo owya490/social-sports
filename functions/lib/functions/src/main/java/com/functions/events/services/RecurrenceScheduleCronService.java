@@ -135,6 +135,10 @@ public class RecurrenceScheduleCronService {
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
             Attempt attempt = FirebaseService.createFirestoreTransaction(
                     transaction -> attempt(seriesId, today, now, eventIdByDate, transaction));
+            if (!attempt.cancelledDates().isEmpty()) {
+                logger.info("Series {}: cancelled dates {}, because their sessions are in DeletedEvents", seriesId,
+                        attempt.cancelledDates());
+            }
             switch (attempt.outcome()) {
                 case NOT_FOUND -> {
                     logger.warn("Series {} not found; skipping", seriesId);
@@ -187,10 +191,6 @@ public class RecurrenceScheduleCronService {
             logger.warn("Series {} is in an InActive path and was not run for due dates {}", seriesId,
                     attempt.inactiveDueDates());
         }
-        if (!attempt.cancelledDates().isEmpty()) {
-            logger.info("Series {}: cancelled dates {}, because their sessions are in DeletedEvents", seriesId,
-                    attempt.cancelledDates());
-        }
         if (!attempt.changedLinks().isEmpty()) {
             logger.info("Series {}: custom links changed: {}", seriesId, attempt.changedLinks());
         }
@@ -217,9 +217,10 @@ public class RecurrenceScheduleCronService {
                     List.of(), List.of(), false);
         }
 
-        static Attempt created(String date, String eventId, String reservedSlotsProblem, List<String> changedLinks) {
+        static Attempt created(String date, String eventId, String reservedSlotsProblem, List<String> changedLinks,
+                List<String> cancelledDates) {
             return new Attempt(Outcome.CREATED, null, null, date, eventId, reservedSlotsProblem, changedLinks,
-                    List.of(), List.of(), List.of(), List.of(), false);
+                    cancelledDates, List.of(), List.of(), List.of(), false);
         }
     }
 
@@ -342,7 +343,8 @@ public class RecurrenceScheduleCronService {
         EventCollectionsService.addEventToEventCollections(collections, eventId, transaction);
         List<String> changedLinks = RecurrenceCustomLinkResolver.pointLinks(links, linkTarget, transaction);
         RecurrenceSeriesRepository.update(copy, new SeriesWrite(updated, now, Map.of(), Map.of()), transaction);
-        return Attempt.created(date.toString(), eventId, reservedSlotsProblem, changedLinks);
+        return Attempt.created(date.toString(), eventId, reservedSlotsProblem, changedLinks,
+                cancelledDates(copy.schedule(), schedule));
     }
 
     /**
