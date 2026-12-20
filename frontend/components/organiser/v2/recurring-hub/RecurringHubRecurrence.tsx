@@ -46,6 +46,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const disabled = readOnly || saving;
+  const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
   const scheduledDates = Object.keys(draft.dates).filter((date) => draft.dates[date].status === RecurrenceDateStatus.SCHEDULED);
   const cancelDates = Object.keys(schedule.dates).filter((date) =>
@@ -60,7 +61,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
 
   const canSchedule = (date: string) => {
     const start = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
-    return start > now.getTime() && start - deadlineOffset > now.getTime();
+    return date >= today && start + sessionDurationMs > now.getTime();
   };
 
   function applyPattern(event: FormEvent) {
@@ -135,7 +136,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     if (scheduledDates.some((date) =>
       schedule.dates[date]?.status !== RecurrenceDateStatus.SCHEDULED && !canSchedule(date)
     )) {
-      setError("Remove any new dates that have already started or closed for booking.");
+      setError("Remove past dates and sessions that have already ended.");
       return;
     }
     setError("");
@@ -153,6 +154,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
           sessionStarts={sessionStarts}
           recurrenceEnabled={recurrenceEnabled}
           seriesActive={eventData.isActive}
+          sessionDurationMs={sessionDurationMs}
           registrationDeadlineBeforeStartMs={deadlineOffset}
           now={now}
           paused={eventData.paused}
@@ -207,7 +209,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             schedule={draft}
             sessions={sessions}
             month={month}
-            registrationDeadlineBeforeStartMs={deadlineOffset}
+            sessionDurationMs={sessionDurationMs}
             now={now}
             readOnly={disabled}
             onPrevMonth={() => setMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}

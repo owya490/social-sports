@@ -382,10 +382,10 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     @Test
-    public void keepsEditedBaseTimesAndProjectsDatesUsingTheNewDeadlineOffset() throws Exception {
+    public void keepsEditedBaseTimesAndProjectsDatesAfterRegistrationCloses() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
         String end = "2027-01-04T10:30:00Z";
-        String deadline = "2027-01-04T07:00:00Z";
+        String deadline = "2027-01-04T06:00:00Z";
 
         save(new UpdateRecurrenceTemplateRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
                 "18:30", null, null, null, null, Map.of("endDate", end, "registrationDeadline", deadline)));

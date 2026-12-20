@@ -53,6 +53,7 @@ describe("recurrence schedule readers", () => {
     eventData: {
       ...EMPTY_RECURRENCE_TEMPLATE.eventData,
       startDate: Timestamp.fromDate(new Date("2026-09-21T09:00:00Z")),
+      endDate: Timestamp.fromDate(new Date("2026-09-21T11:00:00Z")),
       registrationDeadline: Timestamp.fromMillis(now),
     },
     recurrenceData: { ...EMPTY_RECURRENCE_TEMPLATE.recurrenceData, recurrenceEnabled: true },
@@ -70,14 +71,18 @@ describe("recurrence schedule readers", () => {
     expect(getRecurrenceOverview(template, now)).toEqual({ status: "Updating", upcoming: [] });
   });
 
-  it("ends a series when the last scheduled date reaches its registration deadline", () => {
+  it("keeps the series active after registration closes until the last scheduled session ends", () => {
     const scheduled = {
       ...template,
       schedule: { ...schedule, dates: { "2026-09-21": { status: RecurrenceDateStatus.SCHEDULED } } },
     };
 
     expect(getRecurrenceOverview(scheduled, now - 1).status).toBe("Active");
-    expect(getRecurrenceOverview(scheduled, now)).toMatchObject({ status: "Ended", upcoming: [] });
+    expect(getRecurrenceOverview(scheduled, now).status).toBe("Active");
+    expect(getRecurrenceOverview(scheduled, Date.parse("2026-09-21T11:00:00Z"))).toMatchObject({
+      status: "Ended",
+      upcoming: [],
+    });
   });
 
   it("keeps a scheduled series active while registration is open after the start", () => {

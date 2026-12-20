@@ -52,7 +52,7 @@ describe("SeriesScheduleCalendar", () => {
     schedule,
     sessions: [{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }],
     month: "2027-03",
-    registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
+    sessionDurationMs: 60 * 60 * 1000,
     // 10:00 on Wednesday 3 March 2027 in Sydney.
     now: new Date("2027-03-02T23:00:00Z"),
     onPrevMonth: jest.fn(),
@@ -107,17 +107,17 @@ describe("SeriesScheduleCalendar", () => {
   });
 
   it("shows an expired date as not created and offers no cancel action", () => {
-    const expiredSchedule = { ...schedule, startTime: "10:30", dates: { "2027-03-03": scheduled } };
+    const expiredSchedule = { ...schedule, startTime: "09:00", dates: { "2027-03-03": scheduled } };
     const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} schedule={expiredSchedule} />);
 
     expect(markup).toContain('aria-label="Wednesday 3 March 2027, Not created"');
     expect(actionButton).not.toHaveBeenCalled();
   });
 
-  it("offers undo only for a cancelled date whose registration deadline is still ahead", () => {
+  it("offers undo only for a cancelled date whose session has not ended", () => {
     const cancelledSchedule = {
       ...schedule,
-      startTime: "10:30",
+      startTime: "09:00",
       dates: { "2027-03-03": cancelled, "2027-03-04": cancelled },
     };
     const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} schedule={cancelledSchedule} />);
@@ -136,15 +136,14 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain("Open session");
   });
 
-  it("cannot restore a date that already started even if its registration deadline is later", () => {
+  it("can restore a session in progress", () => {
     renderToStaticMarkup(
       <SeriesScheduleCalendar
         {...props}
         schedule={{ ...schedule, startTime: "09:30", dates: { "2027-03-03": cancelled } }}
-        registrationDeadlineBeforeStartMs={-3 * 60 * 60 * 1000}
       />
     );
-    expect(actionButton).not.toHaveBeenCalled();
+    expect(buttons().map(({ ariaLabel }) => ariaLabel)).toEqual(["Undo cancel for Wednesday 3 March 2027"]);
   });
 
   it("shows an empty month", () => {

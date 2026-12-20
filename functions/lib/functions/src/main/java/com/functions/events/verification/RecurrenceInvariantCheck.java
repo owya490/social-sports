@@ -124,26 +124,27 @@ public final class RecurrenceInvariantCheck {
 
     /**
      * @param now             when the check runs; {@code today} is its Sydney date
+     * @param cutoverDate     the first Sydney date when the old cron does not run
      * @param lastCronRun     the instant used to determine which dates were due; custom links may still
      *                        point where the link rule pointed at any moment since then
      * @param afterCronRun    whether a cron run on {@code today} has finished. Only then must no date be
      *                        due, and must every series be converted or held.
      * @param creationRecords sessions created by the new code, as the cron wrote them
      */
-    public record Context(Instant now, Instant lastCronRun, boolean afterCronRun,
+    public record Context(Instant now, LocalDate cutoverDate, Instant lastCronRun, boolean afterCronRun,
             List<CreationRecord> creationRecords) {
         public Context {
             creationRecords = List.copyOf(creationRecords);
         }
 
         /** A check right after the cron run that started at 00:00 Sydney time on the date of {@code now}. */
-        public static Context afterCronRun(Instant now, List<CreationRecord> creationRecords) {
-            return new Context(now, startOfSydneyDay(now), true, creationRecords);
+        public static Context afterCronRun(Instant now, LocalDate cutoverDate, List<CreationRecord> creationRecords) {
+            return new Context(now, cutoverDate, startOfSydneyDay(now), true, creationRecords);
         }
 
         /** A check at any other time, for example before the release. */
-        public static Context anyTime(Instant now) {
-            return new Context(now, startOfSydneyDay(now), false, List.of());
+        public static Context anyTime(Instant now, LocalDate cutoverDate) {
+            return new Context(now, cutoverDate, startOfSydneyDay(now), false, List.of());
         }
 
         LocalDate today() {
@@ -219,8 +220,8 @@ public final class RecurrenceInvariantCheck {
      * Converts legacy series in memory and projects the old fields as of the cron run.
      * The check reports any holds on the returned snapshot.
      */
-    public static RecurrenceSnapshot convertedAsTheCronWould(RecurrenceSnapshot snapshot, Instant cronRun) {
-        LocalDate today = cronRun.atZone(SYDNEY).toLocalDate();
+    public static RecurrenceSnapshot convertedAsTheCronWould(RecurrenceSnapshot snapshot, Instant cronRun,
+            LocalDate cutoverDate) {
         Map<String, List<SeriesCopy>> series = new HashMap<>(snapshot.series());
         for (Map.Entry<String, List<SeriesCopy>> entry : snapshot.series().entrySet()) {
             List<SeriesCopy> copies = entry.getValue();
@@ -230,7 +231,8 @@ public final class RecurrenceInvariantCheck {
             List<RecurrenceTemplate> templates = copies.stream().map(SeriesCopy::template).toList();
             RecurrenceScheduleConversion.Result result;
             try {
-                result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates), today);
+                result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates),
+                        cutoverDate);
             } catch (RuntimeException e) {
                 // The check runs the conversion again and reports the failure.
                 continue;
@@ -248,13 +250,12 @@ public final class RecurrenceInvariantCheck {
     private static RecurrenceTemplate withProjectedOldFields(RecurrenceTemplate template, RecurrenceSchedule schedule,
             Instant cronRun) {
         NewEventData eventData = template.getEventData();
-        if (eventData.getRegistrationDeadline() == null) {
-            // Without a deadline the cron cannot write the series; the check reports it as invalid.
+        if (eventData.getEndDate() == null || eventData.getRegistrationDeadline() == null) {
+            // The check reports incomplete base events before it compares the old fields.
             return template;
         }
-        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
-                eventData.getRegistrationDeadline());
-        OldFieldProjection.OldFields oldFields = OldFieldProjection.project(schedule, offset, cronRun);
+        Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
+        OldFieldProjection.OldFields oldFields = OldFieldProjection.project(schedule, duration, cronRun);
         return template.toBuilder()
                 .recurrenceData(template.getRecurrenceData().toBuilder()
                         .allRecurrences(oldFields.allRecurrences())
@@ -294,8 +295,7 @@ public final class RecurrenceInvariantCheck {
         if (!invalid.isEmpty()) {
             return new SeriesResult(input.seriesId(), paths, SeriesState.CONVERTED, null, null, violations);
         }
-        Duration deadlineOffset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
-                eventData.getRegistrationDeadline());
+        Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
 
         checkOneLiveSessionPerDate(snapshot, input, schedule, template, violations);
         checkCreatedDatesHaveSessions(snapshot, input, schedule, context.afterCronRun(), violations);
@@ -303,14 +303,14 @@ public final class RecurrenceInvariantCheck {
             boolean recurrenceEnabled = Boolean.TRUE.equals(template.getRecurrenceData().getRecurrenceEnabled());
             Instant cronRun = context.lastCronRun();
             LocalDate cronDay = cronRun.atZone(SYDNEY).toLocalDate();
-            for (LocalDate date : RecurringEventsCronRules.dueDates(schedule, recurrenceEnabled, deadlineOffset,
+            for (LocalDate date : RecurringEventsCronRules.dueDates(schedule, recurrenceEnabled, duration,
                     cronDay, cronRun)) {
                 violations.add(new Violation(Rule.NO_DUE_DATE_LEFT, date.toString(),
                         "date is due after the cron run but is not created"));
             }
         }
         checkCreationRecords(snapshot, input.creationRecords(), schedule, violations);
-        checkOldFields(schedule, template, deadlineOffset, context, violations);
+        checkOldFields(schedule, template, duration, context, violations);
         checkCustomLinks(snapshot, context, input, schedule, violations);
         return new SeriesResult(input.seriesId(), paths, SeriesState.CONVERTED, null, null, violations);
     }
@@ -321,7 +321,7 @@ public final class RecurrenceInvariantCheck {
         RecurrenceScheduleConversion.Result result;
         try {
             result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates),
-                    context.today());
+                    context.cutoverDate());
         } catch (RuntimeException e) {
             return new SeriesResult(input.seriesId(), paths, SeriesState.NOT_CONVERTED, null, null,
                     List.of(new Violation(Rule.SCHEDULE_VALID, null,
@@ -609,10 +609,10 @@ public final class RecurrenceInvariantCheck {
     }
 
     private static void checkOldFields(RecurrenceSchedule schedule, RecurrenceTemplate template,
-            Duration deadlineOffset, Context context, List<Violation> violations) {
+            Duration duration, Context context, List<Violation> violations) {
         OldFieldProjection.OldFields expected;
         try {
-            expected = OldFieldProjection.project(schedule, deadlineOffset, context.now());
+            expected = OldFieldProjection.project(schedule, duration, context.now());
         } catch (IllegalStateException e) {
             violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
                     "the date map cannot be projected: " + e.getMessage()));
@@ -647,7 +647,7 @@ public final class RecurrenceInvariantCheck {
             LocalDate today = context.today();
             for (String date : schedule.getDates().keySet()) {
                 LocalDate localDate = LocalDate.parse(date);
-                if (RecurrenceScheduleTimes.isExpired(schedule, localDate, deadlineOffset, context.now())) {
+                if (RecurrenceScheduleTimes.isExpired(schedule, localDate, duration, context.now())) {
                     Instant start = RecurrenceScheduleTimes.startInstant(schedule, localDate);
                     LocalDate oldCreateDay = start.atZone(SYDNEY).toLocalDate().minusDays(oldCreateDaysBefore);
                     if (oldCreateDay.isBefore(today) || (oldCreateDay.equals(today) && context.afterCronRun())) {

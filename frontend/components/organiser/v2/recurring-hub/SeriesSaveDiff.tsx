@@ -3,7 +3,7 @@
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
-import { MAX_SCHEDULED_DATES } from "@/services/src/recurringEvents/recurrenceDates";
+import { MAX_SCHEDULED_DATES, sessionStartInstant } from "@/services/src/recurringEvents/recurrenceDates";
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { ReactNode } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -11,6 +11,7 @@ import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDi
 
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   paused: boolean;
+  registrationDeadlineBeforeStartMs: number;
   acceptsBookings?: boolean;
   saving?: boolean;
   readOnly?: boolean;
@@ -19,10 +20,10 @@ export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   onCancelSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 };
 
-function CreatedImmediatelyLabel({ paused, acceptsBookings }: { paused: boolean; acceptsBookings: boolean }) {
+function CreatedImmediatelyLabel({ text }: { text: string }) {
   return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-foreground font-sans">
-      {paused ? "Created immediately, bookings paused" : acceptsBookings ? "Opens for booking immediately" : "Created immediately"}
+      {text}
     </span>
   );
 }
@@ -41,6 +42,7 @@ function DiffSection({ title, count, children }: { title: string; count: number;
 
 export function SeriesSaveDiff({
   paused,
+  registrationDeadlineBeforeStartMs,
   acceptsBookings = true,
   saving = false,
   readOnly = false,
@@ -50,6 +52,16 @@ export function SeriesSaveDiff({
   ...input
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
+  function creationLabel(date: RecurrenceDateKey) {
+    const start = sessionStartInstant(date, input.after.startTime, input.after.timeZone);
+    if (start.getTime() - registrationDeadlineBeforeStartMs <= input.now.getTime()) {
+      return "Created immediately, registration closed";
+    }
+    if (paused) return "Created immediately, bookings paused";
+    if (!acceptsBookings) return "Created immediately";
+    return "Opens for booking immediately";
+  }
+
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
   const publishedSessions = [...diff.createdCollisions, ...diff.createdOutsidePattern];
   const { createDaysBefore } = input.after;
@@ -98,7 +110,7 @@ export function SeriesSaveDiff({
           {diff.added.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              {diff.createdImmediately.has(date) ? <CreatedImmediatelyLabel paused={paused} acceptsBookings={acceptsBookings} /> : null}
+              {diff.createdImmediately.has(date) ? <CreatedImmediatelyLabel text={creationLabel(date)} /> : null}
             </li>
           ))}
         </DiffSection>
@@ -116,13 +128,13 @@ export function SeriesSaveDiff({
 
       {unchangedDueDates.length > 0 ? (
         <DiffSection
-          title={paused || !acceptsBookings ? "Also created when you save" : "Also opens for booking when you save"}
+          title="Also created when you save"
           count={unchangedDueDates.length}
         >
           {unchangedDueDates.map((date) => (
             <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">{formatSeriesDate(date, "long")}</span>
-              <CreatedImmediatelyLabel paused={paused} acceptsBookings={acceptsBookings} />
+              <CreatedImmediatelyLabel text={creationLabel(date)} />
             </li>
           ))}
         </DiffSection>

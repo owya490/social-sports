@@ -193,7 +193,7 @@ export function getRecurrenceOverview(
   const { schedule, eventData } = template;
   if (!schedule) return { status: "Updating", upcoming: [] };
 
-  const deadlineOffset = eventData.registrationDeadline.toMillis() - eventData.startDate.toMillis();
+  const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   let latest: Date | undefined;
   let hasAvailableDate = false;
   const upcoming: Date[] = [];
@@ -202,7 +202,7 @@ export function getRecurrenceOverview(
     const actualStart = status === RecurrenceDateStatus.CREATED && eventId ? sessionStarts?.get(eventId) : undefined;
     const start = actualStart ?? sessionStartInstant(date, schedule.startTime, schedule.timeZone);
     if (!latest || start > latest) latest = start;
-    const endOfAvailability = start.getTime() + (status === RecurrenceDateStatus.SCHEDULED ? deadlineOffset : 0);
+    const endOfAvailability = start.getTime() + (status === RecurrenceDateStatus.SCHEDULED ? sessionDurationMs : 0);
     if (endOfAvailability > now) {
       hasAvailableDate = true;
       if (start.getTime() > now) upcoming.push(start);

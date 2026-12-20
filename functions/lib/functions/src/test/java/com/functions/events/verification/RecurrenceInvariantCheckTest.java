@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,6 +44,7 @@ public class RecurrenceInvariantCheckTest {
     private static final String SYDNEY_LOCATION = "Olympic Park, Sydney Olympic Park NSW 2127, Australia";
     // Sat 19 Dec 2026, 00:05 Sydney time: just after the cron run.
     private static final Instant NOW = Instant.parse("2026-12-18T13:05:00Z");
+    private static final LocalDate CUTOVER_DATE = NOW.atZone(RecurrenceInvariantCheck.SYDNEY).toLocalDate();
 
     @Test
     public void reportsNoViolationForAConvertedSeriesWhoseSessionsAndOldFieldsMatch() {
@@ -54,7 +56,7 @@ public class RecurrenceInvariantCheckTest {
                 .link("link-1", "event-1");
 
         RecurrenceSnapshot snapshot = fixture.snapshot();
-        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, List.of()));
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, CUTOVER_DATE, List.of()));
 
         assertEquals(List.of(), violations(report));
         assertEquals(SeriesState.CONVERTED, report.series().get(SERIES).state());
@@ -116,7 +118,7 @@ public class RecurrenceInvariantCheckTest {
         fixture.metadata.remove("event-without-metadata");
 
         List<Violation> violations = ruleViolations(RecurrenceInvariantCheck.check(fixture.snapshot(),
-                Context.afterCronRun(NOW, List.of())), Rule.CREATED_DATE_HAS_SESSION);
+                Context.afterCronRun(NOW, CUTOVER_DATE, List.of())), Rule.CREATED_DATE_HAS_SESSION);
 
         assertEquals(List.of(
                 new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
@@ -173,7 +175,7 @@ public class RecurrenceInvariantCheckTest {
                 Map.of(SERIES, first.series().get(SERIES), "series-2", second.series().get(SERIES)),
                 first.liveEvents(), Set.of(), first.eventsMetadataIds(), List.of());
 
-        Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW));
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW, CUTOVER_DATE));
 
         Violation shared = new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
                 "event shared is named by multiple series: [series-1, series-2]");
@@ -184,23 +186,27 @@ public class RecurrenceInvariantCheckTest {
 
     @Test
     public void reportsDueDateOnlyAfterACronRun() {
-        // Create date 18 Dec (21 Dec minus 3 days) is before today, and the deadline is ahead.
+        // Create date 18 Dec (21 Dec minus 3 days) is before today, and the session has not ended.
         Fixture fixture = new Fixture().createDaysBefore(3).scheduled("2026-12-21");
 
         assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-21",
                         "date is due after the cron run but is not created")),
-                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
-        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW))));
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                        Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
+        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                Context.anyTime(NOW, CUTOVER_DATE))));
     }
 
     @Test
     public void reportsDateThatWasDueAtCronButExpiredBeforeTheCheck() {
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
-        fixture.startTime = "00:02";
+        fixture.startTime = "00:00";
+        fixture.duration = Duration.ofMinutes(1);
 
         assertEquals(List.of(new Violation(Rule.NO_DUE_DATE_LEFT, "2026-12-19",
                         "date is due after the cron run but is not created")),
-                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                        Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
     }
 
     @Test
@@ -208,7 +214,8 @@ public class RecurrenceInvariantCheckTest {
         Fixture fixture = new Fixture().createDaysBefore(3).recurrenceEnabled(false).scheduled("2026-12-21");
 
         assertEquals(List.of(),
-                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()))));
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                        Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
     }
 
     @Test
@@ -225,10 +232,10 @@ public class RecurrenceInvariantCheckTest {
         assertEquals(List.of(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, "2027-04-12",
                         "event event-1 was created at 2027-04-12T08:00:00Z, expected 2027-04-12T09:00:00Z "
                                 + "(19:00 Australia/Sydney)")),
-                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW,
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, CUTOVER_DATE,
                         List.of(drifted)))));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
-                Context.afterCronRun(NOW, List.of(correct)))));
+                Context.afterCronRun(NOW, CUTOVER_DATE, List.of(correct)))));
     }
 
     @Test
@@ -237,7 +244,7 @@ public class RecurrenceInvariantCheckTest {
         CreationRecord record = new CreationRecord(SERIES, "2027-04-12", "event-1", "19:00", "Australia/Sydney",
                 Instant.parse("2027-04-12T08:00:00Z"));
 
-        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, List.of(record)));
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.afterCronRun(NOW, CUTOVER_DATE, List.of(record)));
 
         assertEquals(SeriesState.MISSING, report.series().get(SERIES).state());
         assertEquals(List.of(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, "2027-04-12",
@@ -253,7 +260,8 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2027-04-12",
                         "event event-1 is missing its recurrence backlink")),
-                violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of(record)))));
+                violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                        Context.afterCronRun(NOW, CUTOVER_DATE, List.of(record)))));
     }
 
     @Test
@@ -313,35 +321,26 @@ public class RecurrenceInvariantCheckTest {
 
     @Test
     public void acceptsOldFieldsThatStillHoldADateThatExpiredSinceTheLastWrite() {
-        // 18 Dec 19:00 Sydney: the deadline passed before NOW, so a projection now leaves it out.
+        // 18 Dec 19:00 Sydney: the session ended before NOW, so a projection now leaves it out.
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-18");
         fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-18T08:00:00Z"));
 
-        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW))));
+        assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
+                Context.anyTime(NOW, CUTOVER_DATE))));
     }
 
     @Test
     public void reportsExpiredOldFieldOnItsCreateDayBeforeCron() {
         Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-19");
-        fixture.deadlineOffset = Duration.ofDays(-1);
-        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-19T08:00:00Z"));
+        fixture.startTime = "00:00";
+        fixture.duration = Duration.ZERO;
+        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-18T13:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                "allRecurrences has 2026-12-19T08:00:00Z, which the date map does not allow")),
+                "allRecurrences has 2026-12-18T13:00:00Z, which the date map does not allow")),
                 violations(check(fixture)));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
-                Context.afterCronRun(NOW, List.of()))));
-    }
-
-    @Test
-    public void reportsOldFieldsThatHoldADateThatExpiredBeforeItsOldCreateDay() {
-        Fixture fixture = new Fixture().createDaysBefore(0).scheduled("2026-12-21");
-        fixture.deadlineOffset = Duration.ofDays(-3);
-        fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-21T08:00:00Z"));
-
-        assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has 2026-12-21T08:00:00Z, which the date map does not allow")),
-                violations(check(fixture)));
+                Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
     }
 
     @Test
@@ -398,7 +397,7 @@ public class RecurrenceInvariantCheckTest {
                 .link("link-2", "event-2");
 
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
-                Context.anyTime(evening))));
+                Context.anyTime(evening, CUTOVER_DATE))));
     }
 
     @Test
@@ -431,7 +430,7 @@ public class RecurrenceInvariantCheckTest {
     public void putsUnconvertedSeriesWithTwoCopiesOnTheHoldList() {
         Fixture fixture = new Fixture().unconverted().secondCopy(StoragePath.ACTIVE_PRIVATE);
 
-        Report report = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()));
+        Report report = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, CUTOVER_DATE, List.of()));
 
         SeriesResult result = report.series().get(SERIES);
         assertEquals(SeriesState.HELD, result.state());
@@ -445,8 +444,8 @@ public class RecurrenceInvariantCheckTest {
     public void reportsSeriesThatIsNeitherConvertedNorHeldAfterACronRun() {
         Fixture fixture = new Fixture().unconverted();
 
-        Report afterCron = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, List.of()));
-        Report beforeRelease = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW));
+        Report afterCron = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.afterCronRun(NOW, CUTOVER_DATE, List.of()));
+        Report beforeRelease = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW, CUTOVER_DATE));
 
         assertEquals(List.of(new Violation(Rule.ONE_PATH_OR_HELD, null,
                 "series is neither converted nor held after a cron run")), violations(afterCron));
@@ -468,7 +467,7 @@ public class RecurrenceInvariantCheckTest {
         RecurrenceSnapshot snapshot = new RecurrenceSnapshot(Map.of(), Map.of(), Set.of(), Set.of(),
                 List.of(new CustomLink("organiser-1", "link-1", "gone", "event-1")));
 
-        Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW));
+        Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW, CUTOVER_DATE));
 
         assertEquals(SeriesState.MISSING, report.series().get("gone").state());
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
@@ -496,7 +495,7 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null,
                         "date 0000-01-01 starts outside the Firestore Timestamp range")),
-                violations(RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW))));
+                violations(RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW, CUTOVER_DATE))));
     }
 
     @Test
@@ -526,7 +525,7 @@ public class RecurrenceInvariantCheckTest {
     }
 
     private static Report check(Fixture fixture) {
-        return RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW));
+        return RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW, CUTOVER_DATE));
     }
 
     private static List<Violation> violations(Report report) {
@@ -556,7 +555,7 @@ public class RecurrenceInvariantCheckTest {
         private Boolean recurrenceEnabled = true;
         private int createDaysBefore = 6;
         private Integer oldCreateDaysBefore = 6;
-        private Duration deadlineOffset = Duration.ZERO;
+        private Duration duration = Duration.ofHours(1);
         private String startTime = "19:00";
         private String timeZone = "Australia/Sydney";
 
@@ -641,8 +640,8 @@ public class RecurrenceInvariantCheckTest {
             eventData.setOrganiserId("organiser-1");
             Instant first = Instant.parse("2026-12-21T08:00:00Z");
             eventData.setStartDate(Timestamp.parseTimestamp(first.toString()));
-            eventData.setEndDate(Timestamp.parseTimestamp(first.plus(1, ChronoUnit.HOURS).toString()));
-            eventData.setRegistrationDeadline(Timestamp.parseTimestamp(first.plus(deadlineOffset).toString()));
+            eventData.setEndDate(Timestamp.parseTimestamp(first.plus(duration).toString()));
+            eventData.setRegistrationDeadline(Timestamp.parseTimestamp(first.toString()));
 
             List<Timestamp> allRecurrences = new ArrayList<>();
             Map<String, String> pastRecurrences = new HashMap<>();
@@ -651,7 +650,7 @@ public class RecurrenceInvariantCheckTest {
                         .mapToObj(week -> Timestamp.parseTimestamp(first.plus(7L * week, ChronoUnit.DAYS).toString()))
                         .toList());
             } else if (timeZone.equals("Australia/Sydney")) {
-                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, deadlineOffset, NOW);
+                OldFieldProjection.OldFields projected = OldFieldProjection.project(schedule, duration, NOW);
                 allRecurrences.addAll(projected.allRecurrences());
                 if (!dropProjectedPastRecurrences) {
                     pastRecurrences.putAll(projected.pastRecurrences());

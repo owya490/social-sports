@@ -171,8 +171,8 @@ public class RecurringEventsService {
             Boolean newPrivacy = (Boolean) eventDataFields.remove("isPrivate");
             boolean isPrivate = newPrivacy == null ? copy.isPrivate() : newPrivacy;
             RecurrenceSchedule schedule = mergeSeriesSchedule(stored, request, now, storedEventData,
-                    (Timestamp) eventDataFields.get("registrationDeadline"));
-            // Every added or restored date already passed the deadline check.
+                    (Timestamp) eventDataFields.get("endDate"));
+            // Every added or restored date already passed the end time check.
             boolean reactivate = !copy.isActive() && schedule.getDates().entrySet().stream().anyMatch(entry ->
                     entry.getValue().getStatus() == RecurrenceDateStatus.SCHEDULED
                             && !entry.getValue().equals(stored.getDates().get(entry.getKey())));
@@ -461,7 +461,7 @@ public class RecurringEventsService {
 
     @VisibleForTesting
     static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceTemplateRequest request,
-            Instant now, NewEventData baseEvent, Timestamp requestedDeadline) {
+            Instant now, NewEventData baseEvent, Timestamp requestedEnd) {
         RecurrenceSchedule.RecurrenceScheduleBuilder builder = stored.toBuilder().version(stored.getVersion() + 1);
         if (request.startTime() != null) {
             if (!request.startTime().matches("[0-9]{2}:[0-9]{2}")) {
@@ -554,20 +554,20 @@ public class RecurringEventsService {
         }
         RecurrenceSchedule schedule = builder.dates(merged).build();
         if (!addedOrRestored.isEmpty()) {
-            Duration deadlineOffset;
-            if (requestedDeadline == null) {
-                deadlineOffset = RecurrenceScheduleTimes.registrationDeadlineOffset(
-                        baseEvent.getStartDate(), baseEvent.getRegistrationDeadline());
+            Duration duration;
+            if (requestedEnd == null) {
+                duration = RecurrenceScheduleTimes.sessionDuration(baseEvent.getStartDate(), baseEvent.getEndDate());
             } else {
                 LocalDate baseDate = baseEvent.getStartDate().toSqlTimestamp().toInstant().atZone(zone).toLocalDate();
                 Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, baseDate);
-                deadlineOffset = Duration.between(newStart, requestedDeadline.toSqlTimestamp().toInstant());
+                duration = RecurrenceScheduleTimes.sessionDuration(
+                        RecurrenceScheduleTimes.toTimestamp(newStart), requestedEnd);
             }
             for (String key : addedOrRestored) {
                 LocalDate date = LocalDate.parse(key);
-                Instant start = RecurrenceScheduleTimes.startInstant(schedule, date);
-                if (date.isBefore(today) || !start.isAfter(now) || !start.plus(deadlineOffset).isAfter(now)) {
-                    throw new IllegalArgumentException("Cannot schedule an expired or past date: " + key);
+                Instant end = RecurrenceScheduleTimes.endInstant(schedule, date, duration);
+                if (date.isBefore(today) || !end.isAfter(now)) {
+                    throw new IllegalArgumentException("Cannot schedule a past date or a session that has ended: " + key);
                 }
             }
         }
