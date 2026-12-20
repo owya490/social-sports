@@ -269,13 +269,13 @@ describe("create date and immediate session creation", () => {
   const creates = (
     date: string,
     createDaysBefore: number,
-    overrides: { recurrenceEnabled?: boolean; deadline?: string } = {}
+    overrides: { recurrenceEnabled?: boolean; end?: string } = {}
   ) =>
     createsSessionImmediately({
       date,
       createDaysBefore,
       recurrenceEnabled: overrides.recurrenceEnabled ?? true,
-      registrationDeadline: new Date(overrides.deadline ?? `${date}T08:00:00Z`),
+      sessionEnd: new Date(overrides.end ?? `${date}T08:00:00Z`),
       now,
     });
 
@@ -288,10 +288,10 @@ describe("create date and immediate session creation", () => {
     expect(creates(date, createDaysBefore)).toBe(expected);
   });
 
-  it("requires the registration deadline to be after now", () => {
-    expect(creates("2027-03-02", 0, { deadline: "2027-03-02T08:00:00Z" })).toBe(false);
-    expect(creates("2027-03-02", 0, { deadline: now.toISOString() })).toBe(false);
-    expect(creates("2027-03-02", 0, { deadline: "2027-03-02T11:00:00Z" })).toBe(true);
+  it("requires the session end to be after now", () => {
+    expect(creates("2027-03-02", 0, { end: "2027-03-02T08:00:00Z" })).toBe(false);
+    expect(creates("2027-03-02", 0, { end: now.toISOString() })).toBe(false);
+    expect(creates("2027-03-02", 0, { end: "2027-03-02T11:00:00Z" })).toBe(true);
   });
 
   it("does not create a session while generation is disabled", () => {
@@ -308,7 +308,7 @@ describe("create date and immediate session creation", () => {
         date: "2027-03-04",
         createDaysBefore: 1,
         recurrenceEnabled: true,
-        registrationDeadline: new Date("2027-03-04T11:00:00Z"),
+        sessionEnd: new Date("2027-03-04T11:00:00Z"),
         now: lateEvening,
       })
     ).toBe(true);

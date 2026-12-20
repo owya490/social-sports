@@ -213,19 +213,19 @@ export function createsSessionImmediately({
   date,
   createDaysBefore,
   recurrenceEnabled,
-  registrationDeadline,
+  sessionEnd,
   now,
 }: {
   date: RecurrenceDateKey;
   createDaysBefore: number;
   recurrenceEnabled: boolean;
-  registrationDeadline: Date;
+  sessionEnd: Date;
   now: Date;
 }): boolean {
   return (
     recurrenceEnabled &&
     createDate(date, createDaysBefore) <= dueRuleToday(now) &&
-    registrationDeadline.getTime() > now.getTime()
+    sessionEnd.getTime() > now.getTime()
   );
 }
 
