@@ -278,7 +278,7 @@ public class RecurrenceScheduleCronService {
         }
 
         boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
-        List<LocalDate> due = DueRule.dueDates(schedule, enabled, offset, today, now);
+        List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, offset, today, now);
         Map<String, StoredEvent> storedEvents = EventsRepository.getStoredEventsInTransaction(
                 createdEventIds(schedule), transaction);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
@@ -291,14 +291,15 @@ public class RecurrenceScheduleCronService {
 
         List<String> missed = new ArrayList<>();
         List<String> missedExpired = new ArrayList<>();
-        for (LocalDate date : DueRule.firstMissedDayDates(reconciled, enabled, today)) {
-            (DueRule.isExpiredAtCreate(reconciled, date, offset) ? missedExpired : missed).add(date.toString());
+        for (LocalDate date : RecurringEventsCronRules.firstMissedDayDates(reconciled, enabled, today)) {
+            (RecurringEventsCronRules.isExpiredAtCreate(reconciled, date, offset) ? missedExpired : missed)
+                    .add(date.toString());
         }
         List<String> inactiveDue = due.stream().map(LocalDate::toString).toList();
         List<String> changedLinks = RecurrenceCustomLinkResolver.pointLinks(links,
                 RecurrenceCustomLinkResolver.resolveTarget(linkSessions(reconciled, storedEvents, null, null), now),
                 transaction);
-        boolean move = copy.isActive() && !DueRule.hasDateThatCanStillBeCreated(reconciled, offset, now)
+        boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, offset, now)
                 && !hasMissedReportAhead(reconciled, enabled, today);
         if (move) {
             RecurrenceSeriesRepository.move(copy, false, copy.isPrivate(), new SeriesWrite(
@@ -424,7 +425,8 @@ public class RecurrenceScheduleCronService {
     static boolean hasMissedReportAhead(RecurrenceSchedule schedule, boolean recurrenceEnabled, LocalDate today) {
         return recurrenceEnabled && schedule.getDates().entrySet().stream().anyMatch(entry ->
                 entry.getValue().getStatus() == RecurrenceDateStatus.SCHEDULED
-                        && !DueRule.createDate(schedule, LocalDate.parse(entry.getKey())).isBefore(today));
+                        && !RecurringEventsCronRules.createDate(schedule, LocalDate.parse(entry.getKey()))
+                                .isBefore(today));
     }
 
     private static boolean oldFieldsMatch(RecurrenceData recurrenceData, RecurrenceSchedule schedule,
