@@ -1,7 +1,10 @@
 package com.functions.events.repositories;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
@@ -13,8 +16,10 @@ import com.functions.events.models.EventMetadata;
 import com.functions.events.utils.EventsUtils;
 import com.functions.firebase.services.FirebaseService;
 import com.google.api.core.ApiFuture;
+import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Query;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -282,5 +287,81 @@ public class EventsRepository {
             }
         }
         throw new Exception("No event document found for eventId: " + eventId);
+    }
+
+    /**
+     * The same ID can exist in both Events and DeletedEvents.
+     *
+     * @param startDate the live event's start, or null if no timestamp is available
+     * @param hasEventCopy whether the event exists under Events, including InActive
+     * @param hasDeletedCopy whether the event exists under DeletedEvents
+     */
+    public record StoredEvent(Timestamp startDate, boolean hasEventCopy, boolean hasDeletedCopy) {
+    }
+
+    /**
+     * Reads the four live paths and DeletedEvents of each event in one read of the transaction.
+     *
+     * @return by event ID; an event that is in none of the paths is left out
+     */
+    public static Map<String, StoredEvent> getStoredEventsInTransaction(Collection<String> eventIds,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, StoredEvent> stored = new HashMap<>();
+        readStoredEvents(eventRefs(eventIds, true), transaction, stored);
+        return stored;
+    }
+
+    /**
+     * Without custom links, only an archive entry can change a created session. A live copy
+     * anywhere still prevents cancellation, even if the archive entry exists.
+     */
+    public static Map<String, StoredEvent> getArchivedEventsInTransaction(Collection<String> eventIds,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        Firestore db = FirebaseService.getFirestore();
+        var archive = db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS);
+        Map<String, StoredEvent> stored = new HashMap<>();
+        readStoredEvents(eventIds.stream().map(archive::document).toArray(DocumentReference[]::new), transaction, stored);
+        if (!stored.isEmpty()) {
+            readStoredEvents(eventRefs(stored.keySet(), false), transaction, stored);
+        }
+        return stored;
+    }
+
+    private static void readStoredEvents(DocumentReference[] refs, Transaction transaction,
+            Map<String, StoredEvent> stored) throws ExecutionException, InterruptedException {
+        for (DocumentSnapshot snapshot : transaction.getAll(refs, FieldMask.of("startDate")).get()) {
+            if (!snapshot.exists()) {
+                continue;
+            }
+            boolean deleted = snapshot.getReference().getParent().getId()
+                    .equals(FirebaseService.CollectionPaths.DELETED_EVENTS);
+            StoredEvent previous = stored.getOrDefault(snapshot.getId(), new StoredEvent(null, false, false));
+            if (deleted) {
+                stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.hasEventCopy(), true));
+            } else if (!previous.hasEventCopy()) {
+                Timestamp start = snapshot.get("startDate") instanceof Timestamp time ? time : null;
+                stored.put(snapshot.getId(), new StoredEvent(start, true, previous.hasDeletedCopy()));
+            }
+        }
+    }
+
+    private static DocumentReference[] eventRefs(Collection<String> eventIds, boolean includeArchive) {
+        Firestore db = FirebaseService.getFirestore();
+        List<DocumentReference> refs = new ArrayList<>();
+        for (String eventId : eventIds) {
+            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
+                refs.add(db.document(path + "/" + eventId));
+            }
+            if (includeArchive) {
+                refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
+            }
+        }
+        return refs.toArray(DocumentReference[]::new);
     }
 }

@@ -202,7 +202,6 @@ public class RecurrenceTemplateRepository {
         return Set.of();
     }
 
-
     private static DocumentReference getRecurrenceTemplateDocRef(boolean isActive, boolean isPrivate) {
         return getRecurrenceTemplateCollectionRef(isActive, isPrivate).document();
     }
