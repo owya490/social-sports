@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -75,7 +76,30 @@ public final class RecurrenceScheduleConversion {
         START_TIME_MISMATCH,
         DRIFT_ACROSS_MIDNIGHT,
         MISSING_SESSION,
-        INVALID_DATA
+        INVALID_DATA,
+        OLD_FIELDS_CHANGED
+    }
+
+    public static Optional<String> oldFieldsChanged(RecurrenceTemplate template, RecurrenceSchedule schedule) {
+        RecurrenceData recurrenceData = template.getRecurrenceData();
+        Map<String, String> pastRecurrences = recurrenceData == null ? null : recurrenceData.getPastRecurrences();
+        if (pastRecurrences == null || pastRecurrences.isEmpty()) {
+            return Optional.empty();
+        }
+        Set<String> createdEventIds = new HashSet<>();
+        for (RecurrenceDate date : schedule.getDates().values()) {
+            if (date.getStatus() == RecurrenceDateStatus.CREATED && date.getEventId() != null) {
+                createdEventIds.add(date.getEventId());
+            }
+        }
+        // Start-time edits can change a recurrence key without changing the session it names.
+        for (Map.Entry<String, String> entry : pastRecurrences.entrySet()) {
+            if (!createdEventIds.contains(entry.getValue())) {
+                return Optional.of("pastRecurrences entry " + entry.getKey() + " names event "
+                        + entry.getValue() + " with no CREATED date in the schedule");
+            }
+        }
+        return Optional.empty();
     }
 
     public record Result(RecurrenceSchedule schedule, HoldReason holdReason, String holdDetail) {
