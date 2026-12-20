@@ -278,9 +278,12 @@ public class RecurrenceScheduleCronService {
 
         boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
         List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, duration, today, now);
-        Map<String, StoredEvent> storedEvents = readCreatedEvents(schedule, transaction);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                 eventData.getOrganiserId(), seriesId, transaction);
+        Set<String> eventIds = createdEventIds(schedule);
+        Map<String, StoredEvent> storedEvents = links.isEmpty()
+                ? EventsRepository.getArchivedEventsInTransaction(eventIds, transaction)
+                : EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
         RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
         if (!due.isEmpty() && copy.isActive()) {
             return createSession(seriesId, copy, eventData, reconciled, due.get(0), now, storedEvents, links,
@@ -294,7 +297,7 @@ public class RecurrenceScheduleCronService {
                     .add(date.toString());
         }
         List<String> inactiveDue = due.stream().map(LocalDate::toString).toList();
-        List<String> changedLinks = RecurrenceCustomLinkResolver.pointLinks(links,
+        List<String> changedLinks = links.isEmpty() ? List.of() : RecurrenceCustomLinkResolver.pointLinks(links,
                 RecurrenceCustomLinkResolver.resolveTarget(linkSessions(reconciled, storedEvents, null, null), now),
                 transaction);
         boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, duration, now)
@@ -328,7 +331,7 @@ public class RecurrenceScheduleCronService {
         }
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
-        Optional<String> linkTarget = RecurrenceCustomLinkResolver.resolveTarget(
+        Optional<String> linkTarget = links.isEmpty() ? Optional.empty() : RecurrenceCustomLinkResolver.resolveTarget(
                 linkSessions(updated, storedEvents, date, event.getStartDate()), now);
 
         CreateEventHandler.createEvent(event, transaction, eventId);
@@ -446,13 +449,17 @@ public class RecurrenceScheduleCronService {
 
     private static Map<String, StoredEvent> readCreatedEvents(RecurrenceSchedule schedule, Transaction transaction)
             throws Exception {
+        return EventsRepository.getStoredEventsInTransaction(createdEventIds(schedule), transaction);
+    }
+
+    private static Set<String> createdEventIds(RecurrenceSchedule schedule) {
         Set<String> eventIds = new HashSet<>();
         schedule.getDates().values().forEach(recurrenceDate -> {
             if (recurrenceDate.getStatus() == RecurrenceDateStatus.CREATED && recurrenceDate.getEventId() != null) {
                 eventIds.add(recurrenceDate.getEventId());
             }
         });
-        return EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
+        return eventIds;
     }
 
     private static List<String> cancelledDates(RecurrenceSchedule before, RecurrenceSchedule after) {

@@ -308,17 +308,33 @@ public class EventsRepository {
         if (eventIds.isEmpty()) {
             return Map.of();
         }
-        Firestore db = FirebaseService.getFirestore();
-        List<DocumentReference> refs = new ArrayList<>();
-        for (String eventId : eventIds) {
-            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
-                refs.add(db.document(path + "/" + eventId));
-            }
-            refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
-        }
         Map<String, StoredEvent> stored = new HashMap<>();
-        for (DocumentSnapshot snapshot : transaction.getAll(refs.toArray(DocumentReference[]::new),
-                FieldMask.of("startDate")).get()) {
+        readStoredEvents(eventRefs(eventIds, true), transaction, stored);
+        return stored;
+    }
+
+    /**
+     * Without custom links, only an archive entry can change a created session. A live copy
+     * anywhere still prevents cancellation, even if the archive entry exists.
+     */
+    public static Map<String, StoredEvent> getArchivedEventsInTransaction(Collection<String> eventIds,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return Map.of();
+        }
+        Firestore db = FirebaseService.getFirestore();
+        var archive = db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS);
+        Map<String, StoredEvent> stored = new HashMap<>();
+        readStoredEvents(eventIds.stream().map(archive::document).toArray(DocumentReference[]::new), transaction, stored);
+        if (!stored.isEmpty()) {
+            readStoredEvents(eventRefs(stored.keySet(), false), transaction, stored);
+        }
+        return stored;
+    }
+
+    private static void readStoredEvents(DocumentReference[] refs, Transaction transaction,
+            Map<String, StoredEvent> stored) throws ExecutionException, InterruptedException {
+        for (DocumentSnapshot snapshot : transaction.getAll(refs, FieldMask.of("startDate")).get()) {
             if (!snapshot.exists()) {
                 continue;
             }
@@ -332,6 +348,19 @@ public class EventsRepository {
                         previous.deleted()));
             }
         }
-        return stored;
+    }
+
+    private static DocumentReference[] eventRefs(Collection<String> eventIds, boolean includeArchive) {
+        Firestore db = FirebaseService.getFirestore();
+        List<DocumentReference> refs = new ArrayList<>();
+        for (String eventId : eventIds) {
+            for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {
+                refs.add(db.document(path + "/" + eventId));
+            }
+            if (includeArchive) {
+                refs.add(db.collection(FirebaseService.CollectionPaths.DELETED_EVENTS).document(eventId));
+            }
+        }
+        return refs.toArray(DocumentReference[]::new);
     }
 }
