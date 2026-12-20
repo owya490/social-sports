@@ -290,12 +290,13 @@ public class EventsRepository {
     }
 
     /**
-     * Where an event is stored.
+     * The same ID can exist in both Events and DeletedEvents.
      *
-     * @param startDate the start of the live event; null when the event is not live
-     * @param deleted   whether the event is in DeletedEvents
+     * @param startDate the live event's start, or null if no timestamp is available
+     * @param hasEventCopy whether the event exists under Events, including InActive
+     * @param hasDeletedCopy whether the event exists under DeletedEvents
      */
-    public record StoredEvent(Timestamp startDate, boolean live, boolean deleted) {
+    public record StoredEvent(Timestamp startDate, boolean hasEventCopy, boolean hasDeletedCopy) {
     }
 
     public static List<DocumentSnapshot> readEventCopiesInTransaction(Collection<String> eventIds,
@@ -356,10 +357,10 @@ public class EventsRepository {
                     .equals(FirebaseService.CollectionPaths.DELETED_EVENTS);
             StoredEvent previous = stored.getOrDefault(snapshot.getId(), new StoredEvent(null, false, false));
             if (deleted) {
-                stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.live(), true));
-            } else if (!previous.live()) {
-                stored.put(snapshot.getId(), new StoredEvent(snapshot.getTimestamp("startDate"), true,
-                        previous.deleted()));
+                stored.put(snapshot.getId(), new StoredEvent(previous.startDate(), previous.hasEventCopy(), true));
+            } else if (!previous.hasEventCopy()) {
+                Timestamp start = snapshot.get("startDate") instanceof Timestamp time ? time : null;
+                stored.put(snapshot.getId(), new StoredEvent(start, true, previous.hasDeletedCopy()));
             }
         }
     }

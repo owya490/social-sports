@@ -585,19 +585,23 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         seedOrganiser();
         doc("DeletedEvents/deleted", Map.of("name", "deleted"));
         doc("DeletedEvents/both", Map.of("name", "both"));
-        doc("Events/InActive/Private/both", Map.of("name", "still present"));
-        // A bad start time on an unlinked, unarchived event must not block cancellation of a different date.
-        doc("Events/Active/Public/live", Map.of("startDate", "invalid"));
-        seedConvertedSeries(true, Map.of("2026-08-04", created("deleted"), "2026-08-11", created("both"),
-                "2026-08-18", created("missing"), FIRST_DATE, created("live"), SECOND_DATE, scheduled()),
+        doc("Events/InActive/Private/both", Map.of("startDate", "invalid"));
+        doc("Events/Active/Public/live", Map.of("startDate", FIRST));
+        seedConvertedSeries(true, Map.of("2026-07-28", created("live"), "2026-08-04", created("deleted"),
+                "2026-08-11", created("both"), "2026-08-18", created("missing"), FIRST_DATE, scheduled(),
+                SECOND_DATE, scheduled()),
                 LocalDate.of(2026, 8, 19));
 
-        RunResult result = cron(LocalDate.of(2026, 8, 20)).runAll();
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
 
         assertTrue(result.failedSeriesIds().isEmpty());
-        assertEquals(Map.of("2026-08-04", new RecurrenceDate(RecurrenceDateStatus.CANCELLED, "deleted"),
-                "2026-08-11", created("both"), "2026-08-18", created("missing"), FIRST_DATE, created("live"),
-                SECOND_DATE, scheduled()), schedule(SERIES_ID, true, false).getDates());
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(Map.of("2026-07-28", created("live"),
+                "2026-08-04", new RecurrenceDate(RecurrenceDateStatus.CANCELLED, "deleted"),
+                "2026-08-11", created("both"), "2026-08-18", created("missing"),
+                FIRST_DATE, created(result.createdEventIds().get(0)), SECOND_DATE, scheduled()),
+                schedule(SERIES_ID, true, false).getDates());
+        assertEquals(1, logs(Level.INFO).stream().filter(log -> log.contains("cancelled dates [2026-08-04]")).count());
     }
 
     @Test
