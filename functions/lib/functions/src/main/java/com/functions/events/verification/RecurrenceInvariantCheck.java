@@ -34,11 +34,11 @@ import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
-import com.functions.events.services.DueRule;
 import com.functions.events.services.OldFieldProjection;
 import com.functions.events.services.RecurrenceScheduleConversion;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleConversion.SessionLocation;
+import com.functions.events.services.RecurringEventsCronRules;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.events.verification.RecurrenceSnapshot.CreationRecord;
 import com.functions.events.verification.RecurrenceSnapshot.CustomLink;
@@ -305,7 +305,8 @@ public final class RecurrenceInvariantCheck {
             boolean recurrenceEnabled = Boolean.TRUE.equals(template.getRecurrenceData().getRecurrenceEnabled());
             Instant cronRun = context.lastCronRun();
             LocalDate cronDay = cronRun.atZone(SYDNEY).toLocalDate();
-            for (LocalDate date : DueRule.dueDates(schedule, recurrenceEnabled, deadlineOffset, cronDay, cronRun)) {
+            for (LocalDate date : RecurringEventsCronRules.dueDates(schedule, recurrenceEnabled, deadlineOffset,
+                    cronDay, cronRun)) {
                 violations.add(new Violation(Rule.NO_DUE_DATE_LEFT, date.toString(),
                         "date is due after the cron run but is not created"));
             }
