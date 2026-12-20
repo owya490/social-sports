@@ -247,15 +247,21 @@ public class RecurrenceSeriesCreateIntegrationTest {
     }
 
     @Test
-    public void rejectsInvalidZoneAndPastStartedOrExpiredDatesWithoutWriting() throws Exception {
+    public void rejectsInvalidZoneAndPastOrEndedDatesWithoutWriting() throws Exception {
         db.document(PRIVATE_PROFILE).set(Map.of()).get();
         assertRejected(request(eventData(false), List.of(FUTURE), "19:00", "Australia/Invalid"));
         assertRejected(request(eventData(false), List.of(FUTURE), "19:00", "+11:00"));
         assertRejected(request(eventData(false), List.of("2027-01-10"), "19:00", ZONE));
-        Map<String, Object> lateDeadline = eventData(false);
-        lateDeadline.put("registrationDeadline", "2027-02-01T08:00:00Z");
-        assertRejected(request(lateDeadline, List.of(DUE), "17:30", ZONE));
-        assertRejected(request(eventData(false), List.of(DUE), "18:00", ZONE));
+        assertRejected(request(eventData(false), List.of(DUE), "15:30", ZONE));
+    }
+
+    @Test
+    public void createsAnOngoingSessionWithClosedRegistration() throws Exception {
+        db.document(PRIVATE_PROFILE).set(Map.of()).get();
+        db.document("Users/Active/Public/" + OWNER).set(Map.of()).get();
+        CreateRecurrenceSeriesResponse response = handle(request(eventData(false), List.of(DUE), "17:00", ZONE), OWNER);
+
+        assertEquals(RecurrenceDateStatus.CREATED, response.schedule().getDates().get(DUE).getStatus());
     }
 
     @Test

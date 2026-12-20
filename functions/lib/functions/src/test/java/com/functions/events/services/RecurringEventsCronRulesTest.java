@@ -30,7 +30,7 @@ public class RecurringEventsCronRulesTest {
     }
 
     @Test
-    public void isDueFromCreateDateUntilDeadline() {
+    public void isDueFromCreateDateUntilEnd() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
 
         assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, Duration.ZERO, CREATE_DATE.minusDays(1),
@@ -41,14 +41,14 @@ public class RecurringEventsCronRulesTest {
     }
 
     @Test
-    public void isDueUsesRegistrationDeadlineOffset() {
+    public void createsAnInProgressSessionUntilItsExactEnd() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
-        Duration twoHoursBefore = Duration.ofHours(-2);
+        Duration duration = Duration.ofHours(2);
+        Instant end = START.plus(duration);
 
-        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, twoHoursBefore, DATE,
-                START.minus(Duration.ofHours(2)).minusSeconds(1)));
-        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, twoHoursBefore, DATE,
-                START.minus(Duration.ofHours(2))));
+        assertTrue(RecurringEventsCronRules.isDue(schedule, true, DATE, duration, DATE, end.minusMillis(1)));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, duration, DATE, end));
+        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, duration, DATE, end.plusMillis(1)));
     }
 
     @Test
@@ -84,7 +84,7 @@ public class RecurringEventsCronRulesTest {
     }
 
     @Test
-    public void isExpiredOnlyForScheduledDateWithPastDeadline() {
+    public void isExpiredOnlyForScheduledDateThatHasEnded() {
         RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled(), "2026-12-14", created()));
 
         assertFalse(RecurrenceScheduleTimes.isExpired(schedule, DATE, Duration.ZERO, START.minusSeconds(1)));
@@ -111,26 +111,17 @@ public class RecurringEventsCronRulesTest {
     }
 
     @Test
-    public void isExpiredAtCreateWhenDeadlineIsNotAfterCreateDayStart() {
-        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
-        // 00:00 Sydney on the create date, 15 December, is 2026-12-14T13:00:00Z.
-        Duration deadlineAtCreateDayStart = Duration.between(START, CRON_RUN);
+    public void distinguishesAnEndAtSydneyMidnightFromAnEndJustAfterIt() {
+        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled())).toBuilder()
+                .startTime("00:00").createDaysBefore(0).build();
+        Instant midnight = Instant.parse("2026-12-20T13:00:00Z");
 
-        assertFalse(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, Duration.ZERO));
-        assertTrue(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, deadlineAtCreateDayStart));
-        assertFalse(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE,
-                deadlineAtCreateDayStart.plusSeconds(1)));
-    }
-
-    @Test
-    public void firstMissedDayOfDateExpiredAtCreateIsAWarning() {
-        // The deadline is 7 days before the start, so the date expired before its create date.
-        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
-        Duration sevenDaysBefore = Duration.ofDays(-7);
-
-        assertFalse(RecurringEventsCronRules.isDue(schedule, true, DATE, sevenDaysBefore, CREATE_DATE, CRON_RUN));
-        assertTrue(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, CREATE_DATE.plusDays(1)));
-        assertTrue(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, sevenDaysBefore));
+        assertTrue(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, Duration.ZERO));
+        assertFalse(RecurringEventsCronRules.isExpiredAtCreate(schedule, DATE, Duration.ofMillis(1)));
+        assertTrue(RecurringEventsCronRules.isFirstMissedDay(schedule, true, DATE, DATE.plusDays(1)));
+        assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ZERO,
+                midnight.minusSeconds(1)));
+        assertTrue(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ofMillis(1), midnight));
     }
 
     @Test
@@ -156,17 +147,6 @@ public class RecurringEventsCronRulesTest {
         assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ZERO, START));
         assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule(Map.of("2026-12-21", cancelled())),
                 Duration.ZERO, CRON_RUN));
-    }
-
-    @Test
-    public void canStillCreateBeforeCreateDateOnlyIfDeadlineIsAfterCreateMidnight() {
-        RecurrenceSchedule schedule = schedule(Map.of("2026-12-21", scheduled()));
-        Instant dayBeforeCreate = CRON_RUN.minus(Duration.ofDays(1));
-
-        assertFalse(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-7),
-                dayBeforeCreate));
-        assertTrue(RecurringEventsCronRules.hasDateThatCanStillBeCreated(schedule, Duration.ofDays(-6),
-                dayBeforeCreate));
     }
 
     private static RecurrenceSchedule schedule(Map<String, RecurrenceDate> dates) {
