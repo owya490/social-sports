@@ -238,10 +238,10 @@ public final class RecurrenceSeriesRepository {
     }
 
     private static Map<String, Object> recurrenceDataUpdates(SeriesWrite write, Map<String, Object> eventData) {
-        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset((Timestamp) eventData.get("startDate"),
-                (Timestamp) eventData.get("registrationDeadline"));
+        Duration duration = RecurrenceScheduleTimes.sessionDuration((Timestamp) eventData.get("startDate"),
+                (Timestamp) eventData.get("endDate"));
         RecurrenceSchedule schedule = write.schedule();
-        OldFields oldFields = OldFieldProjection.project(schedule, offset, write.now());
+        OldFields oldFields = OldFieldProjection.project(schedule, duration, write.now());
         Map<String, Object> updates = new HashMap<>(write.recurrenceDataFields());
         updates.put("allRecurrences", oldFields.allRecurrences());
         updates.put("pastRecurrences", oldFields.pastRecurrences());

@@ -80,7 +80,7 @@ public class RecurrenceScheduleCronService {
     }
 
     /**
-     * Runs every listed series. InActive series still need updates when registration deadlines pass
+     * Runs every listed series. InActive series still need updates when sessions end
      * or a session moves or is deleted.
      */
     public RunResult runAll() throws Exception {
@@ -180,8 +180,8 @@ public class RecurrenceScheduleCronService {
                     + "organiser if the session will not run.", seriesId, date);
         }
         for (String date : attempt.missedExpiredDates()) {
-            logger.warn("Series {}: date {} was never created, because its registration deadline had passed "
-                    + "before its create date", seriesId, date);
+            logger.warn("Series {}: date {} was never created, because the session had ended "
+                    + "by the start of its create date", seriesId, date);
         }
         if (!attempt.inactiveDueDates().isEmpty()) {
             logger.warn("Series {} is in an InActive path and was not run for due dates {}", seriesId,
@@ -246,8 +246,7 @@ public class RecurrenceScheduleCronService {
             return Attempt.held(HoldReason.INVALID_DATA,
                     "eventData, its startDate, endDate or registrationDeadline, or recurrenceData is missing");
         }
-        Duration offset = RecurrenceScheduleTimes.registrationDeadlineOffset(eventData.getStartDate(),
-                eventData.getRegistrationDeadline());
+        Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
 
         RecurrenceSchedule schedule = copy.schedule();
         if (schedule == null) {
@@ -278,7 +277,7 @@ public class RecurrenceScheduleCronService {
         }
 
         boolean enabled = Boolean.TRUE.equals(recurrenceData.getRecurrenceEnabled());
-        List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, offset, today, now);
+        List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, duration, today, now);
         Map<String, StoredEvent> storedEvents = readCreatedEvents(schedule, transaction);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                 eventData.getOrganiserId(), seriesId, transaction);
@@ -291,19 +290,19 @@ public class RecurrenceScheduleCronService {
         List<String> missed = new ArrayList<>();
         List<String> missedExpired = new ArrayList<>();
         for (LocalDate date : RecurringEventsCronRules.firstMissedDayDates(reconciled, enabled, today)) {
-            (RecurringEventsCronRules.isExpiredAtCreate(reconciled, date, offset) ? missedExpired : missed)
+            (RecurringEventsCronRules.isExpiredAtCreate(reconciled, date, duration) ? missedExpired : missed)
                     .add(date.toString());
         }
         List<String> inactiveDue = due.stream().map(LocalDate::toString).toList();
         List<String> changedLinks = RecurrenceCustomLinkResolver.pointLinks(links,
                 RecurrenceCustomLinkResolver.resolveTarget(linkSessions(reconciled, storedEvents, null, null), now),
                 transaction);
-        boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, offset, now)
+        boolean move = copy.isActive() && !RecurringEventsCronRules.hasDateThatCanStillBeCreated(reconciled, duration, now)
                 && !hasMissedReportAhead(reconciled, enabled, today);
         if (move) {
             RecurrenceSeriesRepository.move(copy, false, copy.isPrivate(), new SeriesWrite(
                     nextVersion(reconciled), now, Map.of(), Map.of("recurrenceEnabled", false)), transaction);
-        } else if (!reconciled.equals(schedule) || !oldFieldsMatch(recurrenceData, reconciled, offset, now)) {
+        } else if (!reconciled.equals(schedule) || !oldFieldsMatch(recurrenceData, reconciled, duration, now)) {
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(nextVersion(reconciled), now, Map.of(), Map.of()),
                     transaction);
         }
@@ -358,10 +357,10 @@ public class RecurrenceScheduleCronService {
         // The same millisecond arithmetic as the old cron, so both give the same end and deadline.
         long startMillis = start.toSqlTimestamp().getTime();
         long baseStartMillis = baseEvent.getStartDate().toSqlTimestamp().getTime();
-        long lengthMillis = baseEvent.getEndDate().toSqlTimestamp().getTime() - baseStartMillis;
+        Duration duration = RecurrenceScheduleTimes.sessionDuration(baseEvent.getStartDate(), baseEvent.getEndDate());
         long deadlineMillis = baseEvent.getRegistrationDeadline().toSqlTimestamp().getTime() - baseStartMillis;
         event.setStartDate(start);
-        event.setEndDate(Timestamp.ofTimeMicroseconds((startMillis + lengthMillis) * 1000));
+        event.setEndDate(Timestamp.ofTimeMicroseconds((startMillis + duration.toMillis()) * 1000));
         event.setRegistrationDeadline(Timestamp.ofTimeMicroseconds((startMillis + deadlineMillis) * 1000));
         event.setRecurrenceTemplateId(seriesId);
         event.setRecurrenceDate(date.toString());
@@ -435,9 +434,9 @@ public class RecurrenceScheduleCronService {
     }
 
     private static boolean oldFieldsMatch(RecurrenceData recurrenceData, RecurrenceSchedule schedule,
-            Duration offset, Instant now) {
-        // A registration deadline can pass without a change to the date map.
-        var projected = OldFieldProjection.project(schedule, offset, now);
+            Duration duration, Instant now) {
+        // A session can end without a change to the date map.
+        var projected = OldFieldProjection.project(schedule, duration, now);
         Map<String, String> pastRecurrences = recurrenceData.getPastRecurrences() == null
                 ? Map.of() : recurrenceData.getPastRecurrences();
         List<Timestamp> allRecurrences = recurrenceData.getAllRecurrences() == null
