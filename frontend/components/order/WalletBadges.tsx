@@ -95,14 +95,6 @@ export default function WalletBadges({ passes }: { passes: ReturnType<typeof wal
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
         {passes.map(({ label, href, badge, width }) => {
           const image = <Image src={badge} alt={label} width={width} height={40} className="h-10 w-auto" unoptimized />;
-          // Keep the badge visible until Google Wallet is ready.
-          if (new URL(href).searchParams.get("platform") === "google") {
-            return (
-              <button key={label} type="button" disabled className="inline-flex min-h-11 items-center">
-                {image}
-              </button>
-            );
-          }
           return (
             <a
               key={label}
