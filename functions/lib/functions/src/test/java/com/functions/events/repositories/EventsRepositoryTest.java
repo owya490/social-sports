@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
@@ -232,6 +233,23 @@ public class EventsRepositoryTest {
     }
 
     @Test
+    public void noArchiveHitsRequireNoLiveEventReads() throws Exception {
+        Transaction transaction = mock(Transaction.class);
+        CollectionReference archive = mock(CollectionReference.class);
+        DocumentReference ref = mock(DocumentReference.class);
+        when(db.collection("DeletedEvents")).thenReturn(archive);
+        when(archive.document("event-1")).thenReturn(ref);
+        DocumentReference[] refs = {ref};
+        when(transaction.getAll(eq(refs), any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(snapshot)));
+
+        assertTrue(EventsRepository.getArchivedEventsInTransaction(List.of("event-1"), transaction).isEmpty());
+
+        verify(transaction).getAll(eq(refs), any(FieldMask.class));
+        verifyNoMoreInteractions(transaction);
+    }
+
+    @Test
     public void storedEventUsesTheFirstLiveCopyAndStillReportsTheDeletedCopy() throws Exception {
         Transaction transaction = mock(Transaction.class);
         DocumentReference inactiveRef = mock(DocumentReference.class);
@@ -257,11 +275,11 @@ public class EventsRepositoryTest {
         when(snapshot.exists()).thenReturn(true);
         when(snapshot.getId()).thenReturn("event-1");
         when(snapshot.getReference()).thenReturn(eventRef);
-        when(snapshot.getTimestamp("startDate")).thenReturn(activeStart);
+        when(snapshot.get("startDate")).thenReturn(activeStart);
         when(inactiveSnapshot.exists()).thenReturn(true);
         when(inactiveSnapshot.getId()).thenReturn("event-1");
         when(inactiveSnapshot.getReference()).thenReturn(inactiveRef);
-        when(inactiveSnapshot.getTimestamp("startDate")).thenReturn(inactiveStart);
+        when(inactiveSnapshot.get("startDate")).thenReturn(inactiveStart);
         when(deletedSnapshot.exists()).thenReturn(true);
         when(deletedSnapshot.getId()).thenReturn("event-1");
         when(deletedSnapshot.getReference()).thenReturn(deletedRef);
@@ -272,5 +290,22 @@ public class EventsRepositoryTest {
 
         assertEquals(new EventsRepository.StoredEvent(activeStart, true, true),
                 EventsRepository.getStoredEventsInTransaction(List.of("event-1"), transaction).get("event-1"));
+
+        Transaction archiveCheck = mock(Transaction.class);
+        DocumentReference otherRef = mock(DocumentReference.class);
+        when(deletedEvents.document("event-2")).thenReturn(otherRef);
+        DocumentReference[] archiveRefs = {deletedRef, otherRef};
+        DocumentReference[] liveRefs = {eventRef, privateEventRef, inactiveRef, inactivePrivateRef};
+        when(archiveCheck.getAll(eq(archiveRefs), any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(deletedSnapshot, missingSnapshot)));
+        when(archiveCheck.getAll(eq(liveRefs), any(FieldMask.class)))
+                .thenReturn(ApiFutures.immediateFuture(
+                        List.of(snapshot, missingSnapshot, inactiveSnapshot, missingSnapshot)));
+
+        assertEquals(Map.of("event-1", new EventsRepository.StoredEvent(activeStart, true, true)),
+                EventsRepository.getArchivedEventsInTransaction(List.of("event-1", "event-2"), archiveCheck));
+        verify(archiveCheck).getAll(eq(archiveRefs), any(FieldMask.class));
+        verify(archiveCheck).getAll(eq(liveRefs), any(FieldMask.class));
+        verifyNoMoreInteractions(archiveCheck);
     }
 }

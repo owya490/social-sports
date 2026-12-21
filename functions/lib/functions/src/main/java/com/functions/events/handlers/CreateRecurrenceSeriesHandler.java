@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
@@ -73,11 +73,11 @@ public class CreateRecurrenceSeriesHandler
         RecurrenceSchedule schedule;
         try {
             create(request, uid, clock);
-        } catch (RecurrenceSeriesVersionConflictException conflict) {
+        } catch (RecurrenceTemplateConflictException conflict) {
             // A timed-out create may already have committed. Only its owner can recover the response.
             try {
                 schedule = readSchedule(id, uid);
-            } catch (AuthorizationException | RecurrenceSeriesVersionConflictException e) {
+            } catch (AuthorizationException | RecurrenceTemplateConflictException e) {
                 throw conflict;
             }
             return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule);

@@ -30,7 +30,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceData;
@@ -192,6 +192,61 @@ public class RecurrenceSeriesEditIntegrationTest {
         assertEquals(true, saved.getBoolean("eventData.paused"));
         assertEquals(List.of(slot), saved.get("schedule.reservedSlots"));
         assertEquals(List.of(slot), saved.get("recurrenceData.reservedSlots"));
+    }
+
+    @Test
+    public void reservationsMustFitGeneralAdmissionVacancyEvenWhenOtherTicketsAreAvailable() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        EventTicketType general = generalAdmissionTicket();
+        general.setVacancy(2);
+        EventTicketType vip = generalAdmissionTicket();
+        vip.setName("VIP");
+        vip.setId("vip");
+        db.document(ACTIVE_PUBLIC).update("eventData.eventTicketTypes", Map.of(TICKET_ID, general, "vip", vip)).get();
+
+        List<ReservedSlot> slots = List.of(new ReservedSlot("a@example.com", "A", 2),
+                new ReservedSlot("b@example.com", "B", 1));
+        Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
+        try {
+            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots, null));
+            fail("The edit used other ticket types to cover reservations");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("General Admission"));
+            assertEquals(before, snapshot(ACTIVE_PUBLIC).getData());
+        }
+
+        general.setVacancy(3);
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots,
+                Map.of("eventTicketTypes", Map.of(TICKET_ID, general, "vip", vip))));
+        assertEquals(slots, RecurringEventsService.readRecurrenceSeriesSchedule(ID, OWNER).getReservedSlots());
+    }
+
+    @Test
+    public void missingTicketTypesBlockNewReservationsButAllowClearingThem() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        var slot = new ReservedSlot("a@example.com", "A", 1);
+        db.document(ACTIVE_PUBLIC).update("schedule.reservedSlots", List.of(slot)).get();
+        try {
+            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null,
+                    List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
+            fail("The edit saved reservations without a ticket type");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(Long.valueOf(1), snapshot(ACTIVE_PUBLIC).getLong("schedule.version"));
+        }
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), null));
+        assertEquals(List.of(), snapshot(ACTIVE_PUBLIC).get("schedule.reservedSlots"));
+    }
+
+    @Test
+    public void reducingTicketInventoryMustRespectExistingReservations() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        EventTicketType ticket = generalAdmissionTicket();
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, ticket, "schedule.reservedSlots",
+                List.of(new ReservedSlot("a@example.com", "A", 3))).get();
+        ticket.setName("Standard");
+        ticket.setCapacity(2);
+        ticket.setVacancy(2);
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
     }
 
     @Test
@@ -422,7 +477,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         try {
             save(edit(1L, null, null, null, Map.of("name", name)));
             return true;
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             return false;
         }
     }
@@ -431,7 +486,8 @@ public class RecurrenceSeriesEditIntegrationTest {
         try {
             save(request);
             fail("The edit did not report a conflict");
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals(ID, expected.getRecurrenceTemplateId());
             assertTrue(expected.getMessage(), expected.getMessage().contains(reason));
         }
     }

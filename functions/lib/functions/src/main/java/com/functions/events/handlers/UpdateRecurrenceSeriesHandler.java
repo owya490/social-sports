@@ -12,7 +12,9 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse.Warning;
 import com.functions.events.services.RecurrenceScheduleCronService;
+import com.functions.events.services.RecurrenceScheduleCronService.SeriesResult;
 import com.functions.events.services.RecurringEventsService;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
@@ -51,23 +53,42 @@ public class UpdateRecurrenceSeriesHandler
             throw new IllegalArgumentException("A valid recurrenceTemplateId is required");
         }
         String uid = authContext.requireUid();
+        String id = request.recurrenceTemplateId();
         edit(request, uid, Clock.systemUTC());
-        // The edit is committed; the daily cron creates any date this call misses.
+        // The edit has committed. A session can end before the next cron run.
+        Warning warning = null;
         try {
-            publish(request.recurrenceTemplateId());
+            if (publish(id).holdReason() != null) {
+                warning = Warning.SERIES_HELD;
+            }
         } catch (Exception e) {
-            logger.error("Publishing due dates failed after editing series {}", request.recurrenceTemplateId(), e);
+            logger.error("Publishing due dates failed after editing series {}", id, e);
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+                return new UpdateRecurrenceSeriesResponse(id, null, null, Warning.PUBLICATION_INCOMPLETE);
+            }
+            warning = Warning.PUBLICATION_INCOMPLETE;
         }
-        RecurrenceSchedule schedule = readSchedule(request.recurrenceTemplateId(), uid);
-        return new UpdateRecurrenceSeriesResponse(request.recurrenceTemplateId(), schedule.getVersion(), schedule);
+        try {
+            RecurrenceSchedule schedule = readSchedule(id, uid);
+            return new UpdateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, warning);
+        } catch (Exception e) {
+            // Publication can advance the version. Never return the edit's version as current.
+            logger.error("Could not reload saved series {}", id, e);
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            return new UpdateRecurrenceSeriesResponse(id, null, null,
+                    warning == null ? Warning.REFRESH_REQUIRED : warning);
+        }
     }
 
     protected void edit(UpdateRecurrenceSeriesRequest request, String uid, Clock clock) throws Exception {
         RecurringEventsService.updateRecurrenceSeries(request, uid, clock);
     }
 
-    protected void publish(String recurrenceTemplateId) throws Exception {
-        new RecurrenceScheduleCronService(Clock.systemUTC(), null).runSeries(recurrenceTemplateId);
+    protected SeriesResult publish(String recurrenceTemplateId) throws Exception {
+        return new RecurrenceScheduleCronService(Clock.systemUTC(), null).runSeries(recurrenceTemplateId);
     }
 
     protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) throws Exception {

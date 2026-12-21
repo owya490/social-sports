@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.emails.EmailService;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
@@ -57,6 +57,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -159,7 +160,7 @@ public class RecurringEventsService {
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
             if (RecurrenceSeriesRepository.exists(id, transaction)) {
-                throw new RecurrenceSeriesVersionConflictException("A recurrence series with this ID already exists");
+                throw new RecurrenceTemplateConflictException(id, "A recurrence series with this ID already exists");
             }
 
             Map<String, Object> fields = request.eventData();
@@ -214,7 +215,7 @@ public class RecurringEventsService {
         applySeriesSettings(builder, request.startTime(), request.createDaysBefore(), request.reservedSlots(),
                 request.pattern());
         RecurrenceSchedule schedule = builder.build();
-        validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
+        ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
         Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
         validateNewSeriesDates(schedule, dates.keySet(), now, duration);
         return schedule;
@@ -222,10 +223,10 @@ public class RecurringEventsService {
 
     public static void updateRecurrenceSeries(UpdateRecurrenceSeriesRequest request, String uid, Clock clock)
             throws Exception {
-        if (request.version() == null) {
-            throw new RecurrenceSeriesVersionConflictException("Refresh the page before editing this series");
-        }
         String id = request.recurrenceTemplateId();
+        if (request.version() == null) {
+            throw new RecurrenceTemplateConflictException(id, "Refresh the page before editing this series");
+        }
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id, transaction), uid);
@@ -237,7 +238,7 @@ public class RecurringEventsService {
             }
             RecurrenceSchedule stored = copy.schedule();
             if (!request.version().equals(stored.getVersion())) {
-                throw new RecurrenceSeriesVersionConflictException("The series changed. Refresh the page and try again");
+                throw new RecurrenceTemplateConflictException(id, "The series changed. Refresh the page and try again");
             }
             requireUnchangedOldFields(copy);
 
@@ -246,10 +247,15 @@ public class RecurringEventsService {
             boolean isPrivate = newPrivacy == null ? copy.isPrivate() : newPrivacy;
             RecurrenceSchedule schedule = mergeSeriesSchedule(stored, request, now, storedEventData,
                     (Timestamp) eventDataFields.get("endDate"));
-            // Every added or restored date already passed the end time check.
-            boolean reactivate = !copy.isActive() && schedule.getDates().entrySet().stream().anyMatch(entry ->
-                    entry.getValue().getStatus() == RecurrenceDateStatus.SCHEDULED
-                            && !entry.getValue().equals(stored.getDates().get(entry.getKey())));
+            // Unrelated edits must still work on legacy series with incomplete inventory.
+            Object changedTickets = eventDataFields.get("eventTicketTypes");
+            if (request.reservedSlots() != null || changedTickets != null) {
+                Map<String, EventTicketType> tickets = changedTickets != null
+                        ? seriesEventDataMapper.convertValue(changedTickets, new TypeReference<>() {})
+                        : storedEventData.getEventTicketTypes();
+                ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), tickets);
+            }
+            boolean reactivate = !copy.isActive() && !addedOrRestoredDates(stored, schedule).isEmpty();
             RecurrenceData storedRecurrenceData = copy.template().getRecurrenceData();
             Map<String, Object> recurrenceDataFields = new HashMap<>();
             Boolean enabled = request.recurrenceEnabled();
@@ -297,7 +303,7 @@ public class RecurringEventsService {
             throw new NotFoundException("Event not found: " + eventId);
         }
         if (events.size() > 1) {
-            throw new RecurrenceSeriesVersionConflictException("Event has multiple copies. Contact support");
+            throw new RecurrenceTemplateConflictException(null, "Event has multiple copies. Contact support");
         }
         DocumentSnapshot event = events.get(0);
         EventAuthorizationService.requireMatchingUser(uid, event.getString("organiserId"),
@@ -338,7 +344,8 @@ public class RecurringEventsService {
             Map<String, RecurrenceDate> dates = new HashMap<>(schedule.getDates());
             dates.put(date, new RecurrenceDate(RecurrenceDateStatus.CANCELLED, eventId));
             RecurrenceSchedule updated = schedule.toBuilder().dates(dates).version(schedule.getVersion() + 1).build();
-            linkTarget = RecurrenceCustomLinkResolver.resolveTarget(remainingLinkSessions(updated, transaction), now);
+            linkTarget = RecurrenceCustomLinkResolver.resolveTarget(
+                    remainingLinkSessions(copy.seriesId(), updated, transaction), now);
             links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(uid, copy.seriesId(), transaction);
             seriesWrite = new SeriesWrite(updated, now, Map.of(), Map.of());
         }
@@ -390,7 +397,7 @@ public class RecurringEventsService {
                     continue;
                 }
                 if (match != null || copies.size() > 1 || dates.size() > 1) {
-                    throw new RecurrenceSeriesVersionConflictException("The series session is ambiguous. Contact support");
+                    throw new RecurrenceTemplateConflictException(candidate, "The series session is ambiguous. Contact support");
                 }
                 match = Map.entry(copy, dates.get(0));
             }
@@ -416,24 +423,24 @@ public class RecurringEventsService {
                 .filter(entry -> eventId.equals(entry.getValue())).map(Map.Entry::getKey).toList();
     }
 
-    private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(RecurrenceSchedule schedule,
-            Transaction transaction) throws Exception {
+    private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(String seriesId,
+            RecurrenceSchedule schedule, Transaction transaction) throws Exception {
         Map<String, String> datesByEvent = new HashMap<>();
         schedule.getDates().forEach((date, session) -> {
             if (session.getStatus() == RecurrenceDateStatus.CREATED
                     && datesByEvent.putIfAbsent(session.getEventId(), date) != null) {
-                throw new RecurrenceSeriesVersionConflictException("The series session is ambiguous. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "The series session is ambiguous. Contact support");
             }
         });
         List<RecurrenceCustomLinkResolver.Session> sessions = new ArrayList<>();
         for (DocumentSnapshot event : EventsRepository.readEventCopiesInTransaction(datesByEvent.keySet(), false, transaction)) {
             String date = datesByEvent.remove(event.getId());
             if (date == null) {
-                throw new RecurrenceSeriesVersionConflictException("Event has multiple copies. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "Event has multiple copies. Contact support");
             }
             Timestamp start = event.getTimestamp("startDate");
             if (start == null) {
-                throw new RecurrenceSeriesVersionConflictException("Session has no start date. Contact support");
+                throw new RecurrenceTemplateConflictException(seriesId, "Session has no start date. Contact support");
             }
             sessions.add(new RecurrenceCustomLinkResolver.Session(date, event.getId(), start.toSqlTimestamp().toInstant()));
         }
@@ -447,7 +454,7 @@ public class RecurringEventsService {
     private static void requireUnchangedOldFields(SeriesCopy copy) {
         RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).ifPresent(detail -> {
             logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", copy.seriesId(), detail);
-            throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+            throw new RecurrenceTemplateConflictException(copy.seriesId(), "The series is held. Contact support");
         });
     }
 
@@ -456,12 +463,12 @@ public class RecurringEventsService {
             throw new RecurrenceTemplateNotFoundException(id);
         }
         if (copies.size() > 1) {
-            throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+            throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
         }
         SeriesCopy copy = copies.get(0);
         NewEventData eventData = copy.template().getEventData();
         if (copy.schedule() == null || eventData == null) {
-            throw new RecurrenceSeriesVersionConflictException("The series is not converted yet. Refresh in a few minutes");
+            throw new RecurrenceTemplateConflictException(id, "The series is not converted yet. Refresh in a few minutes");
         }
         EventAuthorizationService.requireMatchingUser(uid, eventData.getOrganiserId(),
                 "You are not allowed to update this recurrence series");
@@ -543,6 +550,21 @@ public class RecurringEventsService {
         }
     }
 
+    @VisibleForTesting
+    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
+            Instant now, NewEventData baseEvent, Timestamp requestedEnd) {
+        var builder = stored.toBuilder().version(stored.getVersion() + 1);
+        applySeriesSettings(builder, request.startTime(), request.createDaysBefore(), request.reservedSlots(),
+                request.pattern());
+        LocalDate today = now.atZone(ZoneId.of(stored.getTimeZone())).toLocalDate();
+        Map<String, RecurrenceDate> dates = mergeDates(stored.getDates(), request, today);
+        validateScheduledDateLimit(stored.getDates(), dates);
+
+        RecurrenceSchedule schedule = builder.dates(dates).build();
+        validateAddedAndRestoredDates(stored, schedule, now, baseEvent, requestedEnd);
+        return schedule;
+    }
+
     private static void applySeriesSettings(RecurrenceSchedule.RecurrenceScheduleBuilder builder,
             String startTime, Integer createDaysBefore, List<ReservedSlot> reservedSlots, RecurrencePattern pattern) {
         if (startTime != null) {
@@ -583,26 +605,8 @@ public class RecurringEventsService {
         }
     }
 
-    private static void validateReservedCapacity(List<ReservedSlot> slots, Map<String, EventTicketType> ticketTypes) {
-        long reserved = slots.stream().filter(Objects::nonNull).map(ReservedSlot::getSlots)
-                .filter(Objects::nonNull).mapToLong(Integer::longValue).sum();
-        // Session creation books every reservation on one ticket type, so only that type's vacancy counts.
-        long vacancy = ticketTypes == null || ticketTypes.isEmpty() ? 0
-                : Optional.ofNullable(EventTicketTypeService.findReservedSlotTicketType(ticketTypes, null).getVacancy())
-                        .orElse(0);
-        if (reserved > vacancy) {
-            throw new IllegalArgumentException("Reserved slots must not exceed the vacancy of the reserved-slot ticket type");
-        }
-    }
-
-    @VisibleForTesting
-    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
-            Instant now, NewEventData baseEvent, Timestamp requestedEnd) {
-        RecurrenceSchedule.RecurrenceScheduleBuilder builder = stored.toBuilder().version(stored.getVersion() + 1);
-        applySeriesSettings(builder, request.startTime(), request.createDaysBefore(), request.reservedSlots(),
-                request.pattern());
-
-        Map<String, RecurrenceDate> original = stored.getDates();
+    private static Map<String, RecurrenceDate> mergeDates(Map<String, RecurrenceDate> original,
+            UpdateRecurrenceSeriesRequest request, LocalDate today) {
         Set<String> scheduled = seriesDateKeys(request.scheduledDates());
         Set<String> cancel = seriesDateKeys(request.cancelDates());
         Set<String> restore = seriesDateKeys(request.restoreDates());
@@ -613,10 +617,7 @@ public class RecurringEventsService {
             throw new IllegalArgumentException("Only existing dates can be cancelled or restored");
         }
 
-        ZoneId zone = ZoneId.of(stored.getTimeZone());
-        LocalDate today = now.atZone(zone).toLocalDate();
         Map<String, RecurrenceDate> merged = new HashMap<>(original);
-        Set<String> addedOrRestored = new HashSet<>();
         RecurrenceDate scheduledDate = new RecurrenceDate(RecurrenceDateStatus.SCHEDULED, null);
         for (Map.Entry<String, RecurrenceDate> entry : original.entrySet()) {
             String key = entry.getKey();
@@ -634,7 +635,6 @@ public class RecurringEventsService {
                 }
                 if (date.getStatus() == RecurrenceDateStatus.CANCELLED) {
                     merged.put(key, scheduledDate);
-                    addedOrRestored.add(key);
                 }
             } else if (request.scheduledDates() != null && date.getStatus() == RecurrenceDateStatus.SCHEDULED
                     && !scheduled.contains(key) && !LocalDate.parse(key).isBefore(today)) {
@@ -644,41 +644,50 @@ public class RecurringEventsService {
         for (String key : scheduled) {
             if (!original.containsKey(key)) {
                 merged.put(key, scheduledDate);
-                addedOrRestored.add(key);
             }
         }
 
-        long scheduledCount = merged.values().stream()
-                .filter(date -> date.getStatus() == RecurrenceDateStatus.SCHEDULED).count();
-        if (scheduledCount > 99 && scheduledCount > original.values().stream()
-                .filter(date -> date.getStatus() == RecurrenceDateStatus.SCHEDULED).count()) {
-            throw new IllegalArgumentException("The edit cannot increase the number of scheduled dates above 99");
-        }
-        RecurrenceSchedule schedule = builder.dates(merged).build();
-        Map<String, Object> eventData = request.eventData();
-        boolean ticketTypesSupplied = eventData != null && eventData.containsKey("eventTicketTypes");
-        if (ticketTypesSupplied || request.reservedSlots() != null) {
-            Map<String, EventTicketType> ticketTypes = ticketTypesSupplied
-                    ? seriesEventDataMapper.convertValue(eventData.get("eventTicketTypes"), new TypeReference<>() {})
-                    : baseEvent.getEventTicketTypes();
-            validateReservedCapacity(schedule.getReservedSlots(), ticketTypes);
-        }
-        if (!addedOrRestored.isEmpty()) {
-            Duration duration;
-            if (requestedEnd == null) {
-                duration = RecurrenceScheduleTimes.sessionDuration(baseEvent.getStartDate(), baseEvent.getEndDate());
-            } else {
-                LocalDate baseDate = baseEvent.getStartDate().toSqlTimestamp().toInstant().atZone(zone).toLocalDate();
-                Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, baseDate);
-                duration = RecurrenceScheduleTimes.sessionDuration(
-                        RecurrenceScheduleTimes.toTimestamp(newStart), requestedEnd);
-            }
-            validateNewSeriesDates(schedule, addedOrRestored, now, duration);
-        }
-        return schedule;
+        return merged;
     }
 
-    private static void validateNewSeriesDates(RecurrenceSchedule schedule, Set<String> dates, Instant now,
+    private static void validateScheduledDateLimit(Map<String, RecurrenceDate> original,
+            Map<String, RecurrenceDate> merged) {
+        long count = scheduledCount(merged);
+        if (count > 99 && count > scheduledCount(original)) {
+            throw new IllegalArgumentException("The edit cannot increase the number of scheduled dates above 99");
+        }
+    }
+
+    private static long scheduledCount(Map<String, RecurrenceDate> dates) {
+        return dates.values().stream().filter(date -> date.getStatus() == RecurrenceDateStatus.SCHEDULED).count();
+    }
+
+    private static List<String> addedOrRestoredDates(RecurrenceSchedule stored, RecurrenceSchedule schedule) {
+        return schedule.getDates().entrySet().stream()
+                .filter(entry -> entry.getValue().getStatus() == RecurrenceDateStatus.SCHEDULED
+                        && !entry.getValue().equals(stored.getDates().get(entry.getKey())))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    private static void validateAddedAndRestoredDates(RecurrenceSchedule stored, RecurrenceSchedule schedule,
+            Instant now, NewEventData baseEvent, Timestamp requestedEnd) {
+        List<String> dates = addedOrRestoredDates(stored, schedule);
+        if (dates.isEmpty()) {
+            return;
+        }
+        Duration duration;
+        if (requestedEnd == null) {
+            duration = RecurrenceScheduleTimes.sessionDuration(baseEvent.getStartDate(), baseEvent.getEndDate());
+        } else {
+            LocalDate baseDate = baseEvent.getStartDate().toSqlTimestamp().toInstant()
+                    .atZone(ZoneId.of(schedule.getTimeZone())).toLocalDate();
+            Instant newStart = RecurrenceScheduleTimes.startInstant(schedule, baseDate);
+            duration = RecurrenceScheduleTimes.sessionDuration(RecurrenceScheduleTimes.toTimestamp(newStart), requestedEnd);
+        }
+        validateNewSeriesDates(schedule, dates, now, duration);
+    }
+
+    private static void validateNewSeriesDates(RecurrenceSchedule schedule, Collection<String> dates, Instant now,
             Duration duration) {
         LocalDate today = now.atZone(ZoneId.of(schedule.getTimeZone())).toLocalDate();
         for (String key : dates) {

@@ -28,7 +28,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.CreateRecurrenceSeriesHandler;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDateStatus;
@@ -199,7 +199,7 @@ public class RecurrenceSeriesCreateIntegrationTest {
             try {
                 handle(request(eventData(false), List.of(FUTURE), "19:00", ZONE), OTHER_OWNER);
                 fail("Reused a series ID at " + path);
-            } catch (RecurrenceSeriesVersionConflictException expected) {
+            } catch (RecurrenceTemplateConflictException expected) {
                 assertEquals(updateTime, snapshot(path).getUpdateTime());
                 assertEquals(otherProfile.getUpdateTime(), snapshot(OTHER_PROFILE).getUpdateTime());
                 for (String candidate : SERIES_PATHS) {
@@ -239,7 +239,7 @@ public class RecurrenceSeriesCreateIntegrationTest {
         try {
             handle(request(eventData(false), List.of(FUTURE), "19:00", ZONE), OWNER);
             fail("Reused the ID of an unreadable series");
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             assertEquals(updateTime, snapshot(path).getUpdateTime());
             assertFalse(snapshot(ACTIVE_PUBLIC).exists());
             assertNull(snapshot(PRIVATE_PROFILE).get("recurrenceTemplates"));
@@ -324,7 +324,7 @@ public class RecurrenceSeriesCreateIntegrationTest {
         try {
             handle(request(eventData(isPrivate), List.of(FUTURE), "19:00", ZONE), uid);
             return true;
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             return false;
         }
     }

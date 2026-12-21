@@ -12,7 +12,7 @@ import java.util.concurrent.ExecutionException;
 
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
@@ -97,7 +97,7 @@ public class CreateRecurrenceSeriesHandlerTest {
             CreateRecurrenceSeriesHandler handler = new CreateRecurrenceSeriesHandler() {
                 @Override
                 protected void create(CreateRecurrenceSeriesRequest create, String uid, Clock clock) {
-                    throw new RecurrenceSeriesVersionConflictException("Existing series");
+                    throw new RecurrenceTemplateConflictException("series-1", "Existing series");
                 }
 
                 @Override

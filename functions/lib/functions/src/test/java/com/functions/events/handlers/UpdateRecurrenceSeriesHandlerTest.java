@@ -5,6 +5,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -14,11 +16,14 @@ import java.util.Map;
 
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse.Warning;
+import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
+import com.functions.events.services.RecurrenceScheduleCronService.SeriesResult;
 import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.EndpointType;
@@ -100,7 +105,7 @@ public class UpdateRecurrenceSeriesHandlerTest {
         new UpdateRecurrenceSeriesHandler().handle(parse("{\"version\": 1}"), OWNER);
     }
 
-    @Test(expected = RecurrenceSeriesVersionConflictException.class)
+    @Test(expected = RecurrenceTemplateConflictException.class)
     public void missingVersionReportsAConflict() throws Exception {
         new UpdateRecurrenceSeriesHandler().handle(parse("{\"recurrenceTemplateId\": \"series-1\"}"), OWNER);
     }
@@ -129,7 +134,7 @@ public class UpdateRecurrenceSeriesHandlerTest {
             }
 
             @Override
-            protected void publish(String recurrenceTemplateId) throws Exception {
+            protected SeriesResult publish(String recurrenceTemplateId) throws Exception {
                 assertEquals("series-1", recurrenceTemplateId);
                 calls.add("publish");
                 throw new Exception("cron failed");
@@ -150,6 +155,37 @@ public class UpdateRecurrenceSeriesHandlerTest {
         assertEquals("series-1", response.recurrenceTemplateId());
         assertEquals(Long.valueOf(3L), response.version());
         assertSame(current, response.schedule());
+        assertEquals("PUBLICATION_INCOMPLETE", JavaUtils.objectMapper.valueToTree(response).path("warning").asText());
+    }
+
+    @Test
+    public void returnsTheSavedVersionWithAWarningWhenTheCronHoldsTheSeries() throws Exception {
+        var request = parse("{\"recurrenceTemplateId\":\"series-1\",\"version\":1}");
+        var handler = mock(UpdateRecurrenceSeriesHandler.class);
+        when(handler.handle(request, OWNER)).thenCallRealMethod();
+        when(handler.publish("series-1")).thenReturn(
+                new SeriesResult("series-1", List.of(), HoldReason.OLD_FIELDS_CHANGED, false));
+        when(handler.readSchedule("series-1", "organiser-1")).thenReturn(RecurrenceSchedule.builder().version(2L).build());
+
+        var response = handler.handle(request, OWNER);
+
+        assertEquals(Warning.SERIES_HELD, response.warning());
+        assertEquals(Long.valueOf(2), response.version());
+    }
+
+    @Test
+    public void requiresRefreshInsteadOfReturningAStaleVersionWhenTheFinalReadFails() throws Exception {
+        var request = parse("{\"recurrenceTemplateId\":\"series-1\",\"version\":1}");
+        var handler = mock(UpdateRecurrenceSeriesHandler.class);
+        when(handler.handle(request, OWNER)).thenCallRealMethod();
+        when(handler.publish("series-1")).thenReturn(new SeriesResult("series-1", List.of("event-1"), null, false));
+        when(handler.readSchedule("series-1", "organiser-1")).thenThrow(new Exception("read failed"));
+
+        var response = handler.handle(request, OWNER);
+
+        assertEquals(Warning.REFRESH_REQUIRED, response.warning());
+        assertNull(response.version());
+        assertNull(response.schedule());
     }
 
     private static UpdateRecurrenceSeriesRequest parse(String json) throws Exception {

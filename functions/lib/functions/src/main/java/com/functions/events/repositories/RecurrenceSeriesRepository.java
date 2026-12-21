@@ -20,7 +20,7 @@ import java.util.concurrent.ExecutionException;
 
 import javax.annotation.Nullable;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
@@ -144,7 +144,7 @@ public final class RecurrenceSeriesRepository {
         try {
             return toCopies(seriesId, snapshots);
         } catch (RuntimeException e) {
-            throw new RecurrenceSeriesVersionConflictException("Unable to read the stored recurrence series", e);
+            throw new RecurrenceTemplateConflictException(seriesId, "Unable to read the stored recurrence series", e);
         }
     }
 

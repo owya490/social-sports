@@ -50,8 +50,7 @@ public class RecurringEventsServiceTest {
             RecurringEventsService.newSeriesSchedule(request, event, now);
             fail("Accepted reservations above the reserved-slot ticket type vacancy");
         } catch (IllegalArgumentException expected) {
-            assertEquals("Reserved slots must not exceed the vacancy of the reserved-slot ticket type",
-                    expected.getMessage());
+            assertEquals("Reserved places (10) exceed available General Admission tickets (6)", expected.getMessage());
         }
     }
 
