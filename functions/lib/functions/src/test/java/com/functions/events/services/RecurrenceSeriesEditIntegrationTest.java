@@ -222,18 +222,38 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     @Test
-    public void missingTicketTypesBlockNewReservationsButAllowClearingThem() throws Exception {
+    public void reservationsRequireOneGeneralAdmissionAmongMultipleTicketTypes() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        db.document(ACTIVE_PUBLIC).update("schedule.reservedSlots",
+                List.of(new ReservedSlot("a@example.com", "A", 5))).get();
+        EventTicketType adults = generalAdmissionTicket();
+        EventTicketType kids = generalAdmissionTicket();
+        kids.setId("kids");
+        Map<String, Object> patch = Map.of("eventTicketTypes", Map.of(TICKET_ID, adults, "kids", kids));
+
+        assertRejectedEventData(patch);
+        adults.setName("Adults");
+        kids.setName("Kids");
+        assertRejectedEventData(patch);
+
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), patch));
+        assertEquals("Kids", snapshot(ACTIVE_PUBLIC).getString("eventData.eventTicketTypes.kids.name"));
+    }
+
+    @Test
+    public void missingTicketTypesBlockNewReservationsAndDatesButAllowCancellations() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
         var slot = new ReservedSlot("a@example.com", "A", 1);
         db.document(ACTIVE_PUBLIC).update("schedule.reservedSlots", List.of(slot)).get();
-        try {
-            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null,
-                    List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
-            fail("The edit saved reservations without a ticket type");
-        } catch (IllegalArgumentException expected) {
-            assertEquals(Long.valueOf(1), snapshot(ACTIVE_PUBLIC).getLong("schedule.version"));
-        }
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), null));
+
+        assertRejectedEdit(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null,
+                List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
+        assertRejectedEdit(edit(1L, List.of(NEXT_DATE, NEW_DATE), null, null, null));
+        assertRejectedEdit(edit(1L, null, List.of(CANCELLED_DATE), null, null));
+
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, List.of(NEXT_DATE), null, null, null, null, null, null, null));
+        assertEquals("CANCELLED", snapshot(ACTIVE_PUBLIC).getString("schedule.dates." + NEXT_DATE + ".status"));
+        save(new UpdateRecurrenceSeriesRequest(ID, 2L, null, null, null, null, null, null, null, List.of(), null));
         assertEquals(List.of(), snapshot(ACTIVE_PUBLIC).get("schedule.reservedSlots"));
     }
 
@@ -493,10 +513,14 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     private static void assertRejectedEventData(Map<String, Object> patch) throws Exception {
+        assertRejectedEdit(edit(1L, null, null, null, patch));
+    }
+
+    private static void assertRejectedEdit(UpdateRecurrenceSeriesRequest request) throws Exception {
         Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
         try {
-            save(edit(1L, null, null, null, patch));
-            fail("The edit saved invalid event data: " + patch);
+            save(request);
+            fail("The series accepted an invalid edit: " + request);
         } catch (IllegalArgumentException expected) {
             assertEquals(before, snapshot(ACTIVE_PUBLIC).getData());
         }

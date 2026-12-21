@@ -105,6 +105,12 @@ public class ReservedSlotService {
         if (ticketTypes == null || ticketTypes.isEmpty()) {
             throw new IllegalArgumentException("Add a ticket type before reserving places");
         }
+        // Firestore can return tickets in a different order when the session is published.
+        if (ticketTypes.size() > 1 && ticketTypes.values().stream()
+                .filter(type -> type != null && EventTicketTypeService.isGeneralAdmissionName(type.getName()))
+                .count() != 1) {
+            throw new IllegalArgumentException("To reserve places, name exactly one ticket type General Admission");
+        }
         EventTicketType ticket = EventTicketTypeService.findReservedSlotTicketType(ticketTypes, "(new event)");
         if (ticket == null || ticket.getVacancy() == null) {
             throw new IllegalArgumentException("Set the available ticket quantity before reserving places");

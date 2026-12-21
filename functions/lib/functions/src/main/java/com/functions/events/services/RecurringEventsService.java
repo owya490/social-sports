@@ -163,15 +163,16 @@ public class RecurringEventsService {
             boolean isPrivate = newPrivacy == null ? copy.isPrivate() : newPrivacy;
             RecurrenceSchedule schedule = mergeSeriesSchedule(stored, request, now, storedEventData,
                     (Timestamp) eventDataFields.get("endDate"));
+            boolean addsOrRestoresDates = !addedOrRestoredDates(stored, schedule).isEmpty();
             // Unrelated edits must still work on legacy series with incomplete inventory.
             Object changedTickets = eventDataFields.get("eventTicketTypes");
-            if (request.reservedSlots() != null || changedTickets != null) {
+            if (addsOrRestoresDates || request.reservedSlots() != null || changedTickets != null) {
                 Map<String, EventTicketType> tickets = changedTickets != null
                         ? seriesEditEventDataMapper.convertValue(changedTickets, new TypeReference<>() {})
                         : storedEventData.getEventTicketTypes();
                 ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), tickets);
             }
-            boolean reactivate = !copy.isActive() && !addedOrRestoredDates(stored, schedule).isEmpty();
+            boolean reactivate = !copy.isActive() && addsOrRestoresDates;
             RecurrenceData storedRecurrenceData = copy.template().getRecurrenceData();
             Map<String, Object> recurrenceDataFields = new HashMap<>();
             Boolean enabled = request.recurrenceEnabled();
