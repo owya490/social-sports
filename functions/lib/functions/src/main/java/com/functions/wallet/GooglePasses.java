@@ -41,9 +41,11 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
     String saveUrl(WalletOrder data) throws IOException, InterruptedException {
         String access = account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))
                 .refreshAccessToken().getTokenValue();
-        String classId = issuer + ".event_" + data.event().getEventId();
-        create("eventTicketClass", eventClass(data, classId), access);
         var photo = PassPhoto.find(data.event().getOrganiserId());
+        boolean blackLogo = photo.map(image -> "#000000".equals(image.foreground())).orElse(false);
+        // Google keeps the original class on repeat saves. Each logo needs its own class.
+        String classId = issuer + (blackLogo ? ".light_event_" : ".event_") + data.event().getEventId();
+        create("eventTicketClass", eventClass(data, classId, blackLogo), access);
         var references = new ArrayList<Map<String, String>>();
         for (Ticket ticket : data.tickets()) {
             String id = issuer + ".ticket_" + ticket.getTicketId();
@@ -78,17 +80,18 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
         }
     }
 
-    static Map<String, Object> eventClass(WalletOrder data, String id) {
+    static Map<String, Object> eventClass(WalletOrder data, String id, boolean blackLogo) {
         var event = data.event();
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("id", id);
         value.put("issuerName", "SPORTSHUB");
         value.put("reviewStatus", "UNDER_REVIEW");
-        value.put("eventName", local(event.getName()));
+        value.put("eventName", local(java.util.Objects.toString(event.getName(), "SPORTSHUB ticket")));
         value.put("logo", Map.of("sourceUri", Map.of("uri", UrlUtils.SPORTSHUB_URL + "/images/logo.png")));
+        String logo = blackLogo ? "sportshub-wide-black.png" : "sportshub-wide.png";
         value.put("wideLogo", Map.of("sourceUri", Map.of("uri",
-                UrlUtils.SPORTSHUB_URL + "/images/wallet/sportshub-wide.png")));
-        value.put("hexBackgroundColor", "#090909");
+                UrlUtils.SPORTSHUB_URL + "/images/wallet/" + logo)));
+        value.put("hexBackgroundColor", blackLogo ? "#ffffff" : "#090909");
         if (event.getLocation() != null && !event.getLocation().isBlank()) {
             value.put("venue", Map.of("name", local(event.getLocation()), "address", local(event.getLocation())));
         }

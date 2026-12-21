@@ -38,10 +38,10 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
   const [isProcessing, setIsProcessing] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const [imageSrc, setImageSrc] = useState<string>("");
-  const [orientation, setOrientation] = useState<ImageOrientation>(ImageOrientation.LANDSCAPE);
+  const config = ImageConfig[cropType];
+  const [orientation, setOrientation] = useState<ImageOrientation>(config.allowedOrientations[0]);
   const [isMobile, setIsMobile] = useState(false);
   const [imageSize, setImageSize] = useState<ReturnType<typeof readImageSize>>();
-  const config = ImageConfig[cropType];
   const orientationConfig = config.orientationConfigs[orientation];
   const currentAspectRatio = orientationConfig?.aspectRatio ?? config.defaultAspectRatio;
 

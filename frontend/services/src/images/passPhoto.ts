@@ -37,6 +37,8 @@ function palette(image: ImageBitmap) {
   };
 }
 
+export class PassPhotoTooLargeError extends Error {}
+
 const MAX_POSTER_BYTES = 2_000_000;
 
 async function compressPoster(png: Blob) {
@@ -49,7 +51,7 @@ async function compressPoster(png: Blob) {
     initialQuality: 256 / 4096,
     useWebWorker: true,
   });
-  if (compressed.size >= MAX_POSTER_BYTES) throw new Error("Pass photo exceeds 2 MB");
+  if (compressed.size >= MAX_POSTER_BYTES) throw new PassPhotoTooLargeError("Pass photo exceeds 2 MB");
   return compressed;
 }
 
@@ -115,6 +117,7 @@ export async function loadPhoto(id: string): Promise<SavedPhoto | null> {
 export async function savePhoto(id: string, file: File): Promise<SavedPhoto> {
   const { poster, background, foreground } = await preparePhoto(file);
   const { metadata } = await uploadBytes(posterRef(id), poster, {
+    contentType: "image/png",
     cacheControl: "no-cache",
     customMetadata: { background, foreground },
   });

@@ -1,7 +1,7 @@
 import Image from "@/components/elements/AppImage";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
-import { loadPhoto, PassPhoto, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
+import { loadPhoto, PassPhoto, PassPhotoTooLargeError, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PassPreview } from "./PassPreview";
@@ -24,6 +24,7 @@ export function PassEditor({ userId }: { userId: string }) {
   }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
     currentUser.current = userId;
     let active = true;
     loadPhoto(userId)
@@ -48,12 +49,16 @@ export function PassEditor({ userId }: { userId: string }) {
     };
   }, [photo]);
 
+  if (!userId) return null;
+
   async function upload(image: File) {
     setStatus("Updating photo…");
     try {
       showPhoto(await savePhoto(userId, image));
-    } catch {
-      setError("Could not update your pass photo. Try again.");
+    } catch (error) {
+      setError(error instanceof PassPhotoTooLargeError
+        ? "Your pass photo is too large. Choose a simpler or smaller image under 2 MB."
+        : "Could not update your pass photo. Try again.");
     } finally {
       setStatus("");
     }
@@ -74,7 +79,7 @@ export function PassEditor({ userId }: { userId: string }) {
               <Image src={photo.url} alt="Current pass photo" fill unoptimized className="object-cover" />
               <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/50 font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:top-auto [@media(hover:none)]:py-3 [@media(hover:none)]:opacity-100">
                 <PhotoIcon className="size-5" aria-hidden />
-                Change image
+                Replace photo
               </span>
             </>
           ) : (
@@ -87,7 +92,7 @@ export function PassEditor({ userId }: { userId: string }) {
           <input
             type="file"
             accept={config.supportedTypes.join(",")}
-            aria-label={photo ? "Change image" : "Add pass photo"}
+            aria-label={photo ? "Replace photo" : "Add pass photo"}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
             disabled={Boolean(status)}
             onChange={(event) => {

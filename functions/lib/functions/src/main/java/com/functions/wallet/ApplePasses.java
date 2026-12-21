@@ -133,7 +133,7 @@ record ApplePasses(PrivateKey key, X509Certificate certificate, X509Certificate 
         pass.put("teamIdentifier", subjectAttribute(BCStyle.OU));
         pass.put("serialNumber", ticket.getTicketId());
         pass.put("organizationName", "SPORTSHUB");
-        pass.put("description", event.getName());
+        pass.put("description", java.util.Objects.toString(event.getName(), "SPORTSHUB ticket"));
         pass.put("expirationDate", data.expires().toString());
         pass.put("barcodes", List.of(Map.of("format", "PKBarcodeFormatQR", "message", ticket.getTicketId(),
                 "messageEncoding", "iso-8859-1")));
