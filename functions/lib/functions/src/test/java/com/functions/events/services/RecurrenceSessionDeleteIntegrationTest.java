@@ -26,7 +26,7 @@ import org.junit.Test;
 import org.mockito.MockedStatic;
 
 import com.functions.emails.EmailService;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
 import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
@@ -197,7 +197,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(SERIES).update("recurrenceData.pastRecurrences",
                 Map.of(KEY, EVENT_ID, NEXT_KEY, "event-created-by-old-cron")).get();
-        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
     }
 
     @Test
@@ -209,7 +209,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
                 Map.of(NEXT_KEY, "event-created-by-old-cron")).get();
         emails.clearInvocations();
 
-        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
     }
 
     @Test
@@ -219,7 +219,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         String other = "RecurringEvents/InActive/Private/series-2";
         db.document(other).set(series(OWNER, true)).get();
         db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID, "series-2")).get();
-        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class, other);
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class, other);
     }
 
     @Test
@@ -227,7 +227,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(SERIES).update("schedule.dates." + NEXT_DATE, Map.of("status", "CANCELLED", "eventId", EVENT_ID)).get();
-        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class);
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
     }
 
     @Test
@@ -236,7 +236,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(SERIES).set(series(OWNER, true)).get();
         String duplicate = "RecurringEvents/InActive/Private/" + SERIES_ID;
         db.document(duplicate).set(Map.of("eventData", Map.of("organiserId", OWNER))).get();
-        assertRejectedWithoutWrites(RecurrenceSeriesVersionConflictException.class, duplicate);
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class, duplicate);
     }
 
     @Test
