@@ -8,9 +8,7 @@ service firebase.storage {
       allow read: if true;
     }
     match /users/{userId}/{allPaths=**} {
-      allow create, update: if userId == request.auth.uid;
-      allow delete: if userId == request.auth.uid
-        && resource.name != 'users/' + userId + '/passes/poster.png';
+      allow write: if userId == request.auth.uid;
     }
   }
 }
