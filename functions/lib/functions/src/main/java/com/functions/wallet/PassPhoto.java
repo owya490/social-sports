@@ -1,5 +1,6 @@
 package com.functions.wallet;
 
+import com.functions.firebase.services.FirebaseService;
 import com.functions.utils.environment.EnvironmentUtils;
 import com.google.cloud.storage.Blob;
 import com.google.firebase.cloud.StorageClient;
@@ -9,12 +10,22 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import javax.imageio.ImageIO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 record PassPhoto(Blob poster, String background, String foreground, String posterUrl) {
+    private static final Logger logger = LoggerFactory.getLogger(PassPhoto.class);
+
     static Optional<PassPhoto> find(String organiser) {
         if (organiser == null || organiser.isBlank() || organiser.contains("/")) return Optional.empty();
         try {
-            String bucket = EnvironmentUtils.getEnvironment().getProjectName() + ".appspot.com";
+            FirebaseService.ensureInitialized();
+            var environment = EnvironmentUtils.getEnvironment();
+            if (environment == null) {
+                logger.warn("Unknown Firebase environment for pass photo lookup");
+                return Optional.empty();
+            }
+            String bucket = environment.getProjectName() + ".appspot.com";
             String path = "users/" + organiser + "/passes/poster.png";
             var poster = StorageClient.getInstance().bucket(bucket).get(path);
             if (poster == null || poster.getMetadata() == null || poster.getSize() > 6_000_000) {
@@ -30,7 +41,7 @@ record PassPhoto(Blob poster, String background, String foreground, String poste
             return Optional.of(new PassPhoto(poster, background, foreground,
                     "https://firebasestorage.googleapis.com/v0/b/" + bucket + "/o/" + encodedPath + "?alt=media"));
         } catch (RuntimeException e) {
-            // A storage failure must not prevent ticket downloads.
+            logger.warn("Could not load pass photo for organiser {}", organiser, e);
             return Optional.empty();
         }
     }
@@ -51,6 +62,7 @@ record PassPhoto(Blob poster, String background, String foreground, String poste
                 }
             }
         } catch (IOException | RuntimeException e) {
+            logger.warn("Could not read pass artwork {}", poster.getName(), e);
             return Optional.empty();
         }
         return Optional.empty();

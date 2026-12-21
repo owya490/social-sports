@@ -1,0 +1,79 @@
+import Page, { generateMetadata } from "@/app/(footer)/event/[id]/[customEventLink]/page";
+import { getEventById } from "@/services/src/events/eventsService";
+import { getUsernameMapping } from "@/services/src/users/usersService";
+import { getDoc } from "firebase/firestore";
+
+jest.mock("@/components/events/EventPage", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/services/src/firebase", () => ({ db: {} }));
+jest.mock("@/observability/logger", () => ({
+  Logger: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
+}));
+jest.mock("@/services/src/events/eventsService", () => ({ getEventById: jest.fn() }));
+jest.mock("@/services/src/events/eventsUtils/commonEventsUtils", () => ({
+  generateEventPageMetadata: jest.fn(() => ({})),
+}));
+jest.mock("@/services/src/users/usersService", () => ({ getUsernameMapping: jest.fn() }));
+jest.mock("firebase/firestore", () => ({
+  ...jest.requireActual("firebase/firestore"),
+  doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join("/") }),
+  getDoc: jest.fn(),
+}));
+
+describe("custom event link page", () => {
+  const params = Promise.resolve({ id: "organiser-name", customEventLink: "weekly" });
+
+  const renderEventId = async () => {
+    const element = (await Page({ params })) as { props: { eventId: string } };
+    return element.props.eventId;
+  };
+
+  const mockLink = (link?: object) => {
+    (getDoc as jest.Mock).mockImplementation(({ path }: { path: string }) =>
+      Promise.resolve({
+        exists: () => link !== undefined && path === "CustomLinks/Events/organiser-1/weekly",
+        data: () => link,
+      })
+    );
+  };
+
+  beforeEach(() => {
+    (getUsernameMapping as jest.Mock).mockReset().mockResolvedValue({ userId: "organiser-1" });
+    (getDoc as jest.Mock).mockReset();
+    (getEventById as jest.Mock).mockReset();
+  });
+
+  it("opens the event that the link's eventReference names", async () => {
+    // A link to a series keeps the series in referenceId and the latest event in eventReference.
+    mockLink({
+      customEventLink: "weekly",
+      eventReference: "event-latest",
+      referenceId: "template-1",
+      referenceName: "Weekly Social",
+      type: "recurring",
+    });
+
+    await expect(renderEventId()).resolves.toBe("event-latest");
+    await generateMetadata({ params });
+    expect(getUsernameMapping).toHaveBeenCalledWith("organiser-name");
+    expect(getEventById).toHaveBeenCalledWith("event-latest", true, false);
+  });
+
+  it("opens the 404 event when the link has no eventReference", async () => {
+    mockLink({ customEventLink: "weekly", referenceId: "template-1", type: "recurring" });
+
+    await expect(renderEventId()).resolves.toBe("404");
+  });
+
+  it("opens the 404 event when the link does not exist", async () => {
+    mockLink(undefined);
+
+    await expect(renderEventId()).resolves.toBe("404");
+  });
+
+  it("opens the 404 event when the username does not exist", async () => {
+    (getUsernameMapping as jest.Mock).mockRejectedValue(new Error("User not found"));
+
+    await expect(renderEventId()).resolves.toBe("404");
+    expect(getDoc).not.toHaveBeenCalled();
+  });
+});

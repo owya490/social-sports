@@ -292,7 +292,7 @@ export function EventHubListing({
           <div className="flex flex-wrap items-center gap-2">
             <EventHubGhostButton onClick={() => setEditOpen(true)} disabled={loading}>
               <PencilSquareIcon className="h-4 w-4" aria-hidden />
-              {ended ? "View details" : "Edit details"}
+              {ended || (isTemplate && !canEditDetails) ? "View details" : "Edit details"}
             </EventHubGhostButton>
             {canManageTickets ? (
               <EventHubGhostButton onClick={() => setTicketsOpen(true)} disabled={loading}>
@@ -459,7 +459,7 @@ export function EventHubListing({
       </EventHubPanel>
 
       <ChangePhotoPanel
-        open={photoOpen}
+        open={photoOpen && canEditDetails}
         onClose={() => setPhotoOpen(false)}
         eventId={eventId}
         eventImage={eventImage}

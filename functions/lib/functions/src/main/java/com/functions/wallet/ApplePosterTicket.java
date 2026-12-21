@@ -3,6 +3,7 @@ package com.functions.wallet;
 import static com.functions.wallet.ApplePasses.field;
 import static com.functions.wallet.ApplePasses.shortVenue;
 
+import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,11 +14,14 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH);
 
     @Override
-    public void addAssets(Map<String, byte[]> assets) {
+    public void addAssets(Map<String, byte[]> assets) throws IOException {
         assets.put("artwork.png", artwork);
-        assets.put("eventLogo.png", assets.get("logo.png"));
-        assets.put("eventLogo@2x.png", assets.get("logo@2x.png"));
-        assets.put("eventLogo@3x.png", assets.get("logo@3x.png"));
+        boolean black = !"#ffffff".equals(photo.foreground());
+        for (String suffix : List.of(".png", "@2x.png", "@3x.png")) {
+            String primary = "primaryLogo" + suffix;
+            assets.put(primary, ApplePasses.readAsset(black ? "black/" + primary : primary));
+            if (black) assets.put("logo" + suffix, ApplePasses.readAsset("black/logo" + suffix));
+        }
     }
 
     @Override
@@ -28,8 +32,9 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
         String start = data.start().toInstant().toString();
         String end = (data.end() == null ? data.expires() : data.end().toInstant()).toString();
         pass.put("relevantDates", List.of(Map.of("startDate", start, "endDate", end)));
+        String eventName = java.util.Objects.toString(data.event().getName(), "");
         var semantics = new LinkedHashMap<String, Object>();
-        semantics.put("eventName", data.event().getName());
+        semantics.put("eventName", eventName);
         semantics.put("eventType", "PKEventTypeSports");
         semantics.put("eventStartDate", start);
         if (data.end() != null) semantics.put("eventEndDate", end);
@@ -40,7 +45,7 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
 
         var header = List.of(field("date", DATE.format(data.start())));
         // Wallet uses the first unlabelled primary field as the poster title.
-        var title = Map.of("key", "event", "value", data.event().getName());
+        var title = Map.of("key", "event", "value", eventName);
         var footer = venue.isBlank() ? List.of() : List.of(Map.of("key", "venue", "value", venue));
         pass.put("posterGeneric", Map.of(
                 "headerFields", header,
@@ -51,7 +56,7 @@ record ApplePosterTicket(PassPhoto photo, byte[] artwork) implements ApplePasses
         // Older Wallet versions ignore posterGeneric and still need a scannable pass.
         pass.put("generic", Map.of(
                 "headerFields", header,
-                "primaryFields", List.of(field("event", data.event().getName())),
+                "primaryFields", List.of(field("event", eventName)),
                 "secondaryFields", footer,
                 "backFields", backFields));
     }

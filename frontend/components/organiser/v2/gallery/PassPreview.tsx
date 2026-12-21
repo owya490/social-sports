@@ -18,7 +18,12 @@ const ticket = {
   code: "SPORTSHUB sample ticket for Saturday Social at City Sports Centre. Preview only. Not valid for entry.",
 };
 
+function wideLogo(color: string) {
+  return color === "#ffffff" ? "/images/wallet/sportshub-wide.png" : "/images/wallet/sportshub-wide-black.png";
+}
+
 function ApplePreview({ photo }: { photo: PassPhoto | null }) {
+  const color = photo?.foreground ?? "#ffffff";
   return (
     <div
       className={styles.apple}
@@ -28,12 +33,12 @@ function ApplePreview({ photo }: { photo: PassPhoto | null }) {
       <ApplePoster
         variant="poster"
         values={{
-          "logo.png": "/images/wallet/sportshub-wide.png",
+          "logo.png": wideLogo(color),
           "artwork.png": photo?.url,
           "pass.json": {
             backgroundColor: photo?.background ?? "#13232d",
-            foregroundColor: photo?.foreground ?? "#ffffff",
-            labelColor: photo?.foreground ?? "#ffffff",
+            foregroundColor: color,
+            labelColor: color,
             barcodes: [{ format: "PKBarcodeFormatQR", message: ticket.code, messageEncoding: "iso-8859-1" }],
             posterGeneric: {
               headerFields: [{ key: "date", label: "Date", value: ticket.date }],
@@ -51,12 +56,8 @@ function GooglePreview({ photo }: { photo: PassPhoto | null }) {
   const color = photo?.foreground ?? "#ffffff";
   return (
     <div className={styles.google} style={{ color }} aria-label="Google Wallet preview">
-      <div className={styles.details} style={{ backgroundColor: photo?.background ?? "#13232d" }}>
-        <div className="mx-auto grid aspect-square w-[18.5%] place-items-center rounded-full border border-current">
-          <Image src="/images/logo.png" alt="" width={60} height={49}
-            className={`w-[65%] ${color === "#ffffff" ? "invert" : ""}`} />
-        </div>
-        <div className="mt-[4%] font-medium">SPORTSHUB</div>
+      <div className={styles.details} style={{ backgroundColor: photo?.background ?? "#090909" }}>
+        <Image src={wideLogo(color)} alt="SPORTSHUB" width={600} height={200} className="mx-auto w-[60%]" />
         <div className="my-[2%] text-[9cqw] font-bold leading-tight tracking-tight">{ticket.event}</div>
         General admission
         <QRCodeSVG value={ticket.code} level="Q" className={styles.qr} title="Sample ticket QR code" />

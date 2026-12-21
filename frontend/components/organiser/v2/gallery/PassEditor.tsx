@@ -1,30 +1,60 @@
 import Image from "@/components/elements/AppImage";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
-import { loadPhoto, PassPhoto, savePhoto } from "@/services/src/images/passPhoto";
+import { loadPhoto, PassPhoto, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
 import { PhotoIcon } from "@heroicons/react/24/outline";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PassPreview } from "./PassPreview";
 
 const config = ImageConfig[ImageType.PASS];
 
 export function PassEditor({ userId }: { userId: string }) {
+  const currentUser = useRef<string | null>(null);
   const [photo, setPhoto] = useState<PassPhoto | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState("Loading photo…");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadPhoto(userId)
-      .then(setPhoto)
-      .catch(() => setError("Could not load your pass photo."))
-      .finally(() => setStatus(""));
+  const showPhoto = useCallback((result: SavedPhoto | null) => {
+    if (currentUser.current !== userId) return;
+    if (!result) return setPhoto(null);
+    const { source, background, foreground } = result;
+    const url = typeof source === "string" ? source : URL.createObjectURL(source);
+    setPhoto({ url, background, foreground });
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    currentUser.current = userId;
+    let active = true;
+    loadPhoto(userId)
+      .then((result) => {
+        if (active) showPhoto(result);
+      })
+      .catch(() => {
+        if (active) setError("Could not load your pass photo.");
+      })
+      .finally(() => {
+        if (active) setStatus("");
+      });
+    return () => {
+      active = false;
+      currentUser.current = null;
+    };
+  }, [userId, showPhoto]);
+
+  useEffect(() => {
+    return () => {
+      if (photo?.url.startsWith("blob:")) URL.revokeObjectURL(photo.url);
+    };
+  }, [photo]);
+
+  if (!userId) return null;
 
   async function upload(image: File) {
     setStatus("Updating photo…");
     try {
-      setPhoto(await savePhoto(userId, image));
+      showPhoto(await savePhoto(userId, image));
     } catch {
       setError("Could not update your pass photo. Try again.");
     } finally {
@@ -47,7 +77,7 @@ export function PassEditor({ userId }: { userId: string }) {
               <Image src={photo.url} alt="Current pass photo" fill unoptimized className="object-cover" />
               <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/50 font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:top-auto [@media(hover:none)]:py-3 [@media(hover:none)]:opacity-100">
                 <PhotoIcon className="size-5" aria-hidden />
-                Change image
+                Replace photo
               </span>
             </>
           ) : (
@@ -60,7 +90,7 @@ export function PassEditor({ userId }: { userId: string }) {
           <input
             type="file"
             accept={config.supportedTypes.join(",")}
-            aria-label={photo ? "Change image" : "Add pass photo"}
+            aria-label={photo ? "Replace photo" : "Add pass photo"}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
             disabled={Boolean(status)}
             onChange={(event) => {
