@@ -5,6 +5,8 @@ import { storage } from "../firebase";
 
 export type PassPhoto = { url: string; background: string; foreground: string };
 
+const MIN_LUMINANCE_FOR_BLACK_TEXT = 0.6;
+
 function palette(image: ImageBitmap) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 48;
@@ -33,7 +35,7 @@ function palette(image: ImageBitmap) {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return {
     background: "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join(""),
-    foreground: (luminance + 0.05) ** 2 > 0.0525 ? "#000000" : "#ffffff",
+    foreground: luminance >= MIN_LUMINANCE_FOR_BLACK_TEXT ? "#000000" : "#ffffff",
   };
 }
 

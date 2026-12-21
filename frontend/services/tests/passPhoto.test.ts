@@ -38,8 +38,10 @@ beforeEach(() => {
 
 it.each([
   [255, "#ffffff", "#000000"],
+  [204, "#cccccc", "#000000"],
+  [203, "#cbcbcb", "#ffffff"],
   [0, "#000000", "#ffffff"],
-])("uploads a PNG with contrasting colours for shade %i", async (shade, background, foreground) => {
+])("uploads a PNG with black text only for bright shades (shade %i)", async (shade, background, foreground) => {
   pixels = new Uint8ClampedArray([shade, shade, shade, 255]);
   await expect(savePhoto("owner", file)).resolves.toEqual({ source: png, background, foreground });
   expect(ref).toHaveBeenCalledWith(expect.anything(), path);

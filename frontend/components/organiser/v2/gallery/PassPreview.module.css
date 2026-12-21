@@ -54,7 +54,7 @@
   background-position: center !important;
 }
 
-.apple :global(.poster-artwork)::before {
+.apple[data-foreground="#ffffff"] :global(.poster-artwork)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -63,7 +63,6 @@
 
 .apple :global(.poster-header) {
   inset: 4cqw 5cqw auto 3cqw !important;
-  color: white;
 }
 
 .apple :global(.poster-brand img) {

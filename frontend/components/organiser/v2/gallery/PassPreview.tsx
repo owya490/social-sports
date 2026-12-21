@@ -27,6 +27,7 @@ function ApplePreview({ photo }: { photo: PassPhoto | null }) {
   return (
     <div
       className={styles.apple}
+      data-foreground={color}
       aria-label="Apple Wallet poster preview"
       style={{ "--poster-photo": photo ? `url("${photo.url}")` : "none" } as CSSProperties}
     >
