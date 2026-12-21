@@ -30,7 +30,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.RecurrenceData;
@@ -422,7 +422,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         try {
             save(edit(1L, null, null, null, Map.of("name", name)));
             return true;
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
             return false;
         }
     }
@@ -431,7 +431,8 @@ public class RecurrenceSeriesEditIntegrationTest {
         try {
             save(request);
             fail("The edit did not report a conflict");
-        } catch (RecurrenceSeriesVersionConflictException expected) {
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals(ID, expected.getRecurrenceTemplateId());
             assertTrue(expected.getMessage(), expected.getMessage().contains(reason));
         }
     }

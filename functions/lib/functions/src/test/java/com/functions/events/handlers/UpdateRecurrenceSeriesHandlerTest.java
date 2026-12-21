@@ -14,7 +14,7 @@ import java.util.Map;
 
 import org.junit.Test;
 
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
@@ -86,7 +86,7 @@ public class UpdateRecurrenceSeriesHandlerTest {
         new UpdateRecurrenceSeriesHandler().handle(parse("{\"version\": 1}"), OWNER);
     }
 
-    @Test(expected = RecurrenceSeriesVersionConflictException.class)
+    @Test(expected = RecurrenceTemplateConflictException.class)
     public void missingVersionReportsAConflict() throws Exception {
         new UpdateRecurrenceSeriesHandler().handle(parse("{\"recurrenceTemplateId\": \"series-1\"}"), OWNER);
     }

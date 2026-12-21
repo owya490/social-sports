@@ -3,7 +3,7 @@ package com.functions.events.services;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.functions.events.exceptions.RecurrenceSeriesVersionConflictException;
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
@@ -136,10 +136,10 @@ public class RecurringEventsService {
 
     public static void updateRecurrenceSeries(UpdateRecurrenceSeriesRequest request, String uid, Clock clock)
             throws Exception {
-        if (request.version() == null) {
-            throw new RecurrenceSeriesVersionConflictException("Refresh the page before editing this series");
-        }
         String id = request.recurrenceTemplateId();
+        if (request.version() == null) {
+            throw new RecurrenceTemplateConflictException(id, "Refresh the page before editing this series");
+        }
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
             SeriesCopy copy = requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id, transaction), uid);
@@ -151,11 +151,11 @@ public class RecurringEventsService {
             }
             RecurrenceSchedule stored = copy.schedule();
             if (!request.version().equals(stored.getVersion())) {
-                throw new RecurrenceSeriesVersionConflictException("The series changed. Refresh the page and try again");
+                throw new RecurrenceTemplateConflictException(id, "The series changed. Refresh the page and try again");
             }
             RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), stored).ifPresent(detail -> {
                 logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", id, detail);
-                throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+                throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
             });
 
             Map<String, Object> eventDataFields = changedEventDataFields(patch, copy);
@@ -201,12 +201,12 @@ public class RecurringEventsService {
             throw new RecurrenceTemplateNotFoundException(id);
         }
         if (copies.size() > 1) {
-            throw new RecurrenceSeriesVersionConflictException("The series is held. Contact support");
+            throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
         }
         SeriesCopy copy = copies.get(0);
         NewEventData eventData = copy.template().getEventData();
         if (copy.schedule() == null || eventData == null) {
-            throw new RecurrenceSeriesVersionConflictException("The series is not converted yet. Refresh in a few minutes");
+            throw new RecurrenceTemplateConflictException(id, "The series is not converted yet. Refresh in a few minutes");
         }
         EventAuthorizationService.requireMatchingUser(uid, eventData.getOrganiserId(),
                 "You are not allowed to update this recurrence series");

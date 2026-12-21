@@ -8,6 +8,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -533,6 +535,60 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void withoutLinksOnlyAnArchiveWithNoLiveCopyCancelsASession() throws Exception {
+        seedOrganiser();
+        doc("DeletedEvents/deleted", Map.of("name", "deleted"));
+        doc("DeletedEvents/both", Map.of("name", "both"));
+        doc("Events/InActive/Private/both", Map.of("startDate", "invalid"));
+        doc("Events/Active/Public/live", Map.of("startDate", FIRST));
+        seedConvertedSeries(true, Map.of("2026-07-28", created("live"), "2026-08-04", created("deleted"),
+                "2026-08-11", created("both"), "2026-08-18", created("missing"), FIRST_DATE, scheduled(),
+                SECOND_DATE, scheduled()),
+                LocalDate.of(2026, 8, 19));
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+
+        assertTrue(result.failedSeriesIds().isEmpty());
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(Map.of("2026-07-28", created("live"),
+                "2026-08-04", new RecurrenceDate(RecurrenceDateStatus.CANCELLED, "deleted"),
+                "2026-08-11", created("both"), "2026-08-18", created("missing"),
+                FIRST_DATE, created(result.createdEventIds().get(0)), SECOND_DATE, scheduled()),
+                schedule(SERIES_ID, true, false).getDates());
+        assertEquals(1, logs(Level.INFO).stream().filter(log -> log.contains("cancelled dates [2026-08-04]")).count());
+    }
+
+    @Test
+    public void rechecksLinksAndDeletionsBetweenCreationAndTheNextTransaction() throws Exception {
+        seedOrganiser();
+        doc("Events/Active/Public/old", Map.of("startDate", FIRST));
+        seedConvertedSeries(true, Map.of("2026-08-18", created("old"), FIRST_DATE, scheduled(),
+                SECOND_DATE, scheduled()), LocalDate.of(2026, 8, 22));
+        String linkPath = "CustomLinks/Events/" + ORGANISER_ID + "/link-1";
+        onLog = record -> {
+            if (record.getMessage().startsWith("Series " + SERIES_ID + ": created event ")) {
+                try {
+                    db.batch().delete(db.document("Events/Active/Public/old"))
+                            .set(db.document("DeletedEvents/old"), Map.of("startDate", FIRST))
+                            .set(db.document(linkPath), Map.of("type", "recurring", "referenceId", SERIES_ID,
+                                    "eventReference", "old"))
+                            .commit().get();
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            }
+        };
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+
+        assertTrue(result.failedSeriesIds().isEmpty());
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(result.createdEventIds().get(0), doc(linkPath).get("eventReference"));
+        assertEquals(new RecurrenceDate(RecurrenceDateStatus.CANCELLED, "old"),
+                schedule(SERIES_ID, true, false).getDates().get("2026-08-18"));
+    }
+
+    @Test
     public void cancelsDatesWhoseSessionWasDeletedAndPointsLinksToTheLatestLiveSession() throws Exception {
         seedOrganiser();
         doc("Events/InActive/Public/event-live", Map.of("startDate", timestamp("2026-08-11T09:00:00Z")));
@@ -570,6 +626,13 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals("event-first", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
 
         cron(LocalDate.of(2026, 8, 26)).runAll();
+        assertEquals("event-second", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
+        // An earlier run reaches this series after another run advanced the link.
+        Clock delayed = mock(Clock.class);
+        Instant start = FIRST.toSqlTimestamp().toInstant();
+        when(delayed.instant()).thenReturn(start.minusSeconds(1), start.plusSeconds(1));
+        RunResult result = new RecurrenceScheduleCronService(delayed, null).runAll();
+        assertTrue(result.failedSeriesIds().isEmpty());
         assertEquals("event-second", doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1").get("eventReference"));
         assertEquals(seriesBefore, doc("RecurringEvents/Active/Public/" + SERIES_ID));
     }
