@@ -22,9 +22,11 @@ import com.google.cloud.firestore.Transaction;
 public class PricingService {
     private static final Logger logger = LoggerFactory.getLogger(PricingService.class);
 
-    private static final double SPORTSHUB_FEE_PERCENTAGE = 0.01; // 1%
+    private static final int SPORTSHUB_FEE_BPS = 100;
+    private static final String ANU_BADMINTON_ID = "IMeDGvNIZ1c74R0Hq2rrlemPaGl1";
+    private static final int ANU_BADMINTON_FEE_BPS = 50;
     private static final int STRIPE_FIXED_FEE_CENTS = 30;
-    private static final double STRIPE_PERCENTAGE_FEE = 0.0165; // 1.65%
+    private static final int STRIPE_FEE_BPS = 165;
 
     private static final Set<String> SPORTSHUB_FEE_EXEMPT_ACCOUNTS = Set.of(
             "KOy7g8V970QGRW0dlJdrf6zSmiV2", // Going Global Volleyball Club
@@ -34,30 +36,27 @@ public class PricingService {
             "qfsJZjCeWtWb0RZzl7kNK2Mh1Xx1"  // Japan Volleyball AU Club
     );
 
-    private static boolean isSportsHubFeeExempt(String organiserId) {
-        return organiserId != null && SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId);
+    private static int sportsHubFeeBps(String organiserId) {
+        if (organiserId != null && SPORTSHUB_FEE_EXEMPT_ACCOUNTS.contains(organiserId)) {
+            return 0;
+        }
+        return ANU_BADMINTON_ID.equals(organiserId) ? ANU_BADMINTON_FEE_BPS : SPORTSHUB_FEE_BPS;
     }
 
-    /**
-     * Calculates the Stripe surcharge passed to the customer (30c + 1.65%, plus 1% SportsHub fee
-     * unless the organiser is exempt).
-     */
+    private static long percentageFee(long priceInCents, int basisPoints) {
+        return (long) Math.ceil(priceInCents * basisPoints / 10_000.0);
+    }
+
     public static long calculateStripeFee(long priceInCents, String organiserId) {
-        if (!isSportsHubFeeExempt(organiserId)) {
-            long fee = (long) Math.ceil(STRIPE_FIXED_FEE_CENTS
-                    + (priceInCents * (STRIPE_PERCENTAGE_FEE + SPORTSHUB_FEE_PERCENTAGE)));
-            logger.info("Organiser {} is subject to SportHub fee. Adding {} to the fee percentage. Dynamic fee is {}",
-                    organiserId, SPORTSHUB_FEE_PERCENTAGE, fee);
-            return fee;
-        }
-        return (long) Math.ceil(STRIPE_FIXED_FEE_CENTS + (priceInCents * STRIPE_PERCENTAGE_FEE));
+        int combinedBps = STRIPE_FEE_BPS + sportsHubFeeBps(organiserId);
+        long fee = STRIPE_FIXED_FEE_CENTS + percentageFee(priceInCents, combinedBps);
+        logger.info("Organiser {} has a combined rate of {} basis points. Total fee is {} cents",
+                organiserId, combinedBps, fee);
+        return fee;
     }
 
     public static long calculateSportsHubFee(long priceInCents, String organiserId) {
-        if (isSportsHubFeeExempt(organiserId)) {
-            return 0;
-        }
-        return (long) Math.ceil(priceInCents * SPORTSHUB_FEE_PERCENTAGE);
+        return percentageFee(priceInCents, sportsHubFeeBps(organiserId));
     }
 
     public static PriceQuote quote(
