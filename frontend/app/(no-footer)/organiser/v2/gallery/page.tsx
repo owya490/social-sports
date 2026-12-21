@@ -89,12 +89,6 @@ export default function OrganiserGalleryV2Page() {
 
   return (
     <>
-      {/* THESIS: A quiet media library—upload tiles and crops lead, shell stays out of the way.
-          OWN-WORLD: Honest Clubhouse tokens—outlined panel, dashed upload tiles, muted meta.
-          STORY: Upload thumbnails and event images; crop modal stays shared with legacy.
-          FIRST VIEWPORT: Title + count subtitle, thumbnail then image sections in one panel.
-          FORM: Established v2 operate extension; list/library port.
-          FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md */}
       <div className="min-h-screen bg-surface text-foreground pb-2">
         <GalleryHeader
           thumbnailCount={thumbnailUrls.length}
@@ -131,6 +125,7 @@ export default function OrganiserGalleryV2Page() {
               </div>
             ) : null}
             <GalleryPanel
+              userId={user.userId}
               thumbnailUrls={thumbnailUrls}
               imageUrls={imageUrls}
               loading={loading}

@@ -2,6 +2,7 @@ package com.functions.events.services;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -94,6 +95,30 @@ public class ReservedSlotService {
 
         logger.info("Successfully processed {} reserved slots ({} tickets) for event {}",
                 reservedSlots.size(), totalTicketsAdded, eventId);
+    }
+
+    static void validateReservedCapacity(List<ReservedSlot> slots, Map<String, EventTicketType> ticketTypes) {
+        long reserved = validReservedSlots(slots).stream().mapToLong(ReservedSlot::getSlots).sum();
+        if (reserved == 0) {
+            return;
+        }
+        if (ticketTypes == null || ticketTypes.isEmpty()) {
+            throw new IllegalArgumentException("Add a ticket type before reserving places");
+        }
+        // Firestore can return tickets in a different order when the session is published.
+        if (ticketTypes.size() > 1 && ticketTypes.values().stream()
+                .filter(type -> type != null && EventTicketTypeService.isGeneralAdmissionName(type.getName()))
+                .count() != 1) {
+            throw new IllegalArgumentException("To reserve places, name exactly one ticket type General Admission");
+        }
+        EventTicketType ticket = EventTicketTypeService.findReservedSlotTicketType(ticketTypes, "(new event)");
+        if (ticket == null || ticket.getVacancy() == null) {
+            throw new IllegalArgumentException("Set the available ticket quantity before reserving places");
+        }
+        if (reserved > ticket.getVacancy()) {
+            throw new IllegalArgumentException("Reserved places (" + reserved + ") exceed available "
+                    + ticket.getName() + " tickets (" + ticket.getVacancy() + ")");
+        }
     }
 
     private static List<ReservedSlot> validReservedSlots(List<ReservedSlot> rawReservedSlots) {
