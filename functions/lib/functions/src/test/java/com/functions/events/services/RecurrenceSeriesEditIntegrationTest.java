@@ -195,6 +195,61 @@ public class RecurrenceSeriesEditIntegrationTest {
     }
 
     @Test
+    public void reservationsMustFitGeneralAdmissionVacancyEvenWhenOtherTicketsAreAvailable() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        EventTicketType general = generalAdmissionTicket();
+        general.setVacancy(2);
+        EventTicketType vip = generalAdmissionTicket();
+        vip.setName("VIP");
+        vip.setId("vip");
+        db.document(ACTIVE_PUBLIC).update("eventData.eventTicketTypes", Map.of(TICKET_ID, general, "vip", vip)).get();
+
+        List<ReservedSlot> slots = List.of(new ReservedSlot("a@example.com", "A", 2),
+                new ReservedSlot("b@example.com", "B", 1));
+        Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
+        try {
+            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots, null));
+            fail("The edit used other ticket types to cover reservations");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("General Admission"));
+            assertEquals(before, snapshot(ACTIVE_PUBLIC).getData());
+        }
+
+        general.setVacancy(3);
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots,
+                Map.of("eventTicketTypes", Map.of(TICKET_ID, general, "vip", vip))));
+        assertEquals(slots, RecurringEventsService.readRecurrenceSeriesSchedule(ID, OWNER).getReservedSlots());
+    }
+
+    @Test
+    public void missingTicketTypesBlockNewReservationsButAllowClearingThem() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        var slot = new ReservedSlot("a@example.com", "A", 1);
+        db.document(ACTIVE_PUBLIC).update("schedule.reservedSlots", List.of(slot)).get();
+        try {
+            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null,
+                    List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
+            fail("The edit saved reservations without a ticket type");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(Long.valueOf(1), snapshot(ACTIVE_PUBLIC).getLong("schedule.version"));
+        }
+        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), null));
+        assertEquals(List.of(), snapshot(ACTIVE_PUBLIC).get("schedule.reservedSlots"));
+    }
+
+    @Test
+    public void reducingTicketInventoryMustRespectExistingReservations() throws Exception {
+        db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
+        EventTicketType ticket = generalAdmissionTicket();
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, ticket, "schedule.reservedSlots",
+                List.of(new ReservedSlot("a@example.com", "A", 3))).get();
+        ticket.setName("Standard");
+        ticket.setCapacity(2);
+        ticket.setVacancy(2);
+        assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
+    }
+
+    @Test
     public void reprojectsOldFieldsAndWritesOnlySuppliedEventSettings() throws Exception {
         db.document(ACTIVE_PUBLIC).set(seriesDocument(true)).get();
         db.document(ACTIVE_PUBLIC).update(TICKET_FIELD, generalAdmissionTicket()).get();
