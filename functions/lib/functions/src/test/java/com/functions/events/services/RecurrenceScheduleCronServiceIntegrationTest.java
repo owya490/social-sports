@@ -35,6 +35,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
@@ -42,6 +43,8 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -50,6 +53,8 @@ import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.models.AuthContext;
+import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
@@ -199,6 +204,31 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void editingInADueDateCreatesOneSessionAndReturnsTheStoredVersion() throws Exception {
+        LocalDate today = LocalDate.now(SYDNEY);
+        String dueDate = today.plusDays(1).toString();
+        String laterDate = today.plusDays(7).toString();
+        seedOrganiser();
+        seedConvertedSeries(true, Map.of(), today);
+        UpdateRecurrenceSeriesRequest request = new UpdateRecurrenceSeriesRequest(SERIES_ID, 1L,
+                List.of(dueDate, laterDate), null, null, null, null, null, null, null, null);
+
+        UpdateRecurrenceSeriesResponse response = new UpdateRecurrenceSeriesHandler().handle(request,
+                AuthContext.authenticated(ORGANISER_ID));
+
+        RecurrenceSchedule saved = schedule(SERIES_ID, true, false);
+        RecurrenceDate published = saved.getDates().get(dueDate);
+        List<QueryDocumentSnapshot> sessions = db.collection("Events/Active/Public").get().get().getDocuments();
+        assertEquals(1, sessions.size());
+        assertEquals(SERIES_ID, sessions.get(0).getString("recurrenceTemplateId"));
+        assertEquals(dueDate, sessions.get(0).getString("recurrenceDate"));
+        assertEquals(created(sessions.get(0).getId()), published);
+        assertEquals(Long.valueOf(3L), saved.getVersion());
+        assertEquals(saved.getVersion(), response.version());
+        assertFalse(JavaUtils.objectMapper.valueToTree(response).has("warning"));
+    }
+
+    @Test
     public void conversionAfterCutoverKeepsADateTheOldCronStillOwnedAndCreatesIt() throws Exception {
         seedOrganiser();
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
@@ -344,16 +374,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         seedOrganiser();
         seedConvertedSeries(true, 7, Map.of(FIRST_DATE, scheduled(), SECOND_DATE, scheduled()),
                 LocalDate.of(2026, 8, 17));
-        // The cron logs the creation after the commit and before it starts the next transaction.
-        onLog = record -> {
-            if (record.getMessage().startsWith("Series " + SERIES_ID + ": created event ")) {
-                try {
-                    db.document("Users/Active/Public/" + ORGANISER_ID).delete().get();
-                } catch (Exception e) {
-                    throw new AssertionError(e);
-                }
-            }
-        };
+        failAfterFirstCreation();
 
         RunResult result = cron(LocalDate.of(2026, 8, 25)).runAll();
 
@@ -364,6 +385,46 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         Map<String, RecurrenceDate> dates = schedule(SERIES_ID, true, false).getDates();
         assertEquals(created(committedEventIds.get(0)), dates.get(FIRST_DATE));
         assertEquals(scheduled(), dates.get(SECOND_DATE));
+    }
+
+    private void failAfterFirstCreation() {
+        // The cron logs the creation after the commit and before it starts the next transaction.
+        onLog = record -> {
+            if (record.getMessage().startsWith("Series " + SERIES_ID + ": created event ")) {
+                try {
+                    db.document("Users/Active/Public/" + ORGANISER_ID).delete().get();
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            }
+        };
+    }
+
+    @Test
+    public void partialPublicationWarnsAndRetryCreatesOnlyTheMissingSession() throws Exception {
+        LocalDate today = LocalDate.now(SYDNEY);
+        String first = today.plusDays(1).toString();
+        String second = today.plusDays(2).toString();
+        seedOrganiser();
+        seedConvertedSeries(true, Map.of(), today);
+        failAfterFirstCreation();
+        var request = new UpdateRecurrenceSeriesRequest(SERIES_ID, 1L, List.of(first, second), null, null,
+                null, null, null, null, List.of(new ReservedSlot("a@example.com", "A", 2)), null);
+
+        var response = new UpdateRecurrenceSeriesHandler().handle(request, AuthContext.authenticated(ORGANISER_ID));
+
+        assertEquals(UpdateRecurrenceSeriesResponse.Warning.PUBLICATION_INCOMPLETE, response.warning());
+        assertEquals(Long.valueOf(3), response.version());
+        String firstId = collectionIds("Events/Active/Public").get(0);
+        assertEquals(Map.of(first, created(firstId), second, scheduled()), response.schedule().getDates());
+
+        onLog = record -> {};
+        doc("Users/Active/Public/" + ORGANISER_ID, Map.of("publicUpcomingOrganiserEvents", List.of(firstId)));
+        assertEquals(1, cron(today).runSeries(SERIES_ID).createdEventIds().size());
+        assertTrue(cron(today).runSeries(SERIES_ID).createdEventIds().isEmpty());
+        assertEquals(2, collectionIds("Events/Active/Public").size());
+        assertEquals(2, db.collection("Orders").get().get().size());
+        assertEquals(4, db.collection("Tickets").get().get().size());
     }
 
     @Test

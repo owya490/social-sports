@@ -131,6 +131,11 @@ public final class RecurrenceSeriesRepository {
         return toCopies(seriesId, transaction.getAll(allRefs(seriesId)).get());
     }
 
+    public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {
+        return FirebaseService.getFirestore().runTransaction(transaction -> readAllCopies(seriesId, transaction),
+                TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
+    }
+
     /**
      * Every copy of every series.
      *

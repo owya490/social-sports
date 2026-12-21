@@ -4,7 +4,11 @@ public class RecurrenceTemplateConflictException extends RuntimeException {
     private final String recurrenceTemplateId;
 
     public RecurrenceTemplateConflictException(String recurrenceTemplateId) {
-        super("This series is being updated. Refresh the page and try again.");
+        this(recurrenceTemplateId, "This series is being updated. Refresh the page and try again.");
+    }
+
+    public RecurrenceTemplateConflictException(String recurrenceTemplateId, String message) {
+        super(message);
         this.recurrenceTemplateId = recurrenceTemplateId;
     }
 
