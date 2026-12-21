@@ -41,6 +41,35 @@ disable the integration. If creation fails or times out, inspect the selected
 project before retrying; the record might already exist. Provisioning does not
 deploy the backend or change the partner's website.
 
+## Switch Stripe to queued fulfilment
+
+Merge during the maintenance window only. The master workflow deploys the
+functions in parallel to development and production.
+
+1. Stop new checkouts at the backend, including partner checkouts. Keep the
+   current webhook and cleanup job active while buyers finish. Expire remaining
+   open checkouts on the correct connected accounts.
+2. Match each completed checkout to one order and each expiry to one release
+   of reserved tickets. Resolve failed webhook deliveries, missing orders and
+   outstanding Stripe sessions before the merge. Existing pending approvals
+   with orders can remain open.
+3. Pause cleanup. Record the current function revisions and back up Firestore.
+   Check that the webhook and cleanup service accounts can publish to
+   `process-fulfilment-sessions-topic`. Verify dead-letter forwarding below.
+4. Keep checkout closed until the deployment finishes. Check the scheduler
+   state after deployment. Test a paid checkout, a free checkout, a pending
+   approval and an expiry. Replay a delivery and check that the order count
+   and ticket availability stay the same.
+5. Check that each session moves from `FulfilmentSessions` to
+   `ArchivedFulfilmentSessions` under the same ID. Match the Stripe total
+   against the original ticket subtotal minus the SPORTSHUB promo and Stripe
+   coupon plus the buyer surcharge. Check forms and emails. Resume cleanup
+   and checkout, then monitor webhook failures and the dead-letter topic.
+
+If a check fails, keep checkout closed. Reconcile all published Stripe
+sessions before restoring prior revisions. The prior webhook cannot detect
+orders that the queue created by fulfilment session ID.
+
 ## Grant dead-letter forwarding
 
 Pub/Sub moves a failing `processFulfilmentSession` message to

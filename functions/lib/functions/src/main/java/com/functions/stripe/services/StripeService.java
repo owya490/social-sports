@@ -176,37 +176,18 @@ public class StripeService {
         }
     }
 
-    /**
-     * Expires a Stripe Checkout Session for a connected account.
-     * Stripe's expire endpoint is synchronous and returns the updated Checkout Session.
-     * Only sessions in {@code open} status are expireable; if the session is already
-     * {@code expired}, this is treated as success.
-     *
-     * @return true when the session is in {@code expired} status (already expired or
-     *         expired by this call), false when Stripe returns an unexpected status.
-     * @throws StripeException if retrieval or expiry fails
-     */
-    public static boolean expireCheckoutSession(String checkoutSessionId, String stripeAccountId)
-            throws StripeException {
-        RequestOptions requestOptions = RequestOptions.builder()
-                .setStripeAccount(stripeAccountId)
-                .build();
+    public static Session retrieveCheckout(String id, String account) throws StripeException {
+        return Session.retrieve(id, com.stripe.param.checkout.SessionRetrieveParams.builder()
+                .addExpand("line_items")
+                .addExpand("payment_intent")
+                .build(), RequestOptions.builder().setStripeAccount(account).build());
+    }
 
-        Session stripeSession = Session.retrieve(checkoutSessionId, requestOptions);
-        if (isSessionExpired(stripeSession)) {
-            logger.info("Stripe checkout session {} is already expired", checkoutSessionId);
-            return true;
+    public static void expireCheckoutSession(Session checkout, String account) throws StripeException {
+        Session expired = checkout.expire(RequestOptions.builder().setStripeAccount(account).build());
+        if (!"expired".equals(expired.getStatus())) {
+            throw new IllegalStateException("Stripe did not expire checkout " + checkout.getId());
         }
-
-        Session expiredSession = stripeSession.expire(requestOptions);
-        if (isSessionExpired(expiredSession)) {
-            logger.info("Expired Stripe checkout session {}", checkoutSessionId);
-            return true;
-        }
-
-        logger.error("Stripe checkout session {} expire call failed with status: {}",
-                checkoutSessionId, expiredSession.getStatus());
-        return false;
     }
 
     /**
@@ -297,9 +278,5 @@ public class StripeService {
                 canceledPaymentIntent.getId(), canceledPaymentIntent.getStatus());
 
         return canceledPaymentIntent;
-    }
-
-    private static boolean isSessionExpired(Session session) {
-        return "expired".equals(session.getStatus());
     }
 }
