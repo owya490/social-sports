@@ -1,5 +1,8 @@
 package com.functions.emails;
 
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.DELETED;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.EMAIL_INCOMPLETE;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.EMAIL_REVIEW_REQUIRED;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -10,6 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -69,6 +73,7 @@ public class EmailServiceTest {
     @org.junit.Before
     public void prepareProgress() {
         when(pending.get()).thenReturn(ApiFutures.immediateFuture(progress));
+        when(progress.getString("organiserEmail")).thenReturn(CONTACT);
         when(progress.getString("deletedAt")).thenReturn(NOW.toString());
         when(pending.update(anyString(), any())).thenReturn(ApiFutures.immediateFuture(null));
         when(pending.delete()).thenReturn(ApiFutures.immediateFuture(null));
@@ -113,9 +118,9 @@ public class EmailServiceTest {
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
             client.when(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), anyString(), any(), any(), anyString()))
-                    .thenReturn(true);
+                    .thenReturn(204);
 
-            assertTrue(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(DELETED, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
 
             String expectedList = "Event Attendees List\n" + "=".repeat(50) + "\n\n"
                     + "Attendee #1\nName: Zoë\nEmail: buyer@example.com\nTickets: 1\n" + "-".repeat(30) + "\n\n"
@@ -144,7 +149,7 @@ public class EmailServiceTest {
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
 
-            assertTrue(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(DELETED, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
 
             client.verifyNoInteractions();
         }
@@ -153,6 +158,7 @@ public class EmailServiceTest {
     @Test
     public void deleteEmailPostsOnceOnHttp400AndContinuesToTheNextRecipient() throws Exception {
         Firestore db = seedDeleteEmailRecipients(FALLBACK);
+        when(progress.getString("organiserEmail")).thenReturn(FALLBACK);
         var requests = new CopyOnWriteArrayList<JsonNode>();
         HttpServer server = startLoopsServer(exchange -> {
             var request = JavaUtils.objectMapper.readTree(exchange.getRequestBody());
@@ -167,7 +173,7 @@ public class EmailServiceTest {
             env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
             clients.when(HttpClients::custom).thenAnswer(call -> loopbackClient(server));
 
-            assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
 
             assertEquals(List.of(FALLBACK, "first@example.com", "second@example.com"),
                     requests.stream().map(request -> request.get("email").textValue()).toList());
@@ -194,7 +200,8 @@ public class EmailServiceTest {
             env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
 
             try (var client = EmailClient.deleteEmailClient()) {
-                assertFalse(EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(), "key"));
+                EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(), "key");
+                org.junit.Assert.fail("Expected a socket timeout");
             } catch (java.net.SocketTimeoutException expected) {
                 // The server accepted the request but did not reply.
             }
@@ -214,7 +221,7 @@ public class EmailServiceTest {
             var request = JavaUtils.objectMapper.readTree(exchange.getRequestBody());
             sent.add(request.get("email").textValue());
             keys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
-            exchange.sendResponseHeaders(sent.size() == 2 ? 429 : 204, -1);
+            exchange.sendResponseHeaders(sent.size() >= 2 && sent.size() <= 4 ? 429 : 204, -1);
             exchange.close();
         });
         try (var firebase = mockStatic(FirebaseService.class); var clients = mockStatic(HttpClients.class);
@@ -222,14 +229,16 @@ public class EmailServiceTest {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
             env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
             clients.when(HttpClients::custom).thenAnswer(call -> loopbackClient(server));
-            assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
             verify(pending).update("retryAt", com.google.cloud.firestore.FieldValue.delete());
             verify(pending).update("sent", com.google.cloud.firestore.FieldValue.arrayUnion(keys.get(0)));
-            verify(pending).update("sent", com.google.cloud.firestore.FieldValue.arrayUnion(keys.get(2)));
-            when(progress.get("sent")).thenReturn(List.of(keys.get(0), keys.get(2)));
-            assertTrue(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
-            assertEquals(List.of(CONTACT, "first@example.com", "second@example.com", "first@example.com"), sent);
-            assertEquals(keys.get(1), keys.get(3));
+            verify(pending).update("sent", com.google.cloud.firestore.FieldValue.arrayUnion(keys.get(4)));
+            when(progress.get("sent")).thenReturn(List.of(keys.get(0), keys.get(4)));
+            seedDeletedEvent(db, true, "changed@example.com");
+            assertEquals(DELETED, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(List.of(CONTACT, "first@example.com", "first@example.com", "first@example.com",
+                    "second@example.com", "first@example.com"), sent);
+            assertEquals(keys.get(1), keys.get(5));
             assertEquals(3, Set.copyOf(keys).size());
             verify(pending).delete();
             clients.verify(HttpClients::custom, times(2));
@@ -239,22 +248,87 @@ public class EmailServiceTest {
     }
 
     @Test
-    public void acceptsOnlyConfirmedDuplicateKeys() throws Exception {
-        var server = startLoopsServer(exchange -> {
+    public void duplicateOnRetryRequiresReviewAndDoesNotBlockOtherRecipients() throws Exception {
+        Firestore db = seedDeleteEmailRecipients(CONTACT);
+        var keys = new CopyOnWriteArrayList<String>();
+        HttpServer server = startLoopsServer(exchange -> {
             exchange.getRequestBody().readAllBytes();
             String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
-            String message = key.equals("sent") ? "Request with idempotency key sent has already been processed." : "Conflict";
-            byte[] body = JavaUtils.objectMapper.writeValueAsBytes(Map.of("message", message));
-            exchange.sendResponseHeaders(409, body.length);
-            exchange.getResponseBody().write(body);
+            keys.add(key);
+            if (keys.size() == 3) {
+                String message = "Request with idempotency key " + key + " has already been processed.";
+                byte[] body = JavaUtils.objectMapper.writeValueAsBytes(Map.of("message", message));
+                // The response status must stand even if the body never finishes.
+                exchange.sendResponseHeaders(409, body.length + 1);
+                exchange.getResponseBody().write(body);
+                exchange.getResponseBody().flush();
+                return;
+            }
+            exchange.sendResponseHeaders(switch (keys.size()) {
+                case 2 -> 429;
+                case 4 -> 400;
+                default -> 204;
+            }, -1);
             exchange.close();
         });
-        try (var client = loopbackClient(server).build(); var env = mockStatic(Global.class)) {
+        try (var firebase = mockStatic(FirebaseService.class); var clients = mockStatic(HttpClients.class);
+                var env = mockStatic(Global.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
             env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
-            assertTrue(EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(), "sent"));
-            assertFalse(EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT, Map.of(), List.of(), "other"));
+            clients.when(HttpClients::custom).thenAnswer(call -> loopbackClient(server));
+
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(4, keys.size());
+            assertEquals(keys.get(1), keys.get(2));
+            verify(pending).update("review", com.google.cloud.firestore.FieldValue.arrayUnion(keys.get(1)));
+            verify(pending, never()).update("sent", com.google.cloud.firestore.FieldValue.arrayUnion(keys.get(1)));
+            when(progress.get("sent")).thenReturn(List.of(keys.get(0)));
+            when(progress.get("review")).thenReturn(List.of(keys.get(1)));
+
+            assertEquals(EMAIL_REVIEW_REQUIRED, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            assertEquals(5, keys.size());
+            assertEquals(keys.get(3), keys.get(4));
+            verify(pending).update("reviewRequired", true);
+            verify(pending, never()).delete();
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    public void retriesTransientAttendeeFailuresOnlyWhileTimeRemains() {
+        Firestore db = seedDeleteEmailRecipients(CONTACT);
+        AtomicLong nanoTime = new AtomicLong();
+        try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            client.when(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), anyString(), any(), any(), any()))
+                    .thenReturn(204).thenThrow(new IOException()).thenReturn(503, 204).thenAnswer(call -> {
+                        nanoTime.set(EmailService.DELETE_EMAIL_BUDGET_NANOS - TimeUnit.SECONDS.toNanos(1));
+                        return 429;
+                    });
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, nanoTime::get));
+            client.verify(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), eq("first@example.com"),
+                    any(), any(), any()), times(3));
+            client.verify(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), eq("second@example.com"),
+                    any(), any(), any()), times(1));
+        }
+    }
+
+    @Test
+    public void interruptedOrganiserLookupStopsBeforeSending() throws Exception {
+        Firestore db = seedDeleteEmailRecipients(CONTACT);
+        @SuppressWarnings("unchecked")
+        ApiFuture<DocumentSnapshot> user = mock(ApiFuture.class);
+        when(db.collection("Users").document("Active").collection("Public").document(OWNER).get()).thenReturn(user);
+        when(user.get(EmailService.DELETE_EMAIL_BUDGET_NANOS, TimeUnit.NANOSECONDS)).thenThrow(new InterruptedException());
+        try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, () -> 0L));
+            assertTrue(Thread.currentThread().isInterrupted());
+            client.verifyNoInteractions();
+            verify(pending, never()).delete();
+        } finally {
+            Thread.interrupted();
         }
     }
 
@@ -267,9 +341,9 @@ public class EmailServiceTest {
             client.when(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), anyString(), any(), any(), any()))
                     .thenAnswer(call -> {
                         nanoTime.set(EmailService.DELETE_EMAIL_BUDGET_NANOS);
-                        return true;
+                        return 204;
                     });
-            assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, nanoTime::get));
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, nanoTime::get));
             client.verify(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), eq(CONTACT), any(), any(), any()));
             client.verify(EmailClient::deleteEmailClient);
             client.verifyNoMoreInteractions();
@@ -286,7 +360,7 @@ public class EmailServiceTest {
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
 
-            assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, () -> 0L));
+            assertEquals(EMAIL_INCOMPLETE, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending, () -> 0L));
 
             verify(event).get(EmailService.DELETE_EMAIL_BUDGET_NANOS, TimeUnit.NANOSECONDS);
             client.verifyNoInteractions();
@@ -305,7 +379,7 @@ public class EmailServiceTest {
             env.when(() -> Global.getEnv("LOOPS_API_KEY")).thenReturn("test-key");
 
             assertTrue(EmailClient.sendEmailWithLoopsWithRetries("existing", CONTACT, Map.of("event_name", "Zoë")));
-            assertTrue(EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT,
+            assertEquals(201, EmailClient.sendDeleteEmailWithLoops(client, ATTENDEE_TEMPLATE, CONTACT,
                     Map.of("event_name", "Zoë 李", "event_price", new BigDecimal("12.34"), "ticket_count", 2),
                     attachments, "delete-key"));
         }

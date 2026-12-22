@@ -137,12 +137,13 @@ public final class RecurrenceSeriesRepository {
             Transaction transaction) throws ExecutionException, InterruptedException {
         // Old sessions lack backlinks and the organiser list can omit a series. Read membership
         // separately so unrelated event data cannot prevent deletion.
+        String[] membership = {"schedule.dates", "recurrenceData.pastRecurrences"};
         List<DocumentSnapshot> candidates = new ArrayList<>();
         Set<String> missing = new HashSet<>(hints);
         for (boolean active : BOTH) {
             for (boolean privateSeries : BOTH) {
                 var owned = getRecurrenceTemplateCollectionRef(active, privateSeries)
-                        .whereEqualTo("eventData.organiserId", uid).select(SCHEDULE, "recurrenceData");
+                        .whereEqualTo("eventData.organiserId", uid).select(membership);
                 candidates.addAll(transaction.get(owned).get().getDocuments());
             }
         }
@@ -152,7 +153,7 @@ public final class RecurrenceSeriesRepository {
             for (String id : missing) {
                 Collections.addAll(refs, allRefs(id));
             }
-            transaction.getAll(refs.toArray(DocumentReference[]::new), FieldMask.of(SCHEDULE, "recurrenceData"))
+            transaction.getAll(refs.toArray(DocumentReference[]::new), FieldMask.of(membership))
                     .get().stream().filter(DocumentSnapshot::exists).forEach(candidates::add);
         }
         return candidates;

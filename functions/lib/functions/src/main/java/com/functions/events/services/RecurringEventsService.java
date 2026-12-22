@@ -222,8 +222,7 @@ public class RecurringEventsService {
         if (result != DeleteRecurrenceSessionResponse.DELETED) {
             return result;
         }
-        return EmailService.sendRecurrenceSessionDeleteEmails(eventId, uid, pending)
-                ? result : DeleteRecurrenceSessionResponse.EMAIL_INCOMPLETE;
+        return EmailService.sendRecurrenceSessionDeleteEmails(eventId, uid, pending);
     }
 
     private static DeleteRecurrenceSessionResponse archiveRecurrenceSession(DocumentReference archiveRef, String uid,
@@ -239,7 +238,9 @@ public class RecurringEventsService {
         DocumentSnapshot event = events.get(0);
         EventAuthorizationService.requireMatchingUser(uid, event.getString("organiserId"),
                 "You are not allowed to delete this event");
-        boolean alreadyDeleted = isArchivedEvent(event);
+        if (isArchivedEvent(event)) {
+            return resumeDeleteEmails(pending, uid, clock, transaction);
+        }
 
         DocumentSnapshot privateUser = UserProvisioningRepository.verifyPrivateProfile(transaction, uid);
         DocumentSnapshot publicUser = UserProvisioningRepository.verifyPublicProfile(transaction, uid);
@@ -248,8 +249,7 @@ public class RecurringEventsService {
         }
         var match = findSessionSeries(event, privateUser, transaction);
         if (match == null) {
-            return alreadyDeleted ? resumeDeleteEmails(pending, uid, clock, transaction)
-                    : DeleteRecurrenceSessionResponse.ORDINARY_EVENT;
+            return DeleteRecurrenceSessionResponse.ORDINARY_EVENT;
         }
         SeriesCopy copy = match.getKey();
         NewEventData seriesEvent = copy.template().getEventData();
@@ -258,21 +258,11 @@ public class RecurringEventsService {
         RecurrenceSchedule schedule = copy.schedule();
         String date = match.getValue();
         RecurrenceDate session = schedule == null ? null : schedule.getDates().get(date);
-        if (schedule != null) {
-            requireUnchangedOldFields(copy);
-        }
-        if (alreadyDeleted) {
-            if (schedule != null && (session == null || session.getStatus() != RecurrenceDateStatus.CANCELLED
-                    || !eventId.equals(session.getEventId()))) {
-                throw new NotFoundException("Cancelled series session not found: " + eventId);
-            }
-            return resumeDeleteEmails(pending, uid, clock, transaction);
-        }
-
         List<DocumentSnapshot> links = List.of();
         Optional<String> linkTarget = Optional.empty();
         SeriesWrite seriesWrite = null;
         if (schedule != null) {
+            requireUnchangedOldFields(copy);
             if (session == null || session.getStatus() != RecurrenceDateStatus.CREATED) {
                 throw new NotFoundException("Created series session not found: " + eventId);
             }
@@ -289,8 +279,9 @@ public class RecurringEventsService {
 
         Instant now = clock.instant();
         String contactEmail = privateUser.getString("contactInformation.email");
+        String organiserEmail = contactEmail == null || contactEmail.isBlank() ? fallbackEmail : contactEmail;
         Map<String, Object> archive = new HashMap<>(event.getData());
-        archive.put("userEmail", contactEmail == null || contactEmail.isBlank() ? fallbackEmail : contactEmail);
+        archive.put("userEmail", organiserEmail);
         archive.put("deletedAt", deletedAtFormat.format(now));
         Object upcomingEvents = publicUser.get("publicUpcomingOrganiserEvents");
         boolean removeUpcoming = upcomingEvents != null && ((List<?>) upcomingEvents).contains(eventId);
@@ -298,7 +289,7 @@ public class RecurringEventsService {
         transaction.create(archiveRef, archive);
         // Old browser archives have no server notification record and must never trigger another send.
         transaction.create(pending, Map.of("organiserId", uid, "deletedAt", deletedAtFormat.format(now),
-                "retryAt", retryTime(now)));
+                "organiserEmail", organiserEmail == null ? "" : organiserEmail, "retryAt", retryTime(now)));
         transaction.delete(event.getReference());
         transaction.update(privateUser.getReference(), "organiserEvents", FieldValue.arrayRemove(eventId),
                 "deletedEvents", FieldValue.arrayUnion(eventId));
@@ -322,7 +313,8 @@ public class RecurringEventsService {
                 "You are not allowed to send these notifications");
         Instant now = clock.instant();
         // Loops retains keys for 24 hours. Leave time for the full batch after a lost acknowledgement.
-        if (!now.plusSeconds(300).isBefore(Instant.parse(progress.getString("deletedAt")).plus(Duration.ofDays(1)))) {
+        if (Boolean.TRUE.equals(progress.getBoolean("reviewRequired"))
+                || !now.plusSeconds(300).isBefore(Instant.parse(progress.getString("deletedAt")).plus(Duration.ofDays(1)))) {
             return DeleteRecurrenceSessionResponse.EMAIL_REVIEW_REQUIRED;
         }
         Timestamp retryAt = progress.getTimestamp("retryAt");
@@ -378,19 +370,23 @@ public class RecurringEventsService {
     }
 
     private static List<String> sessionDates(DocumentSnapshot candidate, String eventId) {
-        RecurrenceSchedule schedule = candidate.get("schedule", RecurrenceSchedule.class);
-        if (schedule != null) {
-            List<String> dates = schedule.getDates().entrySet().stream()
-                    .filter(entry -> eventId.equals(entry.getValue().getEventId())).map(Map.Entry::getKey).toList();
-            if (!dates.isEmpty()) {
-                return dates;
-            }
-            // A legacy cron entry missing from a converted schedule must go through the rollback guard.
+        List<String> dates = new ArrayList<>();
+        if (candidate.get("schedule.dates") instanceof Map<?, ?> schedule) {
+            schedule.forEach((date, value) -> {
+                if (value instanceof Map<?, ?> session && eventId.equals(session.get("eventId"))) {
+                    dates.add((String) date);
+                }
+            });
         }
-        RecurrenceData recurrence = candidate.get("recurrenceData", RecurrenceData.class);
-        Map<String, String> past = recurrence == null ? null : recurrence.getPastRecurrences();
-        return past == null ? List.of() : past.entrySet().stream()
-                .filter(entry -> eventId.equals(entry.getValue())).map(Map.Entry::getKey).toList();
+        // A legacy cron entry missing from a converted schedule must go through the rollback guard.
+        if (dates.isEmpty() && candidate.get("recurrenceData.pastRecurrences") instanceof Map<?, ?> past) {
+            past.forEach((date, id) -> {
+                if (eventId.equals(id)) {
+                    dates.add((String) date);
+                }
+            });
+        }
+        return dates;
     }
 
     private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(String seriesId,

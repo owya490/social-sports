@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -32,6 +33,9 @@ public class EmailClient {
             .setConnectionRequestTimeout(3_000)
             .setSocketTimeout(5_000)
             .build();
+    static final long DELETE_EMAIL_REQUEST_NANOS = TimeUnit.MILLISECONDS.toNanos(
+            DELETE_EMAIL_TIMEOUTS.getConnectionRequestTimeout() + DELETE_EMAIL_TIMEOUTS.getConnectTimeout()
+                    + DELETE_EMAIL_TIMEOUTS.getSocketTimeout());
 
     /**
      * Sends an email with retry logic (recommended for production use).
@@ -132,7 +136,7 @@ public class EmailClient {
                 .build();
     }
 
-    static boolean sendDeleteEmailWithLoops(CloseableHttpClient client, String transactionalId, String email,
+    static int sendDeleteEmailWithLoops(CloseableHttpClient client, String transactionalId, String email,
             Map<String, ?> variables, List<Map<String, String>> attachments, String key) throws IOException {
         LoopsRequest request = LoopsRequest.builder()
                 .transactionalId(transactionalId)
@@ -144,13 +148,8 @@ public class EmailClient {
                 JavaUtils.objectMapper.writeValueAsString(request), StandardCharsets.UTF_8));
         post.setHeader("Idempotency-Key", key);
         try (CloseableHttpResponse response = client.execute(post)) {
-            int status = response.getStatusLine().getStatusCode();
-            if (status == 409 && response.getEntity() != null) {
-                String message = JavaUtils.objectMapper.readTree(response.getEntity().getContent()).path("message").asText();
-                return message.equals("Request with idempotency key " + key + " has already been processed.");
-            }
-            org.apache.http.util.EntityUtils.consume(response.getEntity());
-            return status >= 200 && status < 300;
+            // The status is enough. A slow response body must not hold up the next recipient.
+            return response.getStatusLine().getStatusCode();
         }
     }
 
