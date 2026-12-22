@@ -101,12 +101,13 @@ it.each([
       version: 2,
       dates: { [date]: { status: RecurrenceDateStatus.CREATED, eventId: "session-1" as EventId } },
     },
-  } : { recurrenceTemplateId, version: null, schedule: null });
+  } : { recurrenceTemplateId, version: null, schedule: null, warning: "PUBLICATION_INCOMPLETE" });
   jest.mocked(getRecurrenceTemplate).mockRejectedValueOnce(new Error("Template read failed"));
   const react = jest.requireActual<typeof import("react")>("react");
   const { useState } = react;
+  const setState = jest.fn();
   const state = jest.spyOn(react, "useState").mockImplementation((initial?: unknown) =>
-    useState<unknown>(initial === undefined ? template : initial)
+    [useState<unknown>(initial === undefined ? template : initial)[0], setState]
   );
   try {
     renderToStaticMarkup(<OrganiserRecurringHubV2Page />);
@@ -119,6 +120,13 @@ it.each([
 
   expect(getRecurrenceTemplate).toHaveBeenCalledWith(recurrenceTemplateId);
   expect(bustOrganiserEventsCache).toHaveBeenCalledTimes(1);
+  expect(setState).toHaveBeenCalledWith("Your changes were saved. Refresh the page to see them.");
+  const publicationWarning = expect.stringContaining("some sessions may not be open for booking yet");
+  if (returnsSchedule) {
+    expect(setState).not.toHaveBeenCalledWith(publicationWarning);
+  } else {
+    expect(setState).toHaveBeenCalledWith(publicationWarning);
+  }
 });
 
 describe("RecurringHubSettings booking control", () => {

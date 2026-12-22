@@ -29,9 +29,10 @@ interface SavedRecurrenceTemplate {
 }
 
 // The edit is saved even when the server cannot read the series again; version and schedule are then null.
-type UpdatedRecurrenceTemplate =
+type UpdatedRecurrenceTemplate = (
   | SavedRecurrenceTemplate
-  | { recurrenceTemplateId: RecurrenceTemplateId; version: null; schedule: null };
+  | { recurrenceTemplateId: RecurrenceTemplateId; version: null; schedule: null }
+) & { warning?: "PUBLICATION_INCOMPLETE" | "SERIES_HELD" | "REFRESH_REQUIRED" };
 
 export type UpdateRecurrenceTemplateData = {
   eventData?: Partial<NewEventData>;

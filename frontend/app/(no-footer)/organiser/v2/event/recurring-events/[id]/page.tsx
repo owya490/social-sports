@@ -51,6 +51,13 @@ const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
 const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
+const SAVE_WARNINGS = {
+  PUBLICATION_INCOMPLETE:
+    "Your changes were saved, but some sessions may not be open for booking yet. We will try again overnight.",
+  SERIES_HELD: "Your changes were saved, but new sessions cannot open for this series. Contact support.",
+  // The page reloads the series after each save and asks for a refresh when that fails.
+  REFRESH_REQUIRED: "",
+};
 
 export default function OrganiserRecurringHubV2Page() {
   const params = useParams<{ id: string }>();
@@ -63,6 +70,7 @@ export default function OrganiserRecurringHubV2Page() {
   const [loadedTemplate, setTemplate] = useState<RecurrenceTemplate>();
   const [events, setEvents] = useState<EventData[]>([]);
   const [saveBlocked, setSaveBlocked] = useState("");
+  const [saveWarning, setSaveWarning] = useState("");
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
 
@@ -88,6 +96,7 @@ export default function OrganiserRecurringHubV2Page() {
 
         setTemplate(template);
         setSaveBlocked("");
+        setSaveWarning("");
         setEvents([]);
         if (template.schedule) {
           const sessions = await loadSessions();
@@ -138,6 +147,9 @@ export default function OrganiserRecurringHubV2Page() {
     saving.current = true;
     try {
       const result = await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
+      if (currentSeries.current === recurrenceTemplateId) {
+        setSaveWarning(result.warning ? SAVE_WARNINGS[result.warning] : "");
+      }
       let savedSchedule = result.schedule;
       // Without a schedule the new sessions are unknown, so assume there are some.
       const hasNewSessions = () => !savedSchedule || Object.values(savedSchedule.dates).some(({ status, eventId }) =>
@@ -213,6 +225,11 @@ export default function OrganiserRecurringHubV2Page() {
           <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
             {saveBlocked}{" "}
             <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh</button>
+          </div>
+        )}
+        {saveWarning && (
+          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            {saveWarning}
           </div>
         )}
         {section === "Details" && (
