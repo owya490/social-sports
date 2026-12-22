@@ -7,7 +7,7 @@ import com.functions.attendee.handlers.AddAttendeeHandler;
 import com.functions.attendee.handlers.GetEventAttendeeNamesHandler;
 import com.functions.attendee.handlers.SetAttendeeTicketsHandler;
 import com.functions.events.handlers.CreateEventHandler;
-import com.functions.events.handlers.CreateRecurrenceTemplateHandler;
+import com.functions.events.handlers.CreateRecurrenceSeriesHandler;
 import com.functions.events.handlers.DeleteRecurrenceSessionHandler;
 import com.functions.events.handlers.DeleteRecurrenceTemplateHandler;
 import com.functions.events.handlers.GetEventByIdHandler;
@@ -55,7 +55,7 @@ public class HandlerRegistry {
     static {
         handlers.put(EndpointType.SAVE_TEMP_FORM_RESPONSE, new SaveTempFormResponseHandler());
         handlers.put(EndpointType.CREATE_EVENT, new CreateEventHandler());
-        handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceTemplateHandler());
+        handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceSeriesHandler());
         handlers.put(EndpointType.UPDATE_RECURRENCE_TEMPLATE, new UpdateRecurrenceTemplateHandler());
         handlers.put(EndpointType.DELETE_RECURRENCE_TEMPLATE, new DeleteRecurrenceTemplateHandler());
         handlers.put(EndpointType.DELETE_RECURRENCE_SESSION, new DeleteRecurrenceSessionHandler());

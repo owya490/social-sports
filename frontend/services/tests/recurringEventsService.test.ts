@@ -163,15 +163,32 @@ describe("recurringEventsService GAC calls", () => {
   });
 
   it("creates a recurrence template through the authenticated GAC endpoint", async () => {
-    executeGac.mockResolvedValue({
-      eventId: "event-1" as EventId,
-      recurrenceTemplateId: "template-1" as RecurrenceTemplateId,
-    });
+    const id = "template-1" as RecurrenceTemplateId;
+    const response = { recurrenceTemplateId: id, version: 1 };
+    const startDate = Timestamp.fromDate(new Date(2027, 0, 31, 9, 5));
+    executeGac.mockResolvedValue(response);
 
-    await expect(createRecurrenceTemplate(eventData, recurrenceData)).resolves.toEqual(["event-1", "template-1"]);
+    await expect(
+      createRecurrenceTemplate(id, { ...eventData, startDate }, { ...recurrenceData, frequency: Frequency.MONTHLY })
+    ).resolves.toEqual(response);
     expect(executeGac).toHaveBeenCalledWith(
       EndpointType.CREATE_RECURRENCE_TEMPLATE,
-      expect.objectContaining({ eventData: expect.objectContaining({ organiserId: "organiser-1" }), recurrenceData }),
+      {
+        recurrenceTemplateId: id,
+        eventData: {
+          organiserId: "organiser-1",
+          startDate: startDate.toDate(),
+          endDate: date.toDate(),
+          registrationDeadline: date.toDate(),
+        },
+        dates: ["2027-01-31", "2027-02-28", "2027-03-31"],
+        startTime: "09:05",
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        createDaysBefore: 3,
+        recurrenceEnabled: true,
+        reservedSlots: undefined,
+        pattern: { frequency: Frequency.MONTHLY, startDate: "2027-01-31", endDate: "2027-03-31" },
+      },
       { attachAuth: true }
     );
   });

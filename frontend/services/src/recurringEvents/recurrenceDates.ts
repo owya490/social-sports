@@ -150,6 +150,18 @@ export function generatePatternDates(
   return dates;
 }
 
+/**
+ * The pattern of a new series: the first session on `startDate`, then `recurrenceAmount` more.
+ */
+export function newSeriesPattern(
+  frequency: Frequency,
+  startDate: RecurrenceDateKey,
+  recurrenceAmount: number
+): RecurrencePattern {
+  requireInteger(recurrenceAmount, "recurrenceAmount");
+  return { frequency, startDate, endDate: formatDateKey(nthPatternDate(frequency, parseDateKey(startDate), recurrenceAmount)) };
+}
+
 function nthPatternDate(frequency: Frequency, start: CalendarDate, index: number): CalendarDate {
   switch (frequency) {
     case Frequency.WEEKLY:

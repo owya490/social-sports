@@ -8,6 +8,7 @@ import {
 import Loading from "@/components/loading/Loading";
 import { useUser } from "@/components/utility/UserContext";
 import { EmptyEventData, EventId, NewEventData } from "@/interfaces/EventTypes";
+import { RecurrenceSchedule, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { UserData } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { createEvent } from "@/services/src/events/eventsService";
@@ -25,7 +26,7 @@ import { dateAndTimeInLocalToTimestamp } from "@/services/src/datetimeUtils";
 import { withInactiveStripePaymentDefaults } from "@/services/src/stripe/stripeUtils";
 import { Timestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 const createEventLogger = new Logger("CreateEvent");
 
@@ -43,6 +44,8 @@ export default function CreateEvent() {
   const [AlertMessage, setAlertMessage] = useState("");
 
   const [data, setData] = useState(createEventInitialData);
+  // A retry must send the same ID, because a create can succeed after the browser loses the response.
+  const recurrenceTemplateId = useRef<RecurrenceTemplateId>();
 
   const [eventThumbnailsUrls, setEventThumbnailUrls] = useState<string[]>([]);
   const [eventImageUrls, setEventImageUrls] = useState<string[]>([]);
@@ -98,6 +101,10 @@ export default function CreateEvent() {
     }
 
     try {
+      if (eventFormData.newRecurrenceData.recurrenceEnabled) {
+        await createSeriesWorkflow(eventFormData, user);
+        return;
+      }
       const eventId = await createEventWorkflow(eventFormData, user);
       if (eventId !== null) {
         router.push(`/organiser/v2/event/${eventId}`);
@@ -109,20 +116,41 @@ export default function CreateEvent() {
     }
   }
 
+  async function createSeriesWorkflow(formData: CreateEventFormData, user: UserData): Promise<void> {
+    setLoading(true);
+    const [imageUrl, thumbnailUrl] = getImageAndThumbnailUrlsWithDefaults({ ...formData });
+    const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl);
+    const id = (recurrenceTemplateId.current ??= crypto.randomUUID() as string as RecurrenceTemplateId);
+    let schedule: RecurrenceSchedule;
+    try {
+      ({ schedule } = await createRecurrenceTemplate(id, newEventData, formData.newRecurrenceData));
+    } catch (error) {
+      createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
+      onSubmitFailure("Could not create the recurring event. Check the dates and try again.");
+      return;
+    }
+    bustOrganiserEventsCache();
+    // The first session is not created yet when its create date is still ahead.
+    const [firstDate] = Object.keys(schedule.dates).sort();
+    const firstEventId = schedule.dates[firstDate]?.eventId;
+    if (firstEventId) {
+      try {
+        await sendEmailOnCreateEventV2(firstEventId, newEventData.isPrivate ? "Private" : "Public");
+      } catch (error) {
+        createEventLogger.error(`Create email failed for event ${firstEventId}: ${error}`);
+      }
+    }
+    router.push(`/organiser/v2/event/recurring-events/${id}`);
+  }
+
   async function createEventWorkflow(formData: CreateEventFormData, user: UserData): Promise<EventId | null> {
     setLoading(true);
     const [imageUrl, thumbnailUrl] = getImageAndThumbnailUrlsWithDefaults({ ...formData });
 
     const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl);
-    const newRecurrenceData = formData.newRecurrenceData;
     let newEventId: EventId | null = null;
     try {
-      if (newRecurrenceData.recurrenceEnabled) {
-        const [firstEventId] = await createRecurrenceTemplate(newEventData, newRecurrenceData);
-        newEventId = firstEventId;
-      } else {
-        newEventId = await createEvent(newEventData);
-      }
+      newEventId = await createEvent(newEventData);
       if (newEventId === null) {
         onSubmitFailure("Failed to create event. Please try again.");
         return null;

@@ -13,10 +13,10 @@ import com.functions.events.models.requests.GetPartnerEventCollectionRequest;
 import com.functions.events.models.requests.GetPartnerEventRequest;
 import com.functions.events.models.requests.GetPartnerEventsRequest;
 import com.functions.events.models.requests.GetSyrioEventsRequest;
-import com.functions.events.models.requests.CreateRecurrenceTemplateRequest;
+import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.requests.DeleteRecurrenceTemplateRequest;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
-import com.functions.events.models.responses.CreateRecurrenceTemplateResponse;
+import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
 import com.functions.events.models.responses.DeleteRecurrenceTemplateResponse;
 import com.functions.events.models.responses.GetEventByIdResponse;
 import com.functions.events.models.responses.GetPartnerEventCollectionResponse;
@@ -87,7 +87,7 @@ public enum EndpointType {
     // fulfilment session can only be advanced by the guest who owns it.
     SAVE_TEMP_FORM_RESPONSE(SaveTempFormResponseRequest.class, SaveTempFormResponseResponse.class, AuthLevel.PUBLIC),
     CREATE_EVENT(NewEventData.class, CreateEventResponse.class, AuthLevel.AUTHENTICATED),
-    CREATE_RECURRENCE_TEMPLATE(CreateRecurrenceTemplateRequest.class, CreateRecurrenceTemplateResponse.class,
+    CREATE_RECURRENCE_TEMPLATE(CreateRecurrenceSeriesRequest.class, CreateRecurrenceSeriesResponse.class,
             AuthLevel.AUTHENTICATED),
     UPDATE_RECURRENCE_TEMPLATE(UpdateRecurrenceTemplateRequest.class, UpdateRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),

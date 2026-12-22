@@ -16,17 +16,13 @@ import { Timestamp } from "firebase/firestore";
 import { getPrivateUserById } from "../users/usersService";
 import { applyGeneralAdmissionInventoryFields } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
-import { sessionStartInstant } from "./recurrenceDates";
+import { formatDateInLocalYmd } from "../datetimeUtils";
+import { generatePatternDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
 import { findRecurrenceTemplateDoc } from "./recurringEventsUtils";
 
 export const recurringEventsServiceLogger = new Logger("recurringEventsServiceLogger");
 
-interface CreateRecurrenceTemplateResponse {
-  eventId: EventId;
-  recurrenceTemplateId: RecurrenceTemplateId;
-}
-
-interface UpdateRecurrenceTemplateResponse {
+interface SavedRecurrenceTemplate {
   recurrenceTemplateId: RecurrenceTemplateId;
   version: number;
   schedule: RecurrenceSchedule;
@@ -44,27 +40,41 @@ export type UpdateRecurrenceTemplateData = {
   reservedSlots?: ReservedSlot[];
 };
 
+/**
+ * `recurrenceTemplateId` comes from the caller, so a retry with the same ID returns the first series and does not
+ * make a second one.
+ */
 export async function createRecurrenceTemplate(
+  recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
-  recurrenceData: NewRecurrenceFormData
-): Promise<[EventId, RecurrenceTemplateId]> {
-  recurringEventsServiceLogger.info("createRecurrenceTemplate");
+  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData
+): Promise<SavedRecurrenceTemplate> {
+  recurringEventsServiceLogger.info(`Creating recurrence template ${recurrenceTemplateId}`);
+  // The form fields are wall-clock values in the browser time zone, so the series keeps that zone.
+  const start = eventData.startDate.toDate();
+  const pattern = newSeriesPattern(frequency, formatDateInLocalYmd(start), recurrenceAmount);
   const content = {
+    recurrenceTemplateId,
     eventData: {
       ...eventData,
-      startDate: eventData.startDate.toDate(),
+      startDate: start,
       endDate: eventData.endDate.toDate(),
       registrationDeadline: eventData.registrationDeadline.toDate(),
     },
-    recurrenceData: recurrenceData,
+    dates: generatePatternDates(pattern),
+    startTime: `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    createDaysBefore,
+    recurrenceEnabled,
+    reservedSlots,
+    pattern,
   };
 
-  const response = await executeGlobalAppControllerFunction<typeof content, CreateRecurrenceTemplateResponse>(
+  return executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
     EndpointType.CREATE_RECURRENCE_TEMPLATE,
     content,
     { attachAuth: true }
   );
-  return [response.eventId, response.recurrenceTemplateId];
 }
 
 export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<RecurrenceTemplate[]> {
@@ -124,7 +134,7 @@ export async function updateRecurrenceTemplate(
       registrationDeadline: eventData.registrationDeadline?.toDate(),
     },
   };
-  return executeGlobalAppControllerFunction<typeof content, UpdateRecurrenceTemplateResponse>(
+  return executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
     EndpointType.UPDATE_RECURRENCE_TEMPLATE,
     content,
     { attachAuth: true }
@@ -140,34 +150,6 @@ export async function deleteRecurrenceTemplate(
     { recurrenceTemplateId: RecurrenceTemplateId }
   >(EndpointType.DELETE_RECURRENCE_TEMPLATE, { recurrenceTemplateId }, { attachAuth: true });
   return response.recurrenceTemplateId;
-}
-
-export function calculateRecurrenceDates(newRecurrenceFormData: NewRecurrenceFormData, startDate: Timestamp) {
-  switch (newRecurrenceFormData.frequency) {
-    case Frequency.WEEKLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setDate(recurrenceDate.getDate() + 7 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    case Frequency.FORTNIGHTLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setDate(recurrenceDate.getDate() + 14 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    case Frequency.MONTHLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setMonth(recurrenceDate.getMonth() + 1 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    default:
-      return [];
-  }
 }
 
 export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate) {
