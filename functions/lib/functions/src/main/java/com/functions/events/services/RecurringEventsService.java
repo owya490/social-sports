@@ -155,10 +155,23 @@ public class RecurringEventsService {
         if (id == null || !id.matches("[A-Za-z0-9_-]{1,128}") || id.matches("__.*__")) {
             throw new IllegalArgumentException("A valid recurrenceTemplateId is required");
         }
+        // Publication can change the schedule and deactivate the series before the client retries.
+        String requestHash = request.requestHash();
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
-            if (RecurrenceSeriesRepository.exists(id, transaction)) {
-                throw new RecurrenceTemplateConflictException(id, "A recurrence series with this ID already exists");
+            List<SeriesCopy> copies = RecurrenceSeriesRepository.readForCreate(id, transaction);
+            if (!copies.isEmpty()) {
+                SeriesCopy stored;
+                try {
+                    stored = requireConvertedSeries(id, copies, uid);
+                } catch (AuthorizationException | RecurrenceTemplateConflictException e) {
+                    throw new RecurrenceTemplateConflictException(id, "A recurrence series with this ID already exists");
+                }
+                if (!requestHash.equals(stored.data().get("createRequestHash"))) {
+                    throw new RecurrenceTemplateConflictException(id,
+                            "This series already exists. Open it to review or change the saved details.");
+                }
+                return null;
             }
 
             Map<String, Object> fields = request.eventData();
@@ -182,7 +195,7 @@ public class RecurringEventsService {
             // The rollback editor requires a frequency even when the organiser picked dates by hand.
             recurrenceData.put("frequency", (frequency == null ? RecurrenceData.Frequency.WEEKLY : frequency).name());
             SeriesWrite write = new SeriesWrite(schedule, now, Map.of(), recurrenceData);
-            RecurrenceSeriesRepository.create(id, isPrivate, JavaUtils.toMap(eventData), write, transaction);
+            RecurrenceSeriesRepository.create(id, isPrivate, JavaUtils.toMap(eventData), write, requestHash, transaction);
             Users.addRecurrenceTemplate(uid, id, transaction);
             return null;
         });

@@ -10,14 +10,12 @@ import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
 import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.events.services.RecurringEventsService;
-import com.functions.global.exceptions.AuthorizationException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
@@ -71,19 +69,8 @@ public class CreateRecurrenceSeriesHandler
         String uid = authContext.requireUid();
         String id = request.recurrenceTemplateId();
         Clock clock = clock();
-        RecurrenceSchedule schedule;
-        try {
-            create(request, uid, clock);
-        } catch (RecurrenceTemplateConflictException conflict) {
-            // A timed-out create may already have committed. Only its owner can recover the response.
-            try {
-                schedule = readSchedule(id, uid);
-            } catch (AuthorizationException | RecurrenceTemplateConflictException e) {
-                throw conflict;
-            }
-            return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, null);
-        }
-        // The create is committed; the daily cron creates any date this call misses, unless the session ends first.
+        create(request, uid, clock);
+        // A retry can be the first call to reach publication after the series committed.
         Warning warning = null;
         try {
             publish(id, clock);
@@ -91,7 +78,7 @@ public class CreateRecurrenceSeriesHandler
             logger.error("Publishing due dates failed after creating series {}", id, e);
             warning = Warning.PUBLICATION_INCOMPLETE;
         }
-        schedule = readSchedule(id, uid);
+        RecurrenceSchedule schedule = readSchedule(id, uid);
         return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, warning);
     }
 

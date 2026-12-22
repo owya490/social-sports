@@ -134,9 +134,9 @@ public final class RecurrenceSeriesRepository {
         return toCopies(seriesId, readSnapshots(seriesId, transaction));
     }
 
-    public static boolean exists(String seriesId, Transaction transaction)
+    public static List<SeriesCopy> readForCreate(String seriesId, Transaction transaction)
             throws ExecutionException, InterruptedException {
-        return readSnapshots(seriesId, transaction).stream().anyMatch(DocumentSnapshot::exists);
+        return copiesOrConflict(seriesId, readSnapshots(seriesId, transaction));
     }
 
     public static List<DocumentSnapshot> readSessionCandidates(String uid, Set<String> hints,
@@ -169,6 +169,10 @@ public final class RecurrenceSeriesRepository {
         List<DocumentSnapshot> snapshots = FirebaseService.getFirestore()
                 .runTransaction(transaction -> readSnapshots(seriesId, transaction),
                         TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
+        return copiesOrConflict(seriesId, snapshots);
+    }
+
+    private static List<SeriesCopy> copiesOrConflict(String seriesId, List<DocumentSnapshot> snapshots) {
         try {
             return toCopies(seriesId, snapshots);
         } catch (RuntimeException e) {
@@ -233,14 +237,14 @@ public final class RecurrenceSeriesRepository {
     }
 
     public static void create(String id, boolean isPrivate, Map<String, Object> baseEventData, SeriesWrite write,
-            Transaction transaction) {
+            String createRequestHash, Transaction transaction) {
         Map<String, Object> eventData = new HashMap<>(baseEventData);
         eventData.putAll(eventDataUpdates(baseEventData, write));
         eventData.put("isActive", true);
         eventData.put("isPrivate", isPrivate);
         transaction.create(getRecurrenceTemplateDocRef(id, true, isPrivate), Map.of(
                 "eventData", eventData, "recurrenceData", recurrenceDataUpdates(write, eventData),
-                SCHEDULE, write.schedule()));
+                SCHEDULE, write.schedule(), "createRequestHash", createRequestHash));
     }
 
     /**
