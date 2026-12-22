@@ -299,6 +299,20 @@ public class EventsRepository {
     public record StoredEvent(Timestamp startDate, boolean hasEventCopy, boolean hasDeletedCopy) {
     }
 
+    public static List<DocumentSnapshot> readEventCopiesInTransaction(Collection<String> eventIds,
+            boolean includeArchive, Transaction transaction) throws ExecutionException, InterruptedException {
+        if (eventIds.isEmpty()) {
+            return List.of();
+        }
+        DocumentReference[] refs = eventRefs(eventIds, includeArchive);
+        ApiFuture<List<DocumentSnapshot>> snapshots = includeArchive
+                ? transaction.getAll(refs)
+                : transaction.getAll(refs, FieldMask.of("startDate"));
+        return snapshots.get().stream()
+                .filter(DocumentSnapshot::exists)
+                .toList();
+    }
+
     /**
      * Reads the four live paths and DeletedEvents of each event in one read of the transaction.
      *

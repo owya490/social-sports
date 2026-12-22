@@ -3,6 +3,7 @@ package com.functions.events.services;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.functions.emails.EmailService;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.exceptions.RecurrenceTemplateNotFoundException;
 import com.functions.events.models.EventTicketType;
@@ -14,23 +15,31 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.repositories.EventCollectionsRepository;
+import com.functions.events.repositories.EventsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesCopy;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.firebase.services.FirebaseService.CollectionPaths;
 import com.functions.global.exceptions.AuthorizationException;
+import com.functions.global.exceptions.NotFoundException;
 import com.functions.global.services.EventAuthorizationService;
 import com.functions.users.models.PrivateUserData;
+import com.functions.users.repositories.UserProvisioningRepository;
 import com.functions.users.services.Users;
 import com.functions.utils.JavaUtils;
 import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
+import com.google.cloud.firestore.Transaction;
 import com.google.common.annotations.VisibleForTesting;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +51,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +71,7 @@ public class RecurringEventsService {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsService.class);
     private static final ObjectMapper seriesEditEventDataMapper = JavaUtils.objectMapper.copy()
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+    private static final DateTimeFormatter deletedAtFormat = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
 
     // Returns Map.Entry<RecurrenceTemplateId, EventId>
     public static Optional<Map.Entry<String, String>> createRecurrenceTemplate(NewEventData newEventData, NewRecurrenceData newRecurrenceData) {
@@ -153,10 +166,7 @@ public class RecurringEventsService {
             if (!request.version().equals(stored.getVersion())) {
                 throw new RecurrenceTemplateConflictException(id, "The series changed. Refresh the page and try again");
             }
-            RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), stored).ifPresent(detail -> {
-                logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", id, detail);
-                throw new RecurrenceTemplateConflictException(id, "The series is held. Contact support");
-            });
+            requireUnchangedOldFields(copy);
 
             Map<String, Object> eventDataFields = changedEventDataFields(patch, copy);
             Boolean newPrivacy = (Boolean) eventDataFields.remove("isPrivate");
@@ -200,6 +210,219 @@ public class RecurringEventsService {
     public static RecurrenceSchedule readRecurrenceSeriesSchedule(String id, String uid)
             throws ExecutionException, InterruptedException {
         return requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id), uid).schedule();
+    }
+
+    public static DeleteRecurrenceSessionResponse deleteRecurrenceSession(DeleteRecurrenceSessionRequest request,
+            String uid, Clock clock) throws Exception {
+        String eventId = request.eventId();
+        String fallbackEmail = UserProvisioningRepository.getAuthUser(uid).getEmail();
+        DocumentReference archive = FirebaseService.getFirestore().collection(CollectionPaths.DELETED_EVENTS).document(eventId);
+        DocumentReference pending = archive.collection("notifications").document("cancellation");
+        DeleteRecurrenceSessionResponse result = FirebaseService.createFirestoreTransaction(
+                transaction -> archiveRecurrenceSession(archive, uid, fallbackEmail, clock, pending, transaction));
+        if (result != DeleteRecurrenceSessionResponse.DELETED) {
+            return result;
+        }
+        return EmailService.sendRecurrenceSessionDeleteEmails(eventId, uid, pending);
+    }
+
+    private static DeleteRecurrenceSessionResponse archiveRecurrenceSession(DocumentReference archiveRef, String uid,
+            String fallbackEmail, Clock clock, DocumentReference pending, Transaction transaction) throws Exception {
+        String eventId = archiveRef.getId();
+        List<DocumentSnapshot> events = EventsRepository.readEventCopiesInTransaction(List.of(eventId), true, transaction);
+        if (events.isEmpty()) {
+            throw new NotFoundException("Event not found: " + eventId);
+        }
+        if (events.size() > 1) {
+            throw new RecurrenceTemplateConflictException(null, "Event has multiple copies. Contact support");
+        }
+        DocumentSnapshot event = events.get(0);
+        EventAuthorizationService.requireMatchingUser(uid, event.getString("organiserId"),
+                "You are not allowed to delete this event");
+        if (isArchivedEvent(event)) {
+            return resumeDeleteEmails(pending, uid, clock, transaction);
+        }
+
+        DocumentSnapshot privateUser = UserProvisioningRepository.verifyPrivateProfile(transaction, uid);
+        DocumentSnapshot publicUser = UserProvisioningRepository.verifyPublicProfile(transaction, uid);
+        if (!privateUser.exists() || !publicUser.exists()) {
+            throw new IllegalStateException("Organiser profile is missing for event " + eventId);
+        }
+        var match = findSessionSeries(event, privateUser, transaction);
+        if (match == null) {
+            return DeleteRecurrenceSessionResponse.ORDINARY_EVENT;
+        }
+        SeriesCopy copy = match.getKey();
+        NewEventData seriesEvent = copy.template().getEventData();
+        EventAuthorizationService.requireMatchingUser(uid, seriesEvent == null ? null : seriesEvent.getOrganiserId(),
+                "You are not allowed to delete a session of this series");
+        RecurrenceSchedule schedule = copy.schedule();
+        String date = match.getValue();
+        RecurrenceDate session = schedule == null ? null : schedule.getDates().get(date);
+        List<DocumentSnapshot> links = List.of();
+        Optional<String> linkTarget = Optional.empty();
+        SeriesWrite seriesWrite = null;
+        if (schedule != null) {
+            requireUnchangedOldFields(copy);
+            if (session == null || session.getStatus() != RecurrenceDateStatus.CREATED) {
+                throw new NotFoundException("Created series session not found: " + eventId);
+            }
+            Map<String, RecurrenceDate> dates = new HashMap<>(schedule.getDates());
+            dates.put(date, new RecurrenceDate(RecurrenceDateStatus.CANCELLED, eventId));
+            RecurrenceSchedule updated = schedule.toBuilder().dates(dates).version(schedule.getVersion() + 1).build();
+            links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(uid, copy.seriesId(), transaction);
+            if (!links.isEmpty()) {
+                var sessions = remainingLinkSessions(copy.seriesId(), updated, transaction);
+                linkTarget = RecurrenceCustomLinkResolver.resolveTarget(sessions, clock.instant());
+            }
+            seriesWrite = new SeriesWrite(updated, clock.instant(), Map.of(), Map.of());
+        }
+
+        Instant now = clock.instant();
+        String contactEmail = privateUser.getString("contactInformation.email");
+        String organiserEmail = contactEmail == null || contactEmail.isBlank() ? fallbackEmail : contactEmail;
+        Map<String, Object> archive = new HashMap<>(event.getData());
+        archive.put("userEmail", organiserEmail);
+        archive.put("deletedAt", deletedAtFormat.format(now));
+        Object upcomingEvents = publicUser.get("publicUpcomingOrganiserEvents");
+        boolean removeUpcoming = upcomingEvents != null && ((List<?>) upcomingEvents).contains(eventId);
+
+        transaction.create(archiveRef, archive);
+        // Old browser archives have no server notification record and must never trigger another send.
+        transaction.create(pending, Map.of("organiserId", uid, "deletedAt", deletedAtFormat.format(now),
+                "organiserEmail", organiserEmail == null ? "" : organiserEmail, "retryAt", retryTime(now)));
+        transaction.delete(event.getReference());
+        transaction.update(privateUser.getReference(), "organiserEvents", FieldValue.arrayRemove(eventId),
+                "deletedEvents", FieldValue.arrayUnion(eventId));
+        if (removeUpcoming) {
+            transaction.update(publicUser.getReference(), "publicUpcomingOrganiserEvents", FieldValue.arrayRemove(eventId));
+        }
+        if (seriesWrite != null) {
+            RecurrenceSeriesRepository.update(copy, seriesWrite, transaction);
+            RecurrenceCustomLinkResolver.pointLinks(links, linkTarget, transaction);
+        }
+        return DeleteRecurrenceSessionResponse.DELETED;
+    }
+
+    private static DeleteRecurrenceSessionResponse resumeDeleteEmails(DocumentReference pending, String uid,
+            Clock clock, Transaction transaction) throws Exception {
+        DocumentSnapshot progress = transaction.get(pending).get();
+        if (!progress.exists()) {
+            return DeleteRecurrenceSessionResponse.ALREADY_DELETED;
+        }
+        EventAuthorizationService.requireMatchingUser(uid, progress.getString("organiserId"),
+                "You are not allowed to send these notifications");
+        Instant now = clock.instant();
+        // Loops retains keys for 24 hours. Leave time for the full batch after a lost acknowledgement.
+        if (Boolean.TRUE.equals(progress.getBoolean("reviewRequired"))
+                || !now.plusSeconds(300).isBefore(Instant.parse(progress.getString("deletedAt")).plus(Duration.ofDays(1)))) {
+            return DeleteRecurrenceSessionResponse.EMAIL_REVIEW_REQUIRED;
+        }
+        Timestamp retryAt = progress.getTimestamp("retryAt");
+        if (retryAt != null && retryAt.toSqlTimestamp().toInstant().isAfter(now)) {
+            return DeleteRecurrenceSessionResponse.EMAIL_INCOMPLETE;
+        }
+        transaction.update(pending, "retryAt", retryTime(now));
+        return DeleteRecurrenceSessionResponse.DELETED;
+    }
+
+    private static Timestamp retryTime(Instant now) {
+        // Allow recovery after the function timeout without starting two senders at once.
+        return RecurrenceScheduleTimes.toTimestamp(now.plusSeconds(300));
+    }
+
+    private static Map.Entry<SeriesCopy, String> findSessionSeries(DocumentSnapshot event, DocumentSnapshot privateUser,
+            Transaction transaction) throws Exception {
+        String eventId = event.getId();
+        Set<String> candidates = new HashSet<>();
+        if (event.get("recurrenceTemplateId") instanceof String backlink && !backlink.isBlank()
+                && !backlink.contains("/")) {
+            candidates.add(backlink);
+        }
+        if (privateUser.get("recurrenceTemplates") != null) {
+            for (Object templateId : (List<?>) privateUser.get("recurrenceTemplates")) {
+                if (!(templateId instanceof String id) || id.isBlank() || id.contains("/")) {
+                    throw new IllegalStateException("Organiser has an invalid recurrence template ID");
+                }
+                candidates.add(id);
+            }
+        }
+        Map.Entry<SeriesCopy, String> match = null;
+        boolean backlinkExists = false;
+        for (DocumentSnapshot candidate : RecurrenceSeriesRepository.readSessionCandidates(privateUser.getId(), candidates,
+                transaction)) {
+            String id = candidate.getId();
+            backlinkExists |= id.equals(event.get("recurrenceTemplateId"));
+            List<String> dates = sessionDates(candidate, eventId);
+            if (dates.isEmpty()) {
+                continue;
+            }
+            List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(id, transaction);
+            if (match != null || copies.size() != 1 || dates.size() != 1) {
+                throw new RecurrenceTemplateConflictException(id, "The series session is ambiguous. Contact support");
+            }
+            match = Map.entry(copies.get(0), dates.get(0));
+        }
+        if (match == null && backlinkExists) {
+            throw new RecurrenceTemplateConflictException(event.getString("recurrenceTemplateId"),
+                    "The series does not contain this session");
+        }
+        return match;
+    }
+
+    private static List<String> sessionDates(DocumentSnapshot candidate, String eventId) {
+        List<String> dates = new ArrayList<>();
+        if (candidate.get("schedule.dates") instanceof Map<?, ?> schedule) {
+            schedule.forEach((date, value) -> {
+                if (value instanceof Map<?, ?> session && eventId.equals(session.get("eventId"))) {
+                    dates.add((String) date);
+                }
+            });
+        }
+        // A legacy cron entry missing from a converted schedule must go through the rollback guard.
+        if (dates.isEmpty() && candidate.get("recurrenceData.pastRecurrences") instanceof Map<?, ?> past) {
+            past.forEach((date, id) -> {
+                if (eventId.equals(id)) {
+                    dates.add((String) date);
+                }
+            });
+        }
+        return dates;
+    }
+
+    private static List<RecurrenceCustomLinkResolver.Session> remainingLinkSessions(String seriesId,
+            RecurrenceSchedule schedule, Transaction transaction) throws Exception {
+        Map<String, String> datesByEvent = new HashMap<>();
+        schedule.getDates().forEach((date, session) -> {
+            if (session.getStatus() == RecurrenceDateStatus.CREATED
+                    && datesByEvent.putIfAbsent(session.getEventId(), date) != null) {
+                throw new RecurrenceTemplateConflictException(seriesId, "The series session is ambiguous. Contact support");
+            }
+        });
+        List<RecurrenceCustomLinkResolver.Session> sessions = new ArrayList<>();
+        for (DocumentSnapshot event : EventsRepository.readEventCopiesInTransaction(datesByEvent.keySet(), false, transaction)) {
+            String date = datesByEvent.remove(event.getId());
+            if (date == null) {
+                throw new RecurrenceTemplateConflictException(seriesId, "Event has multiple copies. Contact support");
+            }
+            Timestamp start = event.getTimestamp("startDate");
+            if (start == null) {
+                throw new RecurrenceTemplateConflictException(seriesId, "Session has no start date. Contact support");
+            }
+            sessions.add(new RecurrenceCustomLinkResolver.Session(date, event.getId(), start.toSqlTimestamp().toInstant()));
+        }
+        return sessions;
+    }
+
+    private static boolean isArchivedEvent(DocumentSnapshot event) {
+        return CollectionPaths.DELETED_EVENTS.equals(event.getReference().getParent().getId());
+    }
+
+    private static void requireUnchangedOldFields(SeriesCopy copy) {
+        RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).ifPresent(detail -> {
+            logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", copy.seriesId(), detail);
+            throw new RecurrenceTemplateConflictException(copy.seriesId(), "The series is held. Contact support");
+        });
     }
 
     private static SeriesCopy requireConvertedSeries(String id, List<SeriesCopy> copies, String uid) {
