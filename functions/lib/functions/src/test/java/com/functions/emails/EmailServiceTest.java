@@ -233,7 +233,7 @@ public class EmailServiceTest {
         Firestore db = seedDeleteEmailRecipients(CONTACT);
         AtomicLong nanoTime = new AtomicLong();
         AtomicReference<LongSupplier> sendBudget = new AtomicReference<>();
-        long deadline = TimeUnit.SECONDS.toNanos(20);
+        long deadline = EmailService.DELETE_EMAIL_BUDGET_NANOS;
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
             client.when(() -> EmailClient.sendDeleteEmailWithLoops(eq(ORGANISER_TEMPLATE), eq(CONTACT),
@@ -269,13 +269,13 @@ public class EmailServiceTest {
         @SuppressWarnings("unchecked")
         ApiFuture<DocumentSnapshot> event = mock(ApiFuture.class);
         when(db.collection("DeletedEvents").document(EVENT_ID).get()).thenReturn(event);
-        when(event.get(TimeUnit.SECONDS.toNanos(20), TimeUnit.NANOSECONDS)).thenThrow(new TimeoutException());
+        when(event.get(EmailService.DELETE_EMAIL_BUDGET_NANOS, TimeUnit.NANOSECONDS)).thenThrow(new TimeoutException());
         try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
 
             assertFalse(EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW, () -> 0L));
 
-            verify(event).get(TimeUnit.SECONDS.toNanos(20), TimeUnit.NANOSECONDS);
+            verify(event).get(EmailService.DELETE_EMAIL_BUDGET_NANOS, TimeUnit.NANOSECONDS);
             client.verifyNoInteractions();
         }
     }

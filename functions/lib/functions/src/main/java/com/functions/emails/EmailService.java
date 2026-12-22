@@ -41,7 +41,8 @@ public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
     private static final int MAX_PURCHASE_EMAIL_RETRIES = 3;
     private static final long PURCHASE_EMAIL_INITIAL_RETRY_DELAY_MS = 1000;
-    private static final long DELETE_EMAIL_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(20);
+    // The organiser cannot resend, so allow time for every attendee. Stay below the 300 s timeout of globalAppController.
+    static final long DELETE_EMAIL_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(240);
     private static final DateTimeFormatter deletedEventDateFormat =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter attendeeListDateFormat =
