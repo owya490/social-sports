@@ -14,6 +14,7 @@ import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
 import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.events.services.RecurringEventsService;
 import com.functions.global.exceptions.AuthorizationException;
@@ -80,16 +81,18 @@ public class CreateRecurrenceSeriesHandler
             } catch (AuthorizationException | RecurrenceTemplateConflictException e) {
                 throw conflict;
             }
-            return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule);
+            return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, null);
         }
-        // The create is committed; the daily cron creates any date this call misses.
+        // The create is committed; the daily cron creates any date this call misses, unless the session ends first.
+        Warning warning = null;
         try {
             publish(id, clock);
         } catch (Exception e) {
             logger.error("Publishing due dates failed after creating series {}", id, e);
+            warning = Warning.PUBLICATION_INCOMPLETE;
         }
         schedule = readSchedule(id, uid);
-        return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule);
+        return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, warning);
     }
 
     protected Clock clock() {

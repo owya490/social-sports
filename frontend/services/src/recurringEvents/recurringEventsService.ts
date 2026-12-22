@@ -26,13 +26,13 @@ interface SavedRecurrenceTemplate {
   recurrenceTemplateId: RecurrenceTemplateId;
   version: number;
   schedule: RecurrenceSchedule;
+  warning?: "PUBLICATION_INCOMPLETE" | "SERIES_HELD" | "REFRESH_REQUIRED";
 }
 
 // The edit is saved even when the server cannot read the series again; version and schedule are then null.
-type UpdatedRecurrenceTemplate = (
+type UpdatedRecurrenceTemplate =
   | SavedRecurrenceTemplate
-  | { recurrenceTemplateId: RecurrenceTemplateId; version: null; schedule: null }
-) & { warning?: "PUBLICATION_INCOMPLETE" | "SERIES_HELD" | "REFRESH_REQUIRED" };
+  | (Omit<SavedRecurrenceTemplate, "version" | "schedule"> & { version: null; schedule: null });
 
 export type UpdateRecurrenceTemplateData = {
   eventData?: Partial<NewEventData>;

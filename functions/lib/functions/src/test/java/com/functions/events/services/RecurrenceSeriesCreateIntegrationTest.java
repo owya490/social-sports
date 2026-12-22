@@ -123,6 +123,7 @@ public class RecurrenceSeriesCreateIntegrationTest {
         assertEquals(Long.valueOf(1L), saved.getLong("recurrenceData.recurrenceAmount"));
         assertEquals(saved.get("schedule.reservedSlots"), saved.get("recurrenceData.reservedSlots"));
         assertEquals(Long.valueOf(1L), response.version());
+        assertNull(response.warning());
         assertEquals(pattern, response.schedule().getLastPattern());
         assertEquals(slots, response.schedule().getReservedSlots());
         assertEquals(2, response.schedule().getDates().size());

@@ -17,6 +17,7 @@ import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
 import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.EndpointType;
@@ -157,6 +158,7 @@ public class CreateRecurrenceSeriesHandlerTest {
         assertEquals("series-1", response.recurrenceTemplateId());
         assertEquals(Long.valueOf(2L), response.version());
         assertSame(current, response.schedule());
+        assertEquals(Warning.PUBLICATION_INCOMPLETE, response.warning());
     }
 
     private static CreateRecurrenceSeriesRequest parse(String json) throws Exception {

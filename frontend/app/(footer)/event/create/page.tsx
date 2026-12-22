@@ -122,8 +122,9 @@ export default function CreateEvent() {
     const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl);
     const id = (recurrenceTemplateId.current ??= crypto.randomUUID() as string as RecurrenceTemplateId);
     let schedule: RecurrenceSchedule;
+    let warning: string | undefined;
     try {
-      ({ schedule } = await createRecurrenceTemplate(id, newEventData, formData.newRecurrenceData));
+      ({ schedule, warning } = await createRecurrenceTemplate(id, newEventData, formData.newRecurrenceData));
     } catch (error) {
       createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
       onSubmitFailure("Could not create the recurring event. Check the dates and try again.");
@@ -139,6 +140,9 @@ export default function CreateEvent() {
       } catch (error) {
         createEventLogger.error(`Create email failed for event ${firstEventId}: ${error}`);
       }
+    }
+    if (warning) {
+      window.alert("The series was created, but some sessions may not be open for booking yet. We will try again overnight.");
     }
     router.push(`/organiser/v2/event/recurring-events/${id}`);
   }
