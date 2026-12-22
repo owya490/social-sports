@@ -96,8 +96,11 @@ current. Remove a line when its project ships or stops.
 
 ## Production Checks
 
-- Oversold event or wrong vacancy: follow
-  [docs/operations/ticket-count-checks.md](docs/operations/ticket-count-checks.md).
+- Oversold event or wrong vacancy: search the `socialsportsprod` logs for the
+  event ID with `gcloud logging read`, and compare the vacancy changes with the
+  code. Organiser hub edits go directly from the browser to Firestore, so the
+  function logs do not show them.
+- Only read production data. If access is denied, ask which account to use.
 
 ## Code Comments
 
