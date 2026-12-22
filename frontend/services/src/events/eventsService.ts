@@ -307,10 +307,7 @@ async function isRecurrenceSession(
         RECURRING_EVENT_PATHS.map((path) => getDocFromServer(doc(db, path, templateId)))
       );
       const copies = snapshots.flatMap((snapshot) => (snapshot.exists() ? [snapshot.data() as RecurrenceTemplate] : []));
-      // Published sessions can keep their backlink after the series is deleted.
-      if (copies.length === 0 && templateIds.includes(templateId)) {
-        throw new Error(`Recurrence template ${templateId} not found`);
-      }
+      // The organiser's list and published sessions can keep the ID of a deleted series, so no copies means no match.
       return copies.map(({ schedule, recurrenceData }) => {
         const dates = schedule?.dates;
         const pastRecurrences = recurrenceData?.pastRecurrences;

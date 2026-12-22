@@ -77,7 +77,7 @@ describe("archiveAndDeleteEvent", () => {
   it("archives the event and removes it from the organiser lists in one batch", async () => {
     mockDocuments({
       [eventPath]: eventData,
-      [organiserPath]: { contactInformation: { email: "contact@example.com" }, recurrenceTemplates: ["series-1"] },
+      [organiserPath]: { contactInformation: { email: "contact@example.com" }, recurrenceTemplates: ["series-1", "deleted-series"] },
       [seriesPath]: { recurrenceData: { pastRecurrences: { "2026-08-24": "event-2" } } },
     });
     (getPublicUserById as jest.Mock).mockResolvedValue({
