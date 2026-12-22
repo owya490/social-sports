@@ -1,3 +1,4 @@
+import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import {
   CreateEventResponse,
   EmptyEventData,
@@ -45,6 +46,7 @@ import {
 } from "./eventsUtils/commonEventsUtils";
 import { extractEventsMetadataFields, rateLimitCreateEvents } from "./eventsUtils/createEventsUtils";
 import {
+  applyCapacityChange,
   applyGeneralAdmissionInventoryFields,
   buildGeneralAdmissionInventoryUpdates,
   resolveGeneralAdmissionInventory,
@@ -245,10 +247,58 @@ export async function getOrganiserEvents(userId: UserId): Promise<EventData[]> {
   }
 }
 
+export async function updateEventTicketTypes(
+  eventId: EventId,
+  originalTypes: EventTicketTypesMap,
+  eventTicketTypes: EventTicketTypesMap,
+  changes: Partial<Pick<EventData, "formId" | "eventPromos">> = {}
+) {
+  const eventDocRef = await findEventDocRef(eventId);
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(eventDocRef);
+    if (!snapshot.exists()) throw new Error(`Event with id '${eventId}' not found.`);
+    const event = snapshot.data() as EventDataWithoutOrganiser;
+    const current = event.eventTicketTypes ?? {};
+    const saved = { ...eventTicketTypes };
+
+    // Bookings can change vacancy while the editor is open. Other edits require a refresh.
+    if (Object.keys(current).length !== Object.keys(originalTypes).length) {
+      throw new Error("Ticket types changed. Reload the event and try again.");
+    }
+    for (const id of Object.keys(current) as EventTicketTypeId[]) {
+      const live = current[id];
+      const original = originalTypes[id];
+      if (
+        !original ||
+        original.capacity !== live.capacity ||
+        original.name !== live.name ||
+        original.price !== live.price ||
+        (original.formId ?? null) !== (live.formId ?? null)
+      ) {
+        throw new Error("Ticket types changed. Reload the event and try again.");
+      }
+      if (!saved[id]) {
+        if (live.vacancy < live.capacity) {
+          throw new Error("Cannot delete a ticket type with booked or reserved tickets.");
+        }
+        continue;
+      }
+      const { vacancy } = applyCapacityChange(live, saved[id].capacity);
+      saved[id] = { ...saved[id], vacancy };
+    }
+    transaction.update(eventDocRef, { ...changes, eventTicketTypes: saved });
+    return saved;
+  });
+}
+
 export async function updateEventById(eventId: EventId, updatedData: Partial<EventData>) {
-  eventServiceLogger.info(`updateEventByName ${eventId}`);
+  eventServiceLogger.info(`Updating event ${eventId}`);
   try {
-    const eventDocRef = await findEventDocRef(eventId); // Get document reference by ID
+    const eventDocRef = await findEventDocRef(eventId);
+    const { price, capacity, vacancy, eventTicketTypes, ...restUpdatedData } = updatedData;
+    if (eventTicketTypes !== undefined) {
+      throw new Error("Use updateEventTicketTypes to edit ticket types.");
+    }
 
     // Check if document exists
     const eventDocSnapshot = await getDoc(eventDocRef);
@@ -257,25 +307,12 @@ export async function updateEventById(eventId: EventId, updatedData: Partial<Eve
     }
 
     const eventDoc = eventDocSnapshot.data() as EventDataWithoutOrganiser;
-    const { price, capacity, vacancy, eventTicketTypes, ...restUpdatedData } = updatedData;
-
-    // Full ticket-type map writes own nested inventory; do not also patch GA nested fields.
-    if (eventTicketTypes !== undefined) {
-      await updateDoc(eventDocRef, {
-        ...restUpdatedData,
-        eventTicketTypes,
-        ...(price !== undefined ? { price } : {}),
-        ...(capacity !== undefined ? { capacity } : {}),
-        ...(vacancy !== undefined ? { vacancy } : {}),
-      });
-    } else {
-      const inventoryUpdates = buildGeneralAdmissionInventoryUpdates(eventDoc.eventTicketTypes, {
-        price,
-        capacity,
-        vacancy,
-      });
-      await updateDoc(eventDocRef, { ...restUpdatedData, ...inventoryUpdates });
-    }
+    const inventoryUpdates = buildGeneralAdmissionInventoryUpdates(eventDoc.eventTicketTypes, {
+      price,
+      capacity,
+      vacancy,
+    });
+    await updateDoc(eventDocRef, { ...restUpdatedData, ...inventoryUpdates });
 
     eventServiceLogger.info(`Event with Id '${eventId}' updated successfully.`);
   } catch (error) {
