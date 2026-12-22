@@ -176,6 +176,20 @@ public class EventsRepository {
     }
 
     /**
+     * Returns raw documents so that an event with a malformed field does not fail the whole query.
+     */
+    public static List<QueryDocumentSnapshot> getActiveEventsStartingBetween(String visibility, Timestamp from,
+            Timestamp until) throws ExecutionException, InterruptedException {
+        return FirebaseService.getFirestore()
+                .collection(FirebaseService.CollectionPaths.EVENTS)
+                .document(FirebaseService.CollectionPaths.ACTIVE)
+                .collection(visibility)
+                .whereGreaterThanOrEqualTo("startDate", from)
+                .whereLessThan("startDate", until)
+                .get().get().getDocuments();
+    }
+
+    /**
      * Gets the DocumentReference for an event by ID. Performs a read - must be called
      * before any writes in a transaction to satisfy Firestore's read-before-write rule.
      *
