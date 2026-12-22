@@ -8,8 +8,11 @@ import {
   NewEventData,
   Purchaser,
 } from "@/interfaces/EventTypes";
+import { AuthenticationError } from "@/interfaces/exceptions/AuthenticationError";
+import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { NotFoundError } from "@/interfaces/exceptions/NotFoundError";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
-import { RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import {
   DocumentData,
   DocumentReference,
@@ -36,7 +39,6 @@ import { db } from "../firebase";
 import { FIREBASE_FUNCTIONS_CREATE_EVENT, getFirebaseFunctionByName } from "../firebaseFunctionsService";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
 import { sendEmailOnDeleteEventV2 } from "../loops/loopsService";
-import { RECURRING_EVENT_PATHS } from "../recurringEvents/recurringEventsConstants";
 import { getPrivateUserById, getPublicUserById } from "../users/usersService";
 import { bustUserLocalStorageCache } from "../users/usersUtils/getUsersUtils";
 import { findEventMetadataDocRefByEventId } from "./eventsMetadata/eventsMetadataUtils/getEventsMetadataUtils";
@@ -289,53 +291,38 @@ export async function updateEventById(eventId: EventId, updatedData: Partial<Eve
   }
 }
 
-export const EVENT_DELETE_LOOKUP_ERROR = "Could not check this event. Try again.";
+export class EventDeleteError extends Error {}
 
-async function isRecurrenceSession(
+type DeleteSessionResult = "ORDINARY_EVENT" | "DELETED" | "ALREADY_DELETED" | "EMAIL_INCOMPLETE" | "EMAIL_REVIEW_REQUIRED";
+
+export async function archiveAndDeleteEvent(
   eventId: EventId,
-  backlink: RecurrenceTemplateId | undefined,
-  templateIds: RecurrenceTemplateId[]
-): Promise<boolean> {
-  const candidates = new Set(templateIds);
-  if (backlink) {
-    candidates.add(backlink);
-  }
-
-  const matches = await Promise.all(
-    Array.from(candidates, async (templateId) => {
-      const snapshots = await Promise.all(
-        RECURRING_EVENT_PATHS.map((path) => getDocFromServer(doc(db, path, templateId)))
-      );
-      const copies = snapshots.flatMap((snapshot) => (snapshot.exists() ? [snapshot.data() as RecurrenceTemplate] : []));
-      // The organiser's list and published sessions can keep the ID of a deleted series, so no copies means no match.
-      return copies.map(({ schedule, recurrenceData }) => {
-        const dates = schedule?.dates;
-        const pastRecurrences = recurrenceData?.pastRecurrences;
-        const scheduledDates = Object.values(dates ?? {});
-        const pastEventIds = Object.values(pastRecurrences ?? {});
-        if (
-          [schedule, recurrenceData, dates, pastRecurrences].some((field) =>
-            field != null && Object.getPrototypeOf(field) !== Object.prototype
-          ) ||
-          scheduledDates.some((date) =>
-            date == null || Object.getPrototypeOf(date) !== Object.prototype ||
-            (date.eventId != null && typeof date.eventId !== "string")
-          ) ||
-          pastEventIds.some((id) => typeof id !== "string")
-        ) {
-          throw new Error(`Recurrence template ${templateId} has invalid membership data`);
-        }
-        return backlink === templateId ||
-          scheduledDates.some((date) => date.eventId === eventId) ||
-          pastEventIds.includes(eventId);
-      }).includes(true);
-    })
-  );
-  return matches.includes(true);
-}
-
-export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<boolean | void> {
+  userId: UserId,
+  email: string
+): Promise<DeleteSessionResult> {
   eventServiceLogger.info(`Starting process to archive and delete event: ${eventId}`);
+
+  try {
+    const result = await executeGlobalAppControllerFunction<{ eventId: EventId }, DeleteSessionResult>(
+      EndpointType.DELETE_RECURRENCE_SESSION,
+      { eventId },
+      { attachAuth: true }
+    );
+    if (result === "DELETED" || result === "ALREADY_DELETED" ||
+        result === "EMAIL_INCOMPLETE" || result === "EMAIL_REVIEW_REQUIRED") {
+      return result;
+    }
+    if (result !== "ORDINARY_EVENT") {
+      throw new Error("Unexpected session deletion result");
+    }
+  } catch (error) {
+    eventServiceLogger.error(`Could not confirm deletion for event ${eventId}: ${error}`);
+    if (error instanceof AuthenticationError) throw new EventDeleteError("Sign in again to delete this event.");
+    if (error instanceof AuthorizationError) throw new EventDeleteError("Only the organiser can delete this event.");
+    if (error instanceof NotFoundError) throw new EventDeleteError("Event not found. Refresh the page.");
+    if (error instanceof ConflictError) throw new EventDeleteError("The series data is inconsistent. Contact support.");
+    throw new EventDeleteError("Could not confirm the deletion. Try again.");
+  }
 
   try {
     const eventRef = await findEventDocRef(eventId);
@@ -349,31 +336,11 @@ export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, em
     const eventData = eventSnapshot.data() as EventData;
     const userEventsRef = doc(db, `${USER_EVENT_PATH}/${userId}`);
 
-    let userData: PrivateUserData;
-    let seriesSession: boolean;
-    try {
-      const userEventsSnapshot = await getDocFromServer(userEventsRef);
-      if (!userEventsSnapshot.exists()) {
-        throw new Error("Organiser profile not found");
-      }
-      userData = userEventsSnapshot.data() as PrivateUserData;
-      seriesSession = await isRecurrenceSession(eventId, eventData.recurrenceTemplateId, userData.recurrenceTemplates ?? []);
-    } catch (error) {
-      eventServiceLogger.error(`Error checking recurrence membership for event ${eventId}: ${error}`);
-      throw new Error(EVENT_DELETE_LOOKUP_ERROR);
+    const userEventsSnapshot = await getDocFromServer(userEventsRef);
+    if (!userEventsSnapshot.exists()) {
+      throw new EventDeleteError("Organiser profile not found. Refresh the page.");
     }
-
-    if (seriesSession) {
-      const emailSent = await executeGlobalAppControllerFunction<{ eventId: EventId }, boolean>(
-        EndpointType.DELETE_RECURRENCE_SESSION,
-        { eventId },
-        { attachAuth: true }
-      );
-      if (!emailSent) {
-        eventServiceLogger.error(`Loops failed for event ${eventId}`);
-      }
-      return emailSent;
-    }
+    const userData = userEventsSnapshot.data() as PrivateUserData;
 
     const deletedEventRef = doc(db, CollectionPaths.DeletedEvents, eventId);
     const userEmail = userData.contactInformation?.email || email;
@@ -405,6 +372,7 @@ export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, em
 
     eventServiceLogger.info(`Successfully archived and deleted event: ${eventId}`);
     await sendEmailOnDeleteEventV2(eventId);
+    return "ORDINARY_EVENT";
   } catch (error) {
     eventServiceLogger.error(`Error archiving and deleting event ${eventId}: ${error}`);
     throw error;

@@ -17,6 +17,7 @@ interface ShareModalProps {
   modalOpen: boolean;
   loading: boolean;
   error?: string;
+  retryEmails?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -28,6 +29,7 @@ const DeleteEventModal = ({
   modalOpen,
   loading,
   error,
+  retryEmails,
   onClose,
   onConfirm,
 }: ShareModalProps) => {
@@ -83,10 +85,14 @@ const DeleteEventModal = ({
                 <div className="w-full max-w-2xl transform overflow-hidden rounded-2xl bg-white px-4 py-6 text-left align-middle shadow-xl transition-all relative space-y-4">
                   <div className="flex justify-between items-center px-2">
                     <h3 className="text-lg font-medium leading-6 text-gray-900">
-                      Are you sure you want to delete <span className="font-bold">{eventName}</span>?
+                      {retryEmails ? (
+                        <>{eventName} was deleted</>
+                      ) : (
+                        <>Are you sure you want to delete <span className="font-bold">{eventName}</span>?</>
+                      )}
                     </h3>
 
-                    <button className="text-gray-500 hover:text-gray-700" onClick={onClose}>
+                    <button className="text-gray-500 hover:text-gray-700" disabled={loading} onClick={onClose}>
                       <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                       </svg>
@@ -125,7 +131,7 @@ const DeleteEventModal = ({
                   {error && <p role="alert" className="px-2 text-sm text-red-700">{error}</p>}
                   <div className="mt-2 px-2 flex justify-between">
                     <RedHighlightButton
-                      text="Delete Event"
+                      text={retryEmails ? "Retry emails" : "Delete Event"}
                       disabled={loading}
                       onClick={() => {
                         onConfirm();

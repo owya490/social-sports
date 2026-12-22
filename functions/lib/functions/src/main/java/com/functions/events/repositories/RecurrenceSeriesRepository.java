@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +32,7 @@ import com.functions.firebase.services.FirebaseService;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -135,6 +137,32 @@ public final class RecurrenceSeriesRepository {
     public static boolean exists(String seriesId, Transaction transaction)
             throws ExecutionException, InterruptedException {
         return readSnapshots(seriesId, transaction).stream().anyMatch(DocumentSnapshot::exists);
+    }
+
+    public static List<DocumentSnapshot> readSessionCandidates(String uid, Set<String> hints,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        // Old sessions lack backlinks and the organiser list can omit a series. Read membership
+        // separately so unrelated event data cannot prevent deletion.
+        String[] membership = {"schedule.dates", "recurrenceData.pastRecurrences"};
+        List<DocumentSnapshot> candidates = new ArrayList<>();
+        Set<String> missing = new HashSet<>(hints);
+        for (boolean active : BOTH) {
+            for (boolean privateSeries : BOTH) {
+                var owned = getRecurrenceTemplateCollectionRef(active, privateSeries)
+                        .whereEqualTo("eventData.organiserId", uid).select(membership);
+                candidates.addAll(transaction.get(owned).get().getDocuments());
+            }
+        }
+        candidates.forEach(doc -> missing.remove(doc.getId()));
+        if (!missing.isEmpty()) {
+            List<DocumentReference> refs = new ArrayList<>();
+            for (String id : missing) {
+                Collections.addAll(refs, allRefs(id));
+            }
+            transaction.getAll(refs.toArray(DocumentReference[]::new), FieldMask.of(membership))
+                    .get().stream().filter(DocumentSnapshot::exists).forEach(candidates::add);
+        }
+        return candidates;
     }
 
     public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {

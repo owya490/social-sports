@@ -7,7 +7,7 @@ import { EventData, EventId } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
-import { archiveAndDeleteEvent, EVENT_DELETE_LOOKUP_ERROR, updateEventById } from "@/services/src/events/eventsService";
+import { archiveAndDeleteEvent, EventDeleteError, updateEventById } from "@/services/src/events/eventsService";
 import { bustEventsLocalStorageCache } from "@/services/src/events/eventsUtils/getEventsUtils";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
@@ -115,6 +115,7 @@ export function EventHubSettings({
   const logger = useMemo(() => new Logger("EventHubSettings"), []);
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [retryEmails, setRetryEmails] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
   const { status: saveStatus, isSaving, run: runSave, retry: retrySave } = useSettingsAutosave();
 
@@ -161,15 +162,23 @@ export function EventHubSettings({
     try {
       setDeleteLoading(true);
       setDeleteError(undefined);
-      const emailSent = await archiveAndDeleteEvent(eventId, user.userId, auth.currentUser?.email || "");
+      const result = await archiveAndDeleteEvent(eventId, user.userId, auth.currentUser?.email || "");
       bustEventsLocalStorageCache();
       bustOrganiserEventsCache();
-      if (emailSent === false) {
-        window.alert("The session was deleted, but some attendees may not have received the cancellation email.");
+      if (result === "EMAIL_REVIEW_REQUIRED") {
+        window.alert("The session was deleted. Contact support to check which cancellation emails were sent.");
+      }
+      if (result === "EMAIL_INCOMPLETE") {
+        setRetryEmails(true);
+        setDeleteError(
+          "Some cancellation emails are still pending. Try again in five minutes. " +
+            "Keep this page open. If you refresh or close it, contact support to retry."
+        );
+        return;
       }
       router.push("/organiser/v2/event/dashboard");
     } catch (error) {
-      if (error instanceof Error && error.message === EVENT_DELETE_LOOKUP_ERROR) {
+      if (error instanceof EventDeleteError) {
         setDeleteError(error.message);
       } else if (error === "Rate Limited") {
         router.push("/error/Delete_UPDATE_EVENT_RATELIMITED");
@@ -336,7 +345,15 @@ export function EventHubSettings({
         eventStartDate={eventStartDate}
         orderTicketsMap={orderTicketsMap}
         modalOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        retryEmails={retryEmails}
+        onClose={() => {
+          if (deleteLoading) return;
+          if (retryEmails) {
+            if (!window.confirm("Some emails are still pending. Leave without retrying?")) return;
+            router.push("/organiser/v2/event/dashboard");
+          }
+          setModalOpen(false);
+        }}
         onConfirm={onConfirm}
         loading={deleteLoading}
         error={deleteError}
