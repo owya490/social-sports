@@ -28,6 +28,11 @@ interface SavedRecurrenceTemplate {
   schedule: RecurrenceSchedule;
 }
 
+// The edit is saved even when the server cannot read the series again; version and schedule are then null.
+type UpdatedRecurrenceTemplate =
+  | SavedRecurrenceTemplate
+  | { recurrenceTemplateId: RecurrenceTemplateId; version: null; schedule: null };
+
 export type UpdateRecurrenceTemplateData = {
   eventData?: Partial<NewEventData>;
   scheduledDates?: string[];
@@ -70,11 +75,18 @@ export async function createRecurrenceTemplate(
     pattern,
   };
 
-  return executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
-    EndpointType.CREATE_RECURRENCE_TEMPLATE,
-    content,
-    { attachAuth: true }
-  );
+  try {
+    return await executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
+      EndpointType.CREATE_RECURRENCE_TEMPLATE,
+      content,
+      { attachAuth: true }
+    );
+  } catch (error) {
+    // The create can succeed when its response is lost. A retry with a changed form would then return the first series.
+    const saved = await getRecurrenceTemplate(recurrenceTemplateId).catch(() => undefined);
+    if (!saved?.schedule) throw error;
+    return { recurrenceTemplateId, version: saved.schedule.version, schedule: saved.schedule };
+  }
 }
 
 export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<RecurrenceTemplate[]> {
@@ -134,7 +146,7 @@ export async function updateRecurrenceTemplate(
       registrationDeadline: eventData.registrationDeadline?.toDate(),
     },
   };
-  return executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
+  return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate>(
     EndpointType.UPDATE_RECURRENCE_TEMPLATE,
     content,
     { attachAuth: true }

@@ -5,9 +5,10 @@ import { RecurringTemplatesHeader } from "@/components/organiser/v2/recurring/Re
 import { RecurringTemplatesList } from "@/components/organiser/v2/recurring/RecurringTemplatesList";
 import { useOrganiserRecurringFilters } from "@/components/organiser/v2/recurring/useOrganiserRecurringFilters";
 import { useUser } from "@/components/utility/UserContext";
+import { EventData } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { Logger } from "@/observability/logger";
-import { tryGetOrganiserEventsFromCache } from "@/services/src/organiser/organiserEventsService";
+import { getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
 import { getOrganiserRecurrenceTemplates } from "@/services/src/recurringEvents/recurringEventsService";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
@@ -19,10 +20,11 @@ export default function OrganiserRecurringEventsV2Page() {
   const [error, setError] = useState(false);
   const [templates, setTemplates] = useState<RecurrenceTemplate[]>([]);
 
-  const cachedEvents = user.userId ? tryGetOrganiserEventsFromCache(user.userId) : undefined;
+  const [events, setEvents] = useState<EventData[]>([]);
+
   const sessionStarts = useMemo(
-    () => new Map(cachedEvents?.map((event) => [event.eventId, event.startDate.toDate()])),
-    [cachedEvents]
+    () => new Map(events.map((event) => [event.eventId, event.startDate.toDate()])),
+    [events]
   );
 
   const {
@@ -59,6 +61,20 @@ export default function OrganiserRecurringEventsV2Page() {
 
   useEffect(() => {
     fetchTemplates();
+  }, [user.userId]);
+
+  useEffect(() => {
+    if (!user.userId) return;
+    let isActive = true;
+    // The list still works without these times; a moved session then shows at its series date.
+    getOrganiserEvents(user.userId)
+      .then((loaded) => {
+        if (isActive) setEvents(loaded);
+      })
+      .catch((eventsError) => logger.warn(`Failed to get session times: ${eventsError}`));
+    return () => {
+      isActive = false;
+    };
   }, [user.userId]);
 
   return (

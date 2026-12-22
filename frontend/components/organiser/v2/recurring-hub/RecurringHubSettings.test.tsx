@@ -65,7 +65,11 @@ const updateTemplate = jest.fn<Promise<void>, Parameters<ComponentProps<typeof R
 const preferenceRow = jest.mocked(EventHubPreferenceRow);
 const settingTile = jest.mocked(EventHubSettingTile);
 
-it("clears the organiser cache when a save creates a session and the template reload fails", async () => {
+it.each([
+  ["creates a session", true],
+  ["returns no schedule", false],
+])("clears the organiser cache when a save %s and the template reload fails", async (_case, returnsSchedule) => {
+  jest.clearAllMocks();
   const recurrenceTemplateId = "series-1" as RecurrenceTemplateId;
   const date = "2026-12-23";
   const schedule = {
@@ -89,7 +93,7 @@ it("clears the organiser cache when a save creates a session and the template re
     },
     schedule,
   };
-  jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({
+  jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce(returnsSchedule ? {
     recurrenceTemplateId,
     version: 2,
     schedule: {
@@ -97,7 +101,7 @@ it("clears the organiser cache when a save creates a session and the template re
       version: 2,
       dates: { [date]: { status: RecurrenceDateStatus.CREATED, eventId: "session-1" as EventId } },
     },
-  });
+  } : { recurrenceTemplateId, version: null, schedule: null });
   jest.mocked(getRecurrenceTemplate).mockRejectedValueOnce(new Error("Template read failed"));
   const react = jest.requireActual<typeof import("react")>("react");
   const { useState } = react;

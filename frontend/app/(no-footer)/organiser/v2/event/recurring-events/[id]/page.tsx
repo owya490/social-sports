@@ -139,12 +139,13 @@ export default function OrganiserRecurringHubV2Page() {
     try {
       const result = await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
       let savedSchedule = result.schedule;
-      const hasNewSessions = () => Object.values(savedSchedule.dates).some(({ status, eventId }) =>
+      // Without a schedule the new sessions are unknown, so assume there are some.
+      const hasNewSessions = () => !savedSchedule || Object.values(savedSchedule.dates).some(({ status, eventId }) =>
         status === RecurrenceDateStatus.CREATED && eventId && !createdIds.has(eventId)
       );
       try {
         const refreshed = await getRecurrenceTemplate(recurrenceTemplateId);
-        if (!refreshed.schedule || refreshed.schedule.version < result.version) {
+        if (!refreshed.schedule || (result.version !== null && refreshed.schedule.version < result.version)) {
           throw new Error("The saved version is not available yet.");
         }
         if (currentSeries.current !== recurrenceTemplateId) return;
@@ -161,7 +162,7 @@ export default function OrganiserRecurringHubV2Page() {
         if (hasNewSessions()) bustOrganiserEventsCache();
         logger.warn(`Failed to reload saved series ${recurrenceTemplateId}: ${error}`);
         if (currentSeries.current === recurrenceTemplateId) {
-          setTemplate((current) => current ? { ...current, schedule: result.schedule } : current);
+          setTemplate((current) => current ? { ...current, schedule: result.schedule ?? current.schedule } : current);
           setSaveBlocked("Your changes were saved. Refresh the page to see them.");
         }
       }

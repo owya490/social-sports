@@ -193,6 +193,22 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
+  it("returns the saved series when only the create response is lost", async () => {
+    const id = "template-1" as RecurrenceTemplateId;
+    const error = new Error("Failed to fetch");
+    const schedule = { dates: {}, version: 2 };
+    executeGac.mockRejectedValue(error);
+    findTemplate.mockResolvedValueOnce({ data: () => ({ eventData, schedule }) } as never);
+    findTemplate.mockRejectedValueOnce(new Error("Not found"));
+
+    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).resolves.toEqual({
+      recurrenceTemplateId: id,
+      version: 2,
+      schedule,
+    });
+    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).rejects.toBe(error);
+  });
+
   it("sends the loaded version with schedule edits and returns the published version", async () => {
     const id = "template-1" as RecurrenceTemplateId;
     const changes = { startTime: "19:00", scheduledDates: ["2026-09-21"], cancelDates: ["2026-09-28"] };
