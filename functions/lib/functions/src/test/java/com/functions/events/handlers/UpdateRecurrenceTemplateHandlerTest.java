@@ -72,6 +72,20 @@ public class UpdateRecurrenceTemplateHandlerTest {
     }
 
     @Test
+    public void rejectsNonBooleanSeriesAndEventSettings() throws Exception {
+        for (String value : List.of("2", "-1", "\"true\"", "null")) {
+            for (String field : List.of("\"recurrenceEnabled\": " + value,
+                    "\"eventData\": {\"isPrivate\": " + value + "}")) {
+                try {
+                    parse("{" + field + "}");
+                    fail("Parsed non-boolean input: " + field);
+                } catch (IllegalArgumentException expected) {
+                }
+            }
+        }
+    }
+
+    @Test
     public void rejectsFractionalRequestIntegers() throws Exception {
         for (String fields : List.of(
                 "\"version\": 1.5",

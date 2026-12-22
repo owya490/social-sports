@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.junit.Test;
 
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
@@ -221,6 +222,26 @@ public class RecurrenceSeriesEditServiceTest {
                     null, null, null, null, Collections.singletonList(slot), null);
             assertInvalidEdit(() -> merge(schedule(Map.of()), request, NOW, Duration.ZERO), "Accepted slot " + slot);
         }
+    }
+
+    @Test
+    public void reservationsMustFitTheReservedSlotTicketType() {
+        EventTicketType general = new EventTicketType();
+        general.setName("General Admission");
+        general.setCapacity(6);
+        general.setVacancy(6);
+        EventTicketType other = new EventTicketType();
+        other.setName("Other");
+        other.setCapacity(4);
+        other.setVacancy(4);
+        Map<String, EventTicketType> tickets = Map.of("general", general, "other", other);
+        List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6));
+        ReservedSlotService.validateReservedCapacity(slots, tickets);
+
+        general.setCapacity(5);
+        general.setVacancy(5);
+        assertInvalidEdit(() -> ReservedSlotService.validateReservedCapacity(slots, tickets),
+                "Accepted reservations above the reserved-slot ticket type vacancy");
     }
 
     @Test

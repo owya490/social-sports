@@ -12,6 +12,11 @@ public class RecurrenceTemplateConflictException extends RuntimeException {
         this.recurrenceTemplateId = recurrenceTemplateId;
     }
 
+    public RecurrenceTemplateConflictException(String recurrenceTemplateId, String message, Throwable cause) {
+        super(message, cause);
+        this.recurrenceTemplateId = recurrenceTemplateId;
+    }
+
     public String getRecurrenceTemplateId() {
         return recurrenceTemplateId;
     }
