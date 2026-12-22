@@ -5,6 +5,7 @@ import com.functions.wallet.WalletLinks;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -12,8 +13,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -21,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.LongSupplier;
 
+import org.apache.http.impl.client.CloseableHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,6 +35,7 @@ import com.functions.utils.UrlUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 
 /**
@@ -41,19 +46,40 @@ public class EmailService {
     private static final Logger logger = LoggerFactory.getLogger(EmailService.class);
     private static final int MAX_PURCHASE_EMAIL_RETRIES = 3;
     private static final long PURCHASE_EMAIL_INITIAL_RETRY_DELAY_MS = 1000;
-    private static final long DELETE_EMAIL_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(20);
+    // Leave time for the deletion transaction and the final progress update within the 300 s request.
+    static final long DELETE_EMAIL_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(240);
     private static final DateTimeFormatter deletedEventDateFormat =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter attendeeListDateFormat =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
 
-    public static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, Instant now) {
-        return sendRecurrenceSessionDeleteEmails(eventId, uid, now, System::nanoTime);
+    public static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, DocumentReference pending) {
+        return sendRecurrenceSessionDeleteEmails(eventId, uid, pending, System::nanoTime);
     }
 
-    static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, Instant now, LongSupplier nanoTime) {
+    static boolean sendRecurrenceSessionDeleteEmails(String eventId, String uid, DocumentReference pending,
+            LongSupplier nanoTime) {
         long deadlineNanos = nanoTime.getAsLong() + DELETE_EMAIL_BUDGET_NANOS;
         LongSupplier remainingNanos = () -> deadlineNanos - nanoTime.getAsLong();
+        try {
+            boolean complete = sendPendingDeleteEmails(eventId, uid, pending, remainingNanos);
+            if (complete) {
+                pending.delete().get(5, TimeUnit.SECONDS);
+            } else {
+                pending.update("retryAt", FieldValue.delete()).get(5, TimeUnit.SECONDS);
+            }
+            return complete;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception e) {
+            logger.error("Failed to update deletion email progress. eventId={}", eventId, e);
+            return false;
+        }
+    }
+
+    private static boolean sendPendingDeleteEmails(String eventId, String uid, DocumentReference pending,
+            LongSupplier remainingNanos) {
         try {
             Firestore db = FirebaseService.getFirestore();
             DocumentSnapshot event = db.collection(CollectionPaths.DELETED_EVENTS).document(eventId).get()
@@ -82,6 +108,9 @@ public class EmailService {
                 return false;
             }
 
+            DocumentSnapshot progress = pending.get().get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
+            Instant now = Instant.parse(progress.getString("deletedAt"));
+            List<?> sentKeys = deleteEmailIds(progress, "sent");
             Map<String, Integer> ticketCounts = new LinkedHashMap<>();
             String attendeeList = buildDeletedEventAttendeeList(db, eventId, metadata, now, ticketCounts, remainingNanos);
             String organiserName = readDeleteEmailOrganiserName(db, uid, remainingNanos);
@@ -90,27 +119,29 @@ public class EmailService {
             }
             BigDecimal priceInDollars = new BigDecimal(price.toString()).movePointLeft(2)
                     .setScale(2, RoundingMode.HALF_EVEN);
-            boolean allSent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ORGANISER, organiserEmail, Map.of(
-                    "organiser_name", organiserName,
-                    "event_name", name,
-                    "event_date", deletedEventDateFormat.format(start.toSqlTimestamp().toInstant())),
-                    List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
-                            "data", Base64.getEncoder().encodeToString(attendeeList.getBytes(StandardCharsets.UTF_8)))),
-                    eventId, remainingNanos);
-            int remainingRecipients = ticketCounts.size();
-            for (var recipient : ticketCounts.entrySet()) {
-                if (remainingNanos.getAsLong() <= 0) {
-                    return skipExpiredDeleteEmails(eventId, remainingRecipients);
-                }
-                boolean sent = sendDeleteEmail(EmailTemplateType.DELETE_EVENT_ATTENDEE, recipient.getKey(), Map.of(
+            try (var client = EmailClient.deleteEmailClient()) {
+                var batch = new DeleteEmailBatch(client, pending, sentKeys, eventId, remainingNanos);
+                boolean allSent = batch.send(EmailTemplateType.DELETE_EVENT_ORGANISER, organiserEmail, Map.of(
+                        "organiser_name", organiserName,
                         "event_name", name,
-                        "event_price", priceInDollars,
-                        "ticket_count", recipient.getValue(),
-                        "organiser_email", organiserEmail), List.of(), eventId, remainingNanos);
-                allSent = allSent && sent;
-                remainingRecipients--;
+                        "event_date", deletedEventDateFormat.format(start.toSqlTimestamp().toInstant())),
+                        List.of(Map.of("filename", "attendees_list.txt", "contentType", "text/plain",
+                                "data", Base64.getEncoder().encodeToString(attendeeList.getBytes(StandardCharsets.UTF_8)))));
+                int remainingRecipients = ticketCounts.size();
+                for (var recipient : ticketCounts.entrySet()) {
+                    if (remainingNanos.getAsLong() <= 0) {
+                        return skipExpiredDeleteEmails(eventId, remainingRecipients);
+                    }
+                    boolean sent = batch.send(EmailTemplateType.DELETE_EVENT_ATTENDEE, recipient.getKey(), Map.of(
+                            "event_name", name,
+                            "event_price", priceInDollars,
+                            "ticket_count", recipient.getValue(),
+                            "organiser_email", organiserEmail), List.of());
+                    allSent = allSent && sent;
+                    remainingRecipients--;
+                }
+                return allSent;
             }
-            return allSent;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             logger.error("Interrupted while preparing deleted session emails. eventId={}", eventId, e);
@@ -160,8 +191,8 @@ public class EmailService {
             list.append("Attendee #").append(++attendeeCount).append("\nName: ").append(name)
                     .append("\nEmail: ").append(email == null ? "None" : email)
                     .append("\nTickets: ").append(count).append('\n').append("-".repeat(30)).append("\n\n");
-            if (email != null && !email.isEmpty()) {
-                ticketCounts.merge(email, count, Integer::sum);
+            if (email != null && !email.isBlank()) {
+                ticketCounts.merge(email.trim().toLowerCase(Locale.ROOT), count, Integer::sum);
             }
         }
         return list.append("Total Attendees: ").append(attendeeCount).append("\nGenerated on: ")
@@ -203,17 +234,31 @@ public class EmailService {
         return "";
     }
 
-    private static boolean sendDeleteEmail(EmailTemplateType template, String email, Map<String, ?> variables,
-            List<Map<String, String>> attachments, String eventId, LongSupplier remainingNanos) {
-        try {
-            if (EmailClient.sendDeleteEmailWithLoops(template.templateId, email, variables, attachments, remainingNanos)) {
-                return true;
+    private record DeleteEmailBatch(CloseableHttpClient client, DocumentReference pending, List<?> sentKeys,
+            String eventId, LongSupplier remainingNanos) {
+        boolean send(EmailTemplateType template, String email, Map<String, ?> variables,
+                List<Map<String, String>> attachments) throws InterruptedException {
+            try {
+                String identity = eventId + "\n" + template.templateId + "\n" + email;
+                String key = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(identity.getBytes(StandardCharsets.UTF_8)));
+                if (sentKeys.contains(key)) {
+                    return true;
+                }
+                // Loops also sees the same key if it accepts a send but the progress write fails.
+                if (remainingNanos.getAsLong() > 0
+                        && EmailClient.sendDeleteEmailWithLoops(client, template.templateId, email, variables, attachments, key)) {
+                    pending.update("sent", FieldValue.arrayUnion(key)).get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
+                    return true;
+                }
+                logger.error("Failed to send {} email. eventId={}", template, eventId);
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                logger.error("Failed to send {} email. eventId={}", template, eventId, e);
             }
-            logger.error("Failed to send {} email. eventId={}", template, eventId);
-        } catch (Exception e) {
-            logger.error("Failed to send {} email. eventId={}", template, eventId, e);
+            return false;
         }
-        return false;
     }
 
     private static boolean skipExpiredDeleteEmails(String eventId, int recipientCount) {

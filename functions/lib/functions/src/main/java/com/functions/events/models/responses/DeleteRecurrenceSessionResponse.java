@@ -1,6 +1,9 @@
 package com.functions.events.models.responses;
 
-import javax.annotation.Nullable;
-
-public record DeleteRecurrenceSessionResponse(String eventId, @Nullable String recurrenceTemplateId, boolean emailSent) {
+public enum DeleteRecurrenceSessionResponse {
+    ORDINARY_EVENT,
+    DELETED,
+    ALREADY_DELETED,
+    EMAIL_INCOMPLETE,
+    EMAIL_REVIEW_REQUIRED
 }

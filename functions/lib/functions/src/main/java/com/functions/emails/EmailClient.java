@@ -4,11 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.function.LongSupplier;
 
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -129,51 +124,33 @@ public class EmailClient {
         }
     }
 
-    static boolean sendDeleteEmailWithLoops(String transactionalId, String email, Map<String, ?> variables,
-            List<Map<String, String>> attachments, LongSupplier remainingNanos) {
-        try {
-            LoopsRequest request = LoopsRequest.builder()
-                    .transactionalId(transactionalId)
-                    .email(email)
-                    .dataVariables(variables)
-                    .attachments(attachments)
-                    .build();
-            HttpPost post = createLoopsPost(new StringEntity(
-                    JavaUtils.objectMapper.writeValueAsString(request), StandardCharsets.UTF_8));
+    static CloseableHttpClient deleteEmailClient() {
+        return HttpClients.custom()
+                .setDefaultRequestConfig(DELETE_EMAIL_TIMEOUTS)
+                .disableAutomaticRetries()
+                .disableRedirectHandling()
+                .build();
+    }
 
-            // Loops may accept a POST before the client sees a timeout.
-            try (CloseableHttpClient client = HttpClients.custom()
-                    .setDefaultRequestConfig(DELETE_EMAIL_TIMEOUTS)
-                    .disableAutomaticRetries()
-                    .disableRedirectHandling()
-                    .build()) {
-                FutureTask<Integer> send = new FutureTask<>(() -> {
-                    try (CloseableHttpResponse response = client.execute(post)) {
-                        return response.getStatusLine().getStatusCode();
-                    }
-                });
-                // The HTTP timeouts do not bound DNS lookup or the whole send.
-                Thread worker = new Thread(send, "loops-delete-email");
-                worker.setDaemon(true);
-                if (remainingNanos.getAsLong() <= 0 || Thread.currentThread().isInterrupted()) {
-                    return false;
-                }
-                worker.start();
-                try {
-                    int status = send.get(remainingNanos.getAsLong(), TimeUnit.NANOSECONDS);
-                    return status >= 200 && status < 300;
-                } finally {
-                    send.cancel(true);
-                }
+    static boolean sendDeleteEmailWithLoops(CloseableHttpClient client, String transactionalId, String email,
+            Map<String, ?> variables, List<Map<String, String>> attachments, String key) throws IOException {
+        LoopsRequest request = LoopsRequest.builder()
+                .transactionalId(transactionalId)
+                .email(email)
+                .dataVariables(variables)
+                .attachments(attachments)
+                .build();
+        HttpPost post = createLoopsPost(new StringEntity(
+                JavaUtils.objectMapper.writeValueAsString(request), StandardCharsets.UTF_8));
+        post.setHeader("Idempotency-Key", key);
+        try (CloseableHttpResponse response = client.execute(post)) {
+            int status = response.getStatusLine().getStatusCode();
+            if (status == 409 && response.getEntity() != null) {
+                String message = JavaUtils.objectMapper.readTree(response.getEntity().getContent()).path("message").asText();
+                return message.equals("Request with idempotency key " + key + " has already been processed.");
             }
-        } catch (TimeoutException e) {
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        } catch (ExecutionException | IOException e) {
-            logger.warn("Loops delete email request failed", e);
-            return false;
+            org.apache.http.util.EntityUtils.consume(response.getEntity());
+            return status >= 200 && status < 300;
         }
     }
 

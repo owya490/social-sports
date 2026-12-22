@@ -2,6 +2,11 @@ package com.functions.events.services;
 
 import static com.functions.events.services.RecurringEventsIntegrationTest.clearEmulator;
 import static com.functions.events.services.RecurringEventsIntegrationTest.setStaticDb;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.ALREADY_DELETED;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.DELETED;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.EMAIL_INCOMPLETE;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.EMAIL_REVIEW_REQUIRED;
+import static com.functions.events.models.responses.DeleteRecurrenceSessionResponse.ORDINARY_EVENT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -10,10 +15,10 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -49,6 +54,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
     private static final String EVENT = "Events/Active/Public/" + EVENT_ID;
     private static final String NEXT = "Events/Active/Private/" + NEXT_ID;
     private static final String ARCHIVE = "DeletedEvents/" + EVENT_ID;
+    private static final String PENDING = ARCHIVE + "/notifications/cancellation";
     private static final String SERIES = "RecurringEvents/Active/Public/" + SERIES_ID;
     private static final String PRIVATE_USER = "Users/Active/Private/" + OWNER;
     private static final String PUBLIC_USER = "Users/Active/Public/" + OWNER;
@@ -89,7 +95,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         when(auth.getUser(OWNER)).thenReturn(user);
         when(user.getEmail()).thenReturn("login@example.com");
         emails = mockStatic(EmailService.class);
-        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW)).thenReturn(true);
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING))).thenReturn(true);
         db.document(PRIVATE_USER).set(Map.of("recurrenceTemplates", List.of(SERIES_ID),
                 "organiserEvents", List.of(EVENT_ID, NEXT_ID), "deletedEvents", List.of("old"),
                 "contactInformation", Map.of("email", "contact@example.com"))).get();
@@ -120,13 +126,13 @@ public class RecurrenceSessionDeleteIntegrationTest {
         expectedArchive.put("userEmail", "contact@example.com");
         expectedArchive.put("deletedAt", "2027-01-03T01:02:03.123Z");
         DocumentSnapshot metadata = snapshot(METADATA);
-        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW)).thenAnswer(call -> {
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING))).thenAnswer(call -> {
             assertTrue(snapshot(ARCHIVE).exists());
             assertFalse(snapshot(EVENT).exists());
             return true;
         });
 
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        assertEquals(DELETED, delete());
 
         assertEquals(expectedArchive, snapshot(ARCHIVE).getData());
         assertFalse(snapshot(EVENT).exists());
@@ -144,7 +150,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         assertEquals("keep", saved.getString("eventData.unknown"));
         assertEquals("keep", saved.getString("recurrenceData.unknown"));
         assertEquals(NEXT_ID, snapshot(LINK).getString("eventReference"));
-        emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW));
+        emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING)));
     }
 
     @Test
@@ -155,7 +161,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(PUBLIC_USER).update("publicUpcomingOrganiserEvents", List.of(NEXT_ID)).get();
         DocumentSnapshot publicUser = snapshot(PUBLIC_USER);
 
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertEquals(DELETED, delete());
 
         assertEquals("CANCELLED", snapshot(SERIES).getString("schedule.dates." + DATE + ".status"));
         assertEquals("login@example.com", snapshot(ARCHIVE).getString("userEmail"));
@@ -167,7 +173,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
     public void ignoresBacklinkThatDoesNotNameTheSession() throws Exception {
         seedEvent(OWNER, "stale-series");
         db.document(SERIES).set(series(OWNER, true)).get();
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertEquals(DELETED, delete());
     }
 
     @Test
@@ -186,9 +192,58 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void rejectsNonSeriesEvent() throws Exception {
+    public void returnsOrdinaryOnlyForLiveEventsWithoutSeriesMembership() throws Exception {
         seedEvent(OWNER, SERIES_ID);
+        db.document("RecurringEvents/InActive/Public/unrelated").set(Map.of(
+                "eventData", Map.of("organiserId", OWNER, "startDate", "invalid"))).get();
+        var before = updateTimes();
+        assertEquals(ORDINARY_EVENT, delete());
+        assertEquals(before, updateTimes());
+        emails.verifyNoInteractions();
+        db.document(EVENT).delete().get();
         assertRejectedWithoutWrites(NotFoundException.class);
+    }
+
+    @Test
+    public void findsUnlistedSeriesWithoutBacklinkAndSkipsUnlinkedSiblings() throws Exception {
+        seedEvent(OWNER, null);
+        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of("stale")).get();
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(LINK).delete().get();
+        db.document(NEXT).set(Map.of("missingStartDate", true)).get();
+        assertEquals(DELETED, delete());
+        assertEquals("CANCELLED", snapshot(SERIES).getString("schedule.dates." + DATE + ".status"));
+    }
+
+    @Test
+    public void rejectsUnconfirmedBacklinkAndDuplicateEventCopies() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(Map.of("eventData", Map.of("organiserId", OWNER))).get();
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(ARCHIVE).set(snapshot(EVENT).getData()).get();
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
+    }
+
+    @Test
+    public void resolvesLinksAtReadTimeUsingActualStarts() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        db.document(SERIES).update("schedule.dates.2027-01-18", Map.of("status", "CREATED", "eventId", "moved")).get();
+        db.document(NEXT).set(Map.of("startDate", NEXT_START)).get();
+        db.document("Events/Active/Public/moved").set(Map.of("startDate", START)).get();
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            firebase.when(() -> FirebaseService.createFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(call -> {
+                        when(clock.instant()).thenReturn(Instant.parse("2027-01-04T08:00:01Z"));
+                        return call.callRealMethod();
+                    });
+            delete(clock);
+        }
+        assertEquals(NEXT_ID, snapshot(LINK).getString("eventReference"));
     }
 
     @Test
@@ -204,7 +259,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
     public void rejectsArchivedSessionRetryWhenSeriesIsHeld() throws Exception {
         seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
+        assertEquals(DELETED, delete());
         db.document(SERIES).update("recurrenceData.pastRecurrences",
                 Map.of(NEXT_KEY, "event-created-by-old-cron")).get();
         emails.clearInvocations();
@@ -218,7 +273,6 @@ public class RecurrenceSessionDeleteIntegrationTest {
         db.document(SERIES).set(series(OWNER, true)).get();
         String other = "RecurringEvents/InActive/Private/series-2";
         db.document(other).set(series(OWNER, true)).get();
-        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID, "series-2")).get();
         assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class, other);
     }
 
@@ -256,7 +310,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         DocumentSnapshot series = snapshot(SERIES);
         DocumentSnapshot link = snapshot(LINK);
 
-        assertEquals(SERIES_ID, delete().recurrenceTemplateId());
+        assertEquals(DELETED, delete());
 
         assertTrue(snapshot(ARCHIVE).exists());
         assertFalse(snapshot(EVENT).exists());
@@ -265,27 +319,36 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void retrySendsEmailsAgainWithoutWriting() throws Exception {
-        assertRetrySendsEmailsWithoutWrites(true);
+    public void completedDeleteNeverResends() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertEquals(DELETED, delete());
+        var before = updateTimes();
+        emails.clearInvocations();
+        assertEquals(EMAIL_INCOMPLETE, delete());
+        assertEquals(EMAIL_REVIEW_REQUIRED, delete(Clock.offset(CLOCK, Duration.ofDays(1))));
+        db.document(PENDING).delete().get();
+        assertEquals(ALREADY_DELETED, delete());
+        assertEquals(before, updateTimes());
+        emails.verifyNoInteractions();
     }
 
     @Test
-    public void unconvertedSeriesRetrySendsEmailsAgainWithoutWriting() throws Exception {
-        assertRetrySendsEmailsWithoutWrites(false);
-    }
-
-    private void assertRetrySendsEmailsWithoutWrites(boolean converted) throws Exception {
-        seedEvent(OWNER, converted ? SERIES_ID : null);
-        db.document(SERIES).set(series(OWNER, converted)).get();
-        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW))
+    public void unconvertedDeleteResumesOnlyUnfinishedWorkAfterTimeout() throws Exception {
+        seedEvent(OWNER, null);
+        db.document(SERIES).set(series(OWNER, false)).get();
+        emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING)))
                 .thenReturn(false, true);
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, false), delete());
-        Map<String, Timestamp> before = updateTimes();
-
-        assertEquals(new DeleteRecurrenceSessionResponse(EVENT_ID, SERIES_ID, true), delete());
-
+        assertEquals(EMAIL_INCOMPLETE, delete());
+        db.document(SERIES).delete().get();
+        var before = updateTimes();
+        assertEquals(OWNER, snapshot(PENDING).getString("organiserId"));
+        assertEquals(DELETED, delete(Clock.offset(CLOCK, Duration.ofMinutes(6))));
         assertEquals(before, updateTimes());
-        emails.verify(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, NOW), times(2));
+        db.document(PENDING).delete().get();
+        emails.clearInvocations();
+        assertEquals(ALREADY_DELETED, delete());
+        emails.verifyNoInteractions();
     }
 
     private void assertRejectedWithoutWrites(Class<? extends Exception> expected, String... extra) throws Exception {
@@ -314,7 +377,11 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     private static DeleteRecurrenceSessionResponse delete() throws Exception {
-        return RecurringEventsService.deleteRecurrenceSession(new DeleteRecurrenceSessionRequest(EVENT_ID), OWNER, CLOCK);
+        return delete(CLOCK);
+    }
+
+    private static DeleteRecurrenceSessionResponse delete(Clock clock) throws Exception {
+        return RecurringEventsService.deleteRecurrenceSession(new DeleteRecurrenceSessionRequest(EVENT_ID), OWNER, clock);
     }
 
     private static DocumentSnapshot snapshot(String path) throws Exception {
