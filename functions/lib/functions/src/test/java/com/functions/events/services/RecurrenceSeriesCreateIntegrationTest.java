@@ -17,6 +17,8 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -169,20 +171,59 @@ public class RecurrenceSeriesCreateIntegrationTest {
     }
 
     @Test
-    public void sameOwnerRetryReturnsTheStoredSeriesWithoutWriting() throws Exception {
+    public void sameOwnerRetryPublishesAnInterruptedCreateOnlyOnce() throws Exception {
+        db.document(PRIVATE_PROFILE).set(Map.of()).get();
+        db.document("Users/Active/Public/" + OWNER).set(Map.of()).get();
+        var request = new CreateRecurrenceSeriesRequest(ID, eventData(false), List.of(DUE), "19:00", ZONE,
+                2, true, List.of(new ReservedSlot("player@example.com", "Player", 2)), null);
+        RecurringEventsService.createRecurrenceSeries(request, OWNER, CLOCK);
+
+        var recovered = handle(request, OWNER);
+        var session = recovered.schedule().getDates().get(DUE);
+        assertEquals(RecurrenceDateStatus.CREATED, session.getStatus());
+        assertEquals(recovered, handle(request, OWNER));
+        assertEquals(1, db.collection("Events/Active/Public").get().get().size());
+        assertEquals(Long.valueOf(2), snapshot("EventsMetadata/" + session.getEventId()).getLong("completeTicketCount"));
+        assertEquals(List.of(ID), snapshot(PRIVATE_PROFILE).get("recurrenceTemplates"));
+    }
+
+    @Test
+    public void sameOwnerRetryIgnoresMapOrderAndDoesNotRewriteTheSeries() throws Exception {
         db.document(PRIVATE_PROFILE).set(Map.of()).get();
         CreateRecurrenceSeriesResponse created = handle(request(eventData(false), List.of(FUTURE), "19:00", ZONE), OWNER);
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
         DocumentSnapshot profile = snapshot(PRIVATE_PROFILE);
 
-        Map<String, Object> retryEventData = eventData(true);
-        retryEventData.put("organiserId", OTHER_OWNER);
-        CreateRecurrenceSeriesResponse retry = handle(request(retryEventData, List.of("2027-01-10"), "19:00", ZONE), OWNER);
+        var retry = handle(request(new TreeMap<>(eventData(false)), List.of(FUTURE), "19:00", ZONE), OWNER);
 
         assertEquals(created, retry);
         assertEquals(saved.getUpdateTime(), snapshot(ACTIVE_PUBLIC).getUpdateTime());
         assertEquals(profile.getUpdateTime(), snapshot(PRIVATE_PROFILE).getUpdateTime());
         assertFalse(snapshot(ACTIVE_PRIVATE).exists());
+    }
+
+    @Test
+    public void changedRetryConflictsBeforePublishingOrWriting() throws Exception {
+        db.document(PRIVATE_PROFILE).set(Map.of()).get();
+        db.document("Users/Active/Public/" + OWNER).set(Map.of()).get();
+        var request = request(eventData(false), List.of(DUE), "19:00", ZONE);
+        RecurringEventsService.createRecurrenceSeries(request, OWNER, CLOCK);
+        DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
+        DocumentSnapshot profile = snapshot(PRIVATE_PROFILE);
+
+        for (var changed : List.of(request(eventData(true), List.of(DUE), "19:00", ZONE),
+                request(eventData(false), List.of(FUTURE), "19:00", ZONE),
+                request(eventData(false), List.of(DUE), "20:00", ZONE))) {
+            try {
+                handle(changed, OWNER);
+                fail("Accepted a changed create request");
+            } catch (RecurrenceTemplateConflictException expected) {
+                assertEquals(ID, expected.getRecurrenceTemplateId());
+            }
+        }
+        assertEquals(saved.getUpdateTime(), snapshot(ACTIVE_PUBLIC).getUpdateTime());
+        assertEquals(profile.getUpdateTime(), snapshot(PRIVATE_PROFILE).getUpdateTime());
+        assertTrue(db.collection("Events/Active/Public").get().get().isEmpty());
     }
 
     @Test
@@ -207,6 +248,30 @@ public class RecurrenceSeriesCreateIntegrationTest {
                 }
             }
             db.document(path).delete().get();
+        }
+    }
+
+    @Test
+    public void concurrentIdenticalCreatesPublishOneSession() throws Exception {
+        db.document(PRIVATE_PROFILE).set(Map.of()).get();
+        db.document("Users/Active/Public/" + OWNER).set(Map.of()).get();
+        var request = request(eventData(false), List.of(DUE, FUTURE), "19:00", ZONE);
+        CyclicBarrier start = new CyclicBarrier(2);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Callable<CreateRecurrenceSeriesResponse> create = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                return handle(request, OWNER);
+            };
+            var first = threads.submit(create);
+            var second = threads.submit(create);
+            var session = first.get(40, TimeUnit.SECONDS).schedule().getDates().get(DUE);
+            assertEquals(RecurrenceDateStatus.CREATED, session.getStatus());
+            assertEquals(session, second.get(40, TimeUnit.SECONDS).schedule().getDates().get(DUE));
+            assertEquals(1, db.collection("Events/Active/Public").get().get().size());
+            assertEquals(List.of(ID), snapshot(PRIVATE_PROFILE).get("recurrenceTemplates"));
+        } finally {
+            threads.shutdownNow();
         }
     }
 

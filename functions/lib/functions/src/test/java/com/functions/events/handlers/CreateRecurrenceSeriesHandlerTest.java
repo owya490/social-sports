@@ -90,19 +90,20 @@ public class CreateRecurrenceSeriesHandlerTest {
     }
 
     @Test
-    public void propagatesFailuresWhenReadingAnExistingSeriesForARetry() throws Exception {
+    public void conflictsAndFailedLookupsPreventPublication() throws Exception {
         CreateRecurrenceSeriesRequest request = parse("{\"recurrenceTemplateId\": \"series-1\"}");
-        for (Exception failure : List.of(new ExecutionException(new IllegalStateException("read failed")),
+        for (Exception failure : List.of(new RecurrenceTemplateConflictException("series-1"),
+                new ExecutionException(new IllegalStateException("read failed")),
                 new InterruptedException("read interrupted"))) {
             CreateRecurrenceSeriesHandler handler = new CreateRecurrenceSeriesHandler() {
                 @Override
-                protected void create(CreateRecurrenceSeriesRequest create, String uid, Clock clock) {
-                    throw new RecurrenceTemplateConflictException("series-1", "Existing series");
+                protected void create(CreateRecurrenceSeriesRequest create, String uid, Clock clock) throws Exception {
+                    throw failure;
                 }
 
                 @Override
-                protected RecurrenceSchedule readSchedule(String id, String uid) throws Exception {
-                    throw failure;
+                protected void publish(String id, Clock clock) {
+                    fail("Published without a verified create");
                 }
             };
 
