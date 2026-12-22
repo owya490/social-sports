@@ -100,7 +100,9 @@ current. Remove a line when its project ships or stops.
   event ID with `gcloud logging read`, and compare the vacancy changes with the
   code. Organiser hub edits go directly from the browser to Firestore, so the
   function logs do not show them.
-- Only read production data. If access is denied, ask which account to use.
+- Use the Compass Digital Gmail account for `gcloud`, not a personal account.
+  Find it with `gcloud auth list` and pass it with `--account`. If it is not
+  there, ask the operator. Only read production data.
 
 ## Code Comments
 
