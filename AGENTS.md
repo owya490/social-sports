@@ -94,6 +94,11 @@ current. Remove a line when its project ships or stops.
   [Confluence](https://owenyang.atlassian.net/wiki/spaces/SD/pages/623476739/MOGS+Recurring+Events+Rework).
   Keep it current, but get Brian's approval for each edit.
 
+## Production Checks
+
+- Oversold event or wrong vacancy: follow
+  [docs/operations/ticket-count-checks.md](docs/operations/ticket-count-checks.md).
+
 ## Code Comments
 
 - Write comments only for non-obvious current constraints, intent, or tradeoffs that help a future reader understand why the code is structured that way.
