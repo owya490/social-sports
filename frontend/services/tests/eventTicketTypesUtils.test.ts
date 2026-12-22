@@ -2,6 +2,8 @@ import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { FormId } from "@/interfaces/FormTypes";
 import {
   GENERAL_TICKET_TYPE_NAME,
+  buildNewEventInventory,
+  reservedSlotLimit,
   resolveEventTicketTypeName,
   resolveFormIdForTicketType,
 } from "../src/events/eventsUtils/eventTicketTypesUtils";
@@ -33,6 +35,22 @@ const eventWithTypes = {
     },
   },
 };
+
+it("keeps the ticket ID on a series retry and sends any changes to the form", () => {
+  const inventory = buildNewEventInventory(10, 20, null, gaTypeId);
+  expect(buildNewEventInventory(10, 20, null, gaTypeId)).toEqual(inventory);
+  const changed = buildNewEventInventory(10, 30, null, gaTypeId);
+  expect(changed.eventTicketTypes[gaTypeId]).toMatchObject({ id: gaTypeId, capacity: 30, vacancy: 30 });
+});
+
+it("limits reservations to the available tickets of one unambiguous type", () => {
+  const tickets = eventWithTypes.eventTicketTypes;
+  expect(reservedSlotLimit(tickets)).toBe(10);
+  expect(reservedSlotLimit({ [vipTypeId]: tickets[vipTypeId] })).toBe(2);
+  expect(reservedSlotLimit({ ...tickets, [vipTypeId]: tickets[gaTypeId] })).toBe(0);
+  expect(reservedSlotLimit({ [gaTypeId]: { ...tickets[gaTypeId], capacity: 2 } })).toBe(0);
+  expect(reservedSlotLimit({})).toBe(0);
+});
 
 describe("resolveFormIdForTicketType", () => {
   it("uses the ticket type formId instead of the event-level formId", () => {

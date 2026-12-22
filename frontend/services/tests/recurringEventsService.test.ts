@@ -1,5 +1,6 @@
 import { EventId, NewEventData } from "@/interfaces/EventTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   EMPTY_RECURRENCE_TEMPLATE,
   Frequency,
@@ -193,20 +194,34 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
-  it("returns the saved series when only the create response is lost", async () => {
+  it("repeats the same create once after a lost response and keeps the publication warning", async () => {
     const id = "template-1" as RecurrenceTemplateId;
-    const error = new Error("Failed to fetch");
-    const schedule = { dates: {}, version: 2 };
-    executeGac.mockRejectedValue(error);
-    findTemplate.mockResolvedValueOnce({ data: () => ({ eventData, schedule }) } as never);
-    findTemplate.mockRejectedValueOnce(new Error("Not found"));
+    const response = { recurrenceTemplateId: id, schedule: { dates: {}, version: 2 }, warning: "PUBLICATION_INCOMPLETE" };
+    executeGac.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(response);
 
-    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).resolves.toEqual({
-      recurrenceTemplateId: id,
-      version: 2,
-      schedule,
-    });
+    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).resolves.toEqual(response);
+    expect(executeGac).toHaveBeenCalledTimes(2);
+    expect(executeGac.mock.calls[1]).toEqual(executeGac.mock.calls[0]);
+    expect(findTemplate).not.toHaveBeenCalled();
+  });
+
+  it("propagates a changed request conflict without retrying or reading Firestore", async () => {
+    const id = "template-1" as RecurrenceTemplateId;
+    const error = new ConflictError("This series already exists.");
+    executeGac.mockRejectedValue(error);
+
     await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).rejects.toBe(error);
+    expect(executeGac).toHaveBeenCalledTimes(1);
+    expect(findTemplate).not.toHaveBeenCalled();
+  });
+
+  it("stops after one retry if both responses are lost", async () => {
+    const error = new TypeError("Failed to fetch");
+    executeGac.mockRejectedValue(error);
+
+    await expect(createRecurrenceTemplate("template-1" as RecurrenceTemplateId, eventData, recurrenceData))
+      .rejects.toBe(error);
+    expect(executeGac).toHaveBeenCalledTimes(2);
   });
 
   it("sends the loaded version with schedule edits and returns the published version", async () => {

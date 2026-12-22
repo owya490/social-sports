@@ -250,6 +250,10 @@ public class RecurrenceSeriesEditIntegrationTest {
                 List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
         assertRejectedEdit(edit(1L, List.of(NEXT_DATE, NEW_DATE), null, null, null));
         assertRejectedEdit(edit(1L, null, List.of(CANCELLED_DATE), null, null));
+        assertRejectedEdit(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, 14,
+                null, null, null));
+        db.document(ACTIVE_PUBLIC).update("recurrenceData.recurrenceEnabled", false).get();
+        assertRejectedEdit(edit(1L, null, null, true, null));
 
         save(new UpdateRecurrenceTemplateRequest(ID, 1L, null, List.of(NEXT_DATE), null, null, null, null, null, null, null));
         assertEquals("CANCELLED", snapshot(ACTIVE_PUBLIC).getString("schedule.dates." + NEXT_DATE + ".status"));
@@ -267,6 +271,8 @@ public class RecurrenceSeriesEditIntegrationTest {
         ticket.setCapacity(2);
         ticket.setVacancy(2);
         assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD + ".capacity", 2, TICKET_FIELD + ".vacancy", 4).get();
+        assertRejectedEdit(edit(1L, List.of(NEXT_DATE, NEW_DATE), null, null, null));
     }
 
     @Test

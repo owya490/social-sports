@@ -8,12 +8,14 @@ import {
 import Loading from "@/components/loading/Loading";
 import { useUser } from "@/components/utility/UserContext";
 import { EmptyEventData, EventId, NewEventData } from "@/interfaces/EventTypes";
+import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { RecurrenceSchedule, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { UserData } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { createEvent } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
-import { buildNewEventInventory } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
+import { buildNewEventInventory, createEventTicketTypeId } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils/ticketLimits";
 import {
   getImageAndThumbnailUrlsWithDefaults,
@@ -44,8 +46,8 @@ export default function CreateEvent() {
   const [AlertMessage, setAlertMessage] = useState("");
 
   const [data, setData] = useState(createEventInitialData);
-  // A retry must send the same ID, because a create can succeed after the browser loses the response.
-  const recurrenceTemplateId = useRef<RecurrenceTemplateId>();
+  // The server compares the full create request, including the generated ticket ID.
+  const seriesIds = useRef<{ id: RecurrenceTemplateId; ticketTypeId: EventTicketTypeId }>();
 
   const [eventThumbnailsUrls, setEventThumbnailUrls] = useState<string[]>([]);
   const [eventImageUrls, setEventImageUrls] = useState<string[]>([]);
@@ -119,15 +121,22 @@ export default function CreateEvent() {
   async function createSeriesWorkflow(formData: CreateEventFormData, user: UserData): Promise<void> {
     setLoading(true);
     const [imageUrl, thumbnailUrl] = getImageAndThumbnailUrlsWithDefaults({ ...formData });
-    const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl);
-    const id = (recurrenceTemplateId.current ??= crypto.randomUUID() as string as RecurrenceTemplateId);
+    const { id, ticketTypeId } = (seriesIds.current ??= {
+      id: crypto.randomUUID() as string as RecurrenceTemplateId,
+      ticketTypeId: createEventTicketTypeId(),
+    });
+    const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl, ticketTypeId);
     let schedule: RecurrenceSchedule;
     let warning: string | undefined;
     try {
       ({ schedule, warning } = await createRecurrenceTemplate(id, newEventData, formData.newRecurrenceData));
     } catch (error) {
       createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
-      onSubmitFailure("Could not create the recurring event. Check the dates and try again.");
+      onSubmitFailure(
+        error instanceof ConflictError
+          ? error.message
+          : "Could not confirm creation. Check your recurring events or try again on this page."
+      );
       return;
     }
     bustOrganiserEventsCache();
@@ -141,8 +150,10 @@ export default function CreateEvent() {
         createEventLogger.error(`Create email failed for event ${firstEventId}: ${error}`);
       }
     }
-    if (warning) {
-      window.alert("The series was created, but some sessions may not be open for booking yet. We will try again overnight.");
+    if (warning === "SERIES_HELD") {
+      window.alert("The series was saved, but publication is on hold. Contact support.");
+    } else if (warning) {
+      window.alert("The series was saved, but some sessions may not have opened. Check today's sessions now.");
     }
     router.push(`/organiser/v2/event/recurring-events/${id}`);
   }
@@ -181,7 +192,8 @@ export default function CreateEvent() {
     formData: CreateEventFormData,
     user: UserData,
     imageUrl: string,
-    thumbnailUrl: string
+    thumbnailUrl: string,
+    ticketTypeId?: EventTicketTypeId
   ): NewEventData {
     const paymentFields = withInactiveStripePaymentDefaults(formData, user.stripeAccountActive);
     return {
@@ -223,7 +235,7 @@ export default function CreateEvent() {
         formData.maxTicketsPerTransaction,
         formData.capacity
       ),
-      ...buildNewEventInventory(formData.price, formData.capacity),
+      ...buildNewEventInventory(formData.price, formData.capacity, null, ticketTypeId),
     };
   }
 

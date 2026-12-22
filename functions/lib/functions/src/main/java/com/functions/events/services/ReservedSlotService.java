@@ -115,6 +115,9 @@ public class ReservedSlotService {
         if (ticket == null || ticket.getVacancy() == null) {
             throw new IllegalArgumentException("Set the available ticket quantity before reserving places");
         }
+        if (ticket.getCapacity() == null || ticket.getVacancy() > ticket.getCapacity()) {
+            throw new IllegalArgumentException("Check the capacity and available quantity of the reserved ticket type");
+        }
         if (reserved > ticket.getVacancy()) {
             throw new IllegalArgumentException("Reserved places (" + reserved + ") exceed available "
                     + ticket.getName() + " tickets (" + ticket.getVacancy() + ")");

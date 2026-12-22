@@ -105,9 +105,12 @@ export const ReservedSlotsForm = ({
       return;
     }
 
-    // Check capacity
-    if (maxCapacity && totalReservedSlots + slotsValue > maxCapacity) {
-      setEmailError(`Cannot exceed event capacity (${maxCapacity} spots)`);
+    if (maxCapacity !== undefined && totalReservedSlots + slotsValue > maxCapacity) {
+      setEmailError(
+        maxCapacity === 0
+          ? "Check the available tickets before you reserve spots."
+          : `You can reserve up to ${maxCapacity} spots in total.`
+      );
       return;
     }
 
@@ -132,21 +135,15 @@ export const ReservedSlotsForm = ({
   const handleUpdateSlots = (email: string, name: string, slots: number) => {
     if (slots < 1) return;
 
-    // Check capacity
-    const otherSlots = reservedSlots
-      .filter((slot) => !(slot.email === email && slot.name === name))
-      .reduce((sum, slot) => sum + slot.slots, 0);
-
-    if (maxCapacity && otherSlots + slots > maxCapacity) {
-      return;
-    }
-
     setReservedSlots(
       reservedSlots.map((slot) =>
         slot.email === email && slot.name === name ? { ...slot, slots } : slot
       )
     );
   };
+
+  const slotLimit = (slots: number) =>
+    maxCapacity === undefined ? undefined : slots + Math.max(0, maxCapacity - totalReservedSlots);
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -251,7 +248,7 @@ export const ReservedSlotsForm = ({
                       value={slot.slots}
                       onChange={(newValue) => handleUpdateSlots(slot.email, slot.name, newValue)}
                       min={1}
-                      max={maxCapacity ? maxCapacity - totalReservedSlots + slot.slots : undefined}
+                      max={slotLimit(slot.slots)}
                       size="md"
                     />
                   </div>
@@ -285,7 +282,7 @@ export const ReservedSlotsForm = ({
                         value={slot.slots}
                         onChange={(newValue) => handleUpdateSlots(slot.email, slot.name, newValue)}
                         min={1}
-                        max={maxCapacity ? maxCapacity - totalReservedSlots + slot.slots : undefined}
+                        max={slotLimit(slot.slots)}
                         size="md"
                       />
                     </div>

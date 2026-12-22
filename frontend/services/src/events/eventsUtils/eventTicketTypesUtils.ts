@@ -25,13 +25,14 @@ export function createEventTicketTypeId(): EventTicketTypeId {
 }
 
 export function createEventTicketType(params: {
+  id?: EventTicketTypeId;
   name: string;
   price: number;
   capacity: number;
   vacancy?: number;
   formId?: FormId | null;
 }): EventTicketType {
-  const id = createEventTicketTypeId();
+  const id = params.id ?? createEventTicketTypeId();
   return {
     id,
     name: params.name,
@@ -70,12 +71,18 @@ export function getSortedEventTicketTypes(
 }
 
 /** New events: write top-level fields and a matching General Admission ticket type. */
-export function buildNewEventInventory(price: number, capacity: number, formId: FormId | null = null) {
+export function buildNewEventInventory(
+  price: number,
+  capacity: number,
+  formId: FormId | null = null,
+  ticketTypeId?: EventTicketTypeId
+) {
   return {
     price,
     capacity,
     vacancy: capacity,
     eventTicketTypes: buildEventTicketTypesFromLegacyEvent({
+      id: ticketTypeId,
       price,
       capacity,
       vacancy: capacity,
@@ -85,6 +92,7 @@ export function buildNewEventInventory(price: number, capacity: number, formId: 
 }
 
 export function buildEventTicketTypesFromLegacyEvent(params: {
+  id?: EventTicketTypeId;
   price: number;
   capacity: number;
   vacancy: number;
@@ -92,6 +100,7 @@ export function buildEventTicketTypesFromLegacyEvent(params: {
   name?: string;
 }): EventTicketTypesMap {
   const eventTicketType = createEventTicketType({
+    id: params.id,
     name: params.name ?? GENERAL_TICKET_TYPE_NAME,
     price: params.price,
     capacity: params.capacity,
@@ -115,6 +124,14 @@ export function findGeneralAdmissionTicketType(
 
   const entries = Object.values(eventTicketTypes);
   return entries.length === 1 && entries[0] ? entries[0] : null;
+}
+
+export function reservedSlotLimit(ticketTypes?: EventTicketTypesMap | null): number {
+  const tickets = Object.values(ticketTypes ?? {});
+  const eligible = tickets.length === 1 ? tickets : tickets.filter((t) => t?.name === GENERAL_TICKET_TYPE_NAME);
+  const ticket = eligible.length === 1 ? eligible[0] : null;
+  if (!ticket || !Number.isInteger(ticket.vacancy) || !Number.isInteger(ticket.capacity)) return 0;
+  return ticket.vacancy > 0 && ticket.vacancy <= ticket.capacity ? ticket.vacancy : 0;
 }
 
 /** Resolves the default checkout ticket type ID (General Admission) for API requests. */

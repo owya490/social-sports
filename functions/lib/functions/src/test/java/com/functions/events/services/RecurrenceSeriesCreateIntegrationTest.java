@@ -38,6 +38,7 @@ import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.firebase.services.FirebaseService;
@@ -186,6 +187,21 @@ public class RecurrenceSeriesCreateIntegrationTest {
         assertEquals(1, db.collection("Events/Active/Public").get().get().size());
         assertEquals(Long.valueOf(2), snapshot("EventsMetadata/" + session.getEventId()).getLong("completeTicketCount"));
         assertEquals(List.of(ID), snapshot(PRIVATE_PROFILE).get("recurrenceTemplates"));
+    }
+
+    @Test
+    public void retryReportsAHoldWhenTheReservedTicketsAreUnavailable() throws Exception {
+        db.document(PRIVATE_PROFILE).set(Map.of()).get();
+        db.document("Users/Active/Public/" + OWNER).set(Map.of()).get();
+        var request = new CreateRecurrenceSeriesRequest(ID, eventData(false), List.of(DUE), "19:00", ZONE,
+                2, true, List.of(new ReservedSlot("player@example.com", "Player", 2)), null);
+        RecurringEventsService.createRecurrenceSeries(request, OWNER, CLOCK);
+        db.document(ACTIVE_PUBLIC).update("eventData.eventTicketTypes.general.vacancy", 1).get();
+
+        var response = handle(request, OWNER);
+        assertEquals(Warning.SERIES_HELD, response.warning());
+        assertEquals(RecurrenceDateStatus.SCHEDULED, response.schedule().getDates().get(DUE).getStatus());
+        assertTrue(db.collection("Events/Active/Public").get().get().isEmpty());
     }
 
     @Test

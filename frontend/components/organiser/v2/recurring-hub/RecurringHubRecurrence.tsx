@@ -119,7 +119,13 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       });
       setPreview(false);
     } catch (error) {
-      if (!(error instanceof ConflictError)) setError("Could not save the schedule. Try again.");
+      if (error instanceof ConflictError) return;
+      const reserved = (draft.reservedSlots ?? []).reduce((total, slot) => total + slot.slots, 0);
+      setError(
+        reserved > capacity
+          ? "Check the ticket types and available quantities, or reduce the reserved spots."
+          : "Could not save the schedule. Try again."
+      );
     } finally {
       setSaving(false);
     }

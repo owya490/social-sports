@@ -12,7 +12,6 @@ import {
 } from "@/interfaces/RecurringEventTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
-import { Timestamp } from "firebase/firestore";
 import { getPrivateUserById } from "../users/usersService";
 import { applyGeneralAdmissionInventoryFields } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
@@ -46,10 +45,7 @@ export type UpdateRecurrenceTemplateData = {
   reservedSlots?: ReservedSlot[];
 };
 
-/**
- * `recurrenceTemplateId` comes from the caller, so a retry with the same ID returns the first series and does not
- * make a second one.
- */
+/** Only an identical request can resume publication after a lost response. */
 export async function createRecurrenceTemplate(
   recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
@@ -76,17 +72,18 @@ export async function createRecurrenceTemplate(
     pattern,
   };
 
-  try {
-    return await executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
+  const create = () =>
+    executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
       EndpointType.CREATE_RECURRENCE_TEMPLATE,
       content,
       { attachAuth: true }
     );
+  try {
+    return await create();
   } catch (error) {
-    // The create can succeed when its response is lost. A retry with a changed form would then return the first series.
-    const saved = await getRecurrenceTemplate(recurrenceTemplateId).catch(() => undefined);
-    if (!saved?.schedule) throw error;
-    return { recurrenceTemplateId, version: saved.schedule.version, schedule: saved.schedule };
+    // A failed fetch or truncated response can hide a commit. Only the server can resume publication.
+    if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+    return create();
   }
 }
 

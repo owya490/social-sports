@@ -34,6 +34,7 @@ import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils
 import {
   findGeneralAdmissionTicketType,
   GENERAL_TICKET_TYPE_NAME,
+  reservedSlotLimit,
   resolveEventInventory,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
@@ -53,7 +54,7 @@ const ignoreEdit = () => undefined;
 const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
-    "Your changes were saved, but some sessions may not be open for booking yet. We will try again overnight.",
+    "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",
   SERIES_HELD: "Your changes were saved, but new sessions cannot open for this series. Contact support.",
   // The page reloads the series after each save and asks for a refresh when that fails.
   REFRESH_REQUIRED: "",
@@ -281,7 +282,7 @@ export default function OrganiserRecurringHubV2Page() {
             template={{ ...template, schedule }}
             sessions={sessions}
             sessionStarts={sessionStarts}
-            capacity={inventory.capacity}
+            capacity={reservedSlotLimit(eventData.eventTicketTypes)}
             readOnly={readOnly}
             onSave={save}
           />

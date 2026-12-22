@@ -18,6 +18,7 @@ import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
+import com.functions.events.services.RecurrenceScheduleCronService.SeriesResult;
 import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.EndpointType;
@@ -103,8 +104,8 @@ public class CreateRecurrenceSeriesHandlerTest {
                 }
 
                 @Override
-                protected void publish(String id, Clock clock) {
-                    fail("Published without a verified create");
+                protected SeriesResult publish(String id, Clock clock) {
+                    throw new AssertionError("Published without a verified create");
                 }
             };
 
@@ -138,7 +139,7 @@ public class CreateRecurrenceSeriesHandlerTest {
             }
 
             @Override
-            protected void publish(String id, Clock clock) throws Exception {
+            protected SeriesResult publish(String id, Clock clock) throws Exception {
                 assertEquals("series-1", id);
                 calls.add("publish");
                 throw new Exception("cron failed");
