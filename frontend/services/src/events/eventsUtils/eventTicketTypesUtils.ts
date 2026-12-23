@@ -191,16 +191,40 @@ export function syncEventAggregatesFromTicketTypes(eventTicketTypes: EventTicket
 }
 
 /** When increasing/decreasing capacity, preserve sold count via vacancy math. */
-export function applyCapacityChange(current: EventTicketType, newCapacity: number): EventTicketType {
+export function calculateVacancy(current: Pick<EventTicketType, "capacity" | "vacancy">, newCapacity: number) {
   const sold = Math.max(0, current.capacity - current.vacancy);
   if (newCapacity < sold) {
     throw new Error(`Capacity cannot be lower than tickets already sold (${sold}).`);
   }
-  return {
-    ...current,
-    capacity: newCapacity,
-    vacancy: newCapacity - sold,
-  };
+  return newCapacity - sold;
+}
+
+export function applyCapacityChange(current: EventTicketType, newCapacity: number): EventTicketType {
+  return { ...current, capacity: newCapacity, vacancy: calculateVacancy(current, newCapacity) };
+}
+
+export type TicketTypeEdit =
+  | { add: EventTicketType }
+  | { id: EventTicketTypeId; changes: Partial<Pick<EventTicketType, "name" | "price" | "capacity" | "formId">> | null };
+
+export function applyTicketTypeEdit(types: EventTicketTypesMap, edit: TicketTypeEdit): EventTicketTypesMap {
+  if ("add" in edit) {
+    if (types[edit.add.id]) throw new Error("Ticket type already exists.");
+    return { ...types, [edit.add.id]: { ...edit.add, vacancy: edit.add.capacity } };
+  }
+
+  const current = types[edit.id];
+  if (!current) throw new Error("Ticket type no longer exists.");
+  if (!edit.changes) {
+    if (current.vacancy < current.capacity) throw new Error("Cannot delete a ticket type with bookings.");
+    if (Object.keys(types).length === 1) throw new Error("Events must have at least one ticket type.");
+    const { [edit.id]: _removed, ...remaining } = types;
+    return remaining;
+  }
+
+  const { capacity, ...fields } = edit.changes;
+  const ticket = capacity === undefined ? current : applyCapacityChange(current, capacity);
+  return { ...types, [edit.id]: { ...ticket, ...fields } };
 }
 
 /**

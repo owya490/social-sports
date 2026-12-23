@@ -267,23 +267,20 @@ export function EventHubRegistration({
           throw new Error("Selected ticket type not found");
         }
 
-        const nextTypes = {
-          ...types,
-          [selectedTypeId]: { ...existing, formId: selectedFormId },
-        };
         const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
-        await updateEventById(eventId, {
-          eventTicketTypes: nextTypes,
-          ...(syncEventFormId ? { formId: selectedFormId } : {}),
-        });
+        const savedTypes = await updateEventById(
+          eventId,
+          syncEventFormId ? { formId: selectedFormId } : {},
+          { id: selectedTypeId, changes: { formId: selectedFormId } }
+        );
 
         const nextEventData: EventData = {
           ...eventData,
-          eventTicketTypes: nextTypes,
+          eventTicketTypes: savedTypes,
           ...(syncEventFormId ? { formId: selectedFormId } : {}),
         };
         setEventData(nextEventData);
-        setEventTicketTypes(nextTypes);
+        setEventTicketTypes(savedTypes);
         await loadFormAndResponses(
           resolveFormIdForTicketType(nextEventData, selectedTypeId),
           selectedTypeId,
