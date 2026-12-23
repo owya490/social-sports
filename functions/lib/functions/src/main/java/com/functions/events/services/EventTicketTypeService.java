@@ -35,18 +35,6 @@ public class EventTicketTypeService {
 
     public static Map<String, Object> editTicketType(EventData event, UpdateEventTicketTypeRequest request) {
         String id = request.ticketTypeId();
-        if (id == null && request.action() == Action.UPDATE && request.capacity() != null) {
-            ResolvedEventTicketType general = resolve(event);
-            if (general.isLegacy()) {
-                int vacancy = calculateVacancy(general.getCapacity(), general.getVacancy(), request.capacity());
-                return Map.of("capacity", request.capacity(), "vacancy", vacancy);
-            }
-            id = general.getId();
-        }
-
-        if (id == null || !id.matches("[a-zA-Z0-9_-]+")) {
-            throw new IllegalArgumentException("Invalid ticket type ID");
-        }
         if (event.getEventTicketTypes() == null) {
             event.setEventTicketTypes(new HashMap<>());
         }
@@ -62,6 +50,15 @@ public class EventTicketTypeService {
         }
 
         if (current == null) throw new IllegalArgumentException("Ticket type no longer exists");
+        if (request.action() == Action.SET_FORM) {
+            current.setFormId(request.formId());
+            Map<String, Object> updates = new HashMap<>();
+            updates.put(path + ".formId", request.formId());
+            if (isGeneralAdmissionName(current.getName())) {
+                updates.put("formId", request.formId());
+            }
+            return updates;
+        }
         if (request.action() == Action.DELETE) {
             if (types.size() == 1 || current.getVacancy() < current.getCapacity()) {
                 throw new IllegalArgumentException("Cannot delete the last ticket type or one with bookings");

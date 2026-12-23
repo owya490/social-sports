@@ -33,7 +33,7 @@ import com.google.cloud.firestore.Transaction;
 
 public class UpdateEventTicketTypeHandlerTest {
     private final UpdateEventTicketTypeRequest request =
-            new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, null, 12);
+            new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, null, 12, null);
 
     private EventData eventWithVacancy(int vacancy) {
         EventTicketType ticket = new EventTicketType();
@@ -83,7 +83,7 @@ public class UpdateEventTicketTypeHandlerTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void rejectsCapacityBelowBookings() {
-        var edit = new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, null, 4);
+        var edit = new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, null, 4, null);
         EventTicketTypeService.editTicketType(eventWithVacancy(5), edit);
     }
 
@@ -92,7 +92,7 @@ public class UpdateEventTicketTypeHandlerTest {
         EventData event = eventWithVacancy(3);
         EventTicketType ticket = event.getEventTicketTypes().get("general");
         ticket.setFormId("form");
-        var edit = new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, 500, null);
+        var edit = new UpdateEventTicketTypeRequest("event", "general", Action.UPDATE, null, 500, null, null);
         EventTicketTypeService.editTicketType(event, edit);
 
         assertEquals(Integer.valueOf(500), ticket.getPrice());
@@ -103,20 +103,42 @@ public class UpdateEventTicketTypeHandlerTest {
     @Test(expected = IllegalArgumentException.class)
     public void cannotDeleteAfterABooking() {
         EventData event = eventWithVacancy(5);
-        var add = new UpdateEventTicketTypeRequest("event", "vip", Action.ADD, "VIP", 500, 4);
+        var add = new UpdateEventTicketTypeRequest("event", "vip", Action.ADD, "VIP", 500, 4, null);
         EventTicketTypeService.editTicketType(event, add);
         assertEquals(Integer.valueOf(4), event.getEventTicketTypes().get("vip").getVacancy());
 
-        var delete = new UpdateEventTicketTypeRequest("event", "general", Action.DELETE, null, null, null);
+        var delete = new UpdateEventTicketTypeRequest("event", "general", Action.DELETE, null, null, null, null);
         EventTicketTypeService.editTicketType(event, delete);
     }
 
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsCapacityWithoutTicketTypeId() {
+        new UpdateEventTicketTypeRequest("event", null, Action.UPDATE, null, null, 12, null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsFormForDeletedTicketType() {
+        var edit = new UpdateEventTicketTypeRequest("event", "vip", Action.SET_FORM, null, null, null, "form");
+        EventTicketTypeService.editTicketType(eventWithVacancy(5), edit);
+    }
+
     @Test
-    public void legacyEventUsesTopLevelCounts() {
-        EventData event = new EventData();
-        event.setCapacity(10);
-        event.setVacancy(5);
-        var edit = new UpdateEventTicketTypeRequest("event", null, Action.UPDATE, null, null, 12);
-        assertEquals(Map.of("capacity", 12, "vacancy", 7), EventTicketTypeService.editTicketType(event, edit));
+    public void updatesOnlyFormFields() {
+        EventData event = eventWithVacancy(5);
+        var ticket = event.getEventTicketTypes().get("general");
+        ticket.setName("VIP");
+        var attach = new UpdateEventTicketTypeRequest("event", "general", Action.SET_FORM, null, null, null, "form");
+        assertEquals(Map.of("eventTicketTypes.general.formId", "form"),
+                EventTicketTypeService.editTicketType(event, attach));
+        assertEquals("form", ticket.getFormId());
+
+        ticket.setName("General Admission");
+        var detach = new UpdateEventTicketTypeRequest("event", "general", Action.SET_FORM, null, null, null, null);
+        var updates = EventTicketTypeService.editTicketType(event, detach);
+        Map<String, Object> expected = new HashMap<>();
+        expected.put("eventTicketTypes.general.formId", null);
+        expected.put("formId", null);
+        assertEquals(expected, updates);
+        assertEquals(Integer.valueOf(5), ticket.getVacancy());
     }
 }

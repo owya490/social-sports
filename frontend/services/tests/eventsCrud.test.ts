@@ -2,7 +2,7 @@ import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
-import { archiveAndDeleteEvent, updateEventTicketType } from "@/services/src/events/eventsService";
+import { archiveAndDeleteEvent, updateEventTicketType, updateTicketTypeForm } from "@/services/src/events/eventsService";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { getPublicUserById } from "@/services/src/users/usersService";
 import { DocumentData, DocumentReference, getDoc, writeBatch } from "firebase/firestore";
@@ -40,6 +40,18 @@ it("sends the requested capacity without the browser vacancy", async () => {
   expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
     "UPDATE_EVENT_TICKET_TYPE",
     { eventId, ticketTypeId: id, action: "UPDATE", name: ticket.name, price: 100, capacity: 12 },
+    { attachAuth: true }
+  );
+});
+
+it("detaches a form through the ticket transaction", async () => {
+  const eventId = "event-1" as EventId;
+  const ticketTypeId = "vip" as EventTicketTypeId;
+  await updateTicketTypeForm(eventId, ticketTypeId, null);
+
+  expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
+    "UPDATE_EVENT_TICKET_TYPE",
+    { eventId, ticketTypeId, action: "SET_FORM", formId: null },
     { attachAuth: true }
   );
 });

@@ -9,10 +9,9 @@ import {
   NewEventData,
   Purchaser,
 } from "@/interfaces/EventTypes";
+import { FormId } from "@/interfaces/FormTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
-  DocumentData,
-  DocumentReference,
   WriteBatch,
   arrayRemove,
   arrayUnion,
@@ -247,7 +246,13 @@ export async function getOrganiserEvents(userId: UserId): Promise<EventData[]> {
 type EventUpdate = Partial<Omit<EventData, "eventTicketTypes" | "capacity" | "vacancy" | "price">>;
 
 export async function updateEventById(eventId: EventId, updatedData: EventUpdate) {
-  return updateEventFromDocRef(await findEventDocRef(eventId), updatedData);
+  try {
+    await updateDoc(await findEventDocRef(eventId), updatedData);
+    eventServiceLogger.info(`Event update succeeded eventId=${eventId}`);
+  } catch (error) {
+    eventServiceLogger.error(`Event update failed eventId=${eventId} error=${error}`);
+    throw error;
+  }
 }
 
 export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<void> {
@@ -363,8 +368,16 @@ export async function incrementEventAccessCountById(
   }
 }
 
-export function updateEventFromDocRef(eventRef: DocumentReference<DocumentData>, updatedData: EventUpdate) {
-  return updateDoc(eventRef, updatedData);
+export function updateTicketTypeForm(
+  eventId: EventId,
+  ticketTypeId: EventTicketTypeId,
+  formId: FormId | null
+): Promise<EventTicketTypesMap> {
+  return executeGlobalAppControllerFunction(
+    EndpointType.UPDATE_EVENT_TICKET_TYPE,
+    { eventId, ticketTypeId, action: "SET_FORM", formId },
+    { attachAuth: true }
+  );
 }
 
 export function updateEventTicketType(
@@ -373,20 +386,17 @@ export function updateEventTicketType(
   current: EventTicketType | undefined,
   next: EventTicketType | undefined
 ): Promise<EventTicketTypesMap> {
-  const request = { eventId, ticketTypeId };
-  if (!next) {
-    return executeGlobalAppControllerFunction(
-      EndpointType.UPDATE_EVENT_TICKET_TYPE,
-      { ...request, action: "DELETE" },
-      { attachAuth: true }
-    );
-  }
-
-  // Only an intentional capacity change may replace the latest capacity.
-  const capacity = next.capacity === current?.capacity ? undefined : next.capacity;
+  const change = next
+    ? {
+        action: current ? "UPDATE" : "ADD",
+        name: next.name,
+        price: next.price,
+        capacity: next.capacity === current?.capacity ? undefined : next.capacity,
+      }
+    : { action: "DELETE" };
   return executeGlobalAppControllerFunction(
     EndpointType.UPDATE_EVENT_TICKET_TYPE,
-    { ...request, action: current ? "UPDATE" : "ADD", name: next.name, price: next.price, capacity },
+    { eventId, ticketTypeId, ...change },
     { attachAuth: true }
   );
 }
@@ -437,20 +447,5 @@ function validatePurchaserDetails(purchaser: Purchaser): void {
     // if (!isValidAustralianMobileNumber(attendeeObj.phone)) {
     //   throw new Error(`Attendee phone number is invalid - ${attendeeObj.phone}`);
     // }
-  }
-}
-
-export async function updateEventCapacityById(eventId: EventId, capacity: number): Promise<boolean> {
-  eventServiceLogger.info(`Updating event capacity for ${eventId} to ${capacity}`);
-  try {
-    await executeGlobalAppControllerFunction(
-      EndpointType.UPDATE_EVENT_TICKET_TYPE,
-      { eventId, action: "UPDATE", capacity },
-      { attachAuth: true }
-    );
-    return true;
-  } catch (error) {
-    eventServiceLogger.error(`Error updating event capacity for ${eventId}: ${error}`);
-    return false;
   }
 }
