@@ -7,17 +7,15 @@ import {
 import { useUser } from "@/components/utility/UserContext";
 import { EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
-import { FormId } from "@/interfaces/FormTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
-import { updateEventById } from "@/services/src/events/eventsService";
+import { updateEventTicketType } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
   applyCapacityChange,
   countSoldTicketsForType,
   createEventTicketType,
-  GENERAL_TICKET_TYPE_NAME,
   getSortedEventTicketTypes,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { centsToDollars, dollarsToCents, getEventPriceDisplay } from "@/utilities/priceUtils";
@@ -33,7 +31,7 @@ type EventHubTicketTypesEditorProps = {
   isActive: boolean;
   setEventTicketTypes: (types: EventTicketTypesMap | undefined) => void;
   setEventPromos?: (promos: EventPromosMap | undefined) => void;
-  /** When set (e.g. recurring templates), saves via this instead of updateEventById. */
+  /** When set (e.g. recurring templates), saves via this instead of updateEventTicketType. */
   onPersistTicketTypes?: (nextTypes: EventTicketTypesMap, nextPromos?: EventPromosMap) => Promise<void>;
   /** Hide form picker when forms are managed elsewhere (e.g. event hub Registration). */
   hideFormSelector?: boolean;
@@ -61,26 +59,22 @@ export function EventHubTicketTypesEditor({
   const editingType = editingId && eventTicketTypes ? eventTicketTypes[editingId] : undefined;
 
   const persistTicketTypes = async (
+    id: EventTicketTypeId,
     nextTypes: EventTicketTypesMap,
-    options?: { syncEventFormId?: boolean; formId?: FormId | null; nextPromos?: EventPromosMap }
+    nextPromos?: EventPromosMap
   ) => {
     setError(null);
     setSaving(true);
     try {
       if (onPersistTicketTypes) {
-        await onPersistTicketTypes(nextTypes, options?.nextPromos);
+        await onPersistTicketTypes(nextTypes, nextPromos);
+        setEventTicketTypes(nextTypes);
       } else {
-        await updateEventById(eventId, {
-          eventTicketTypes: nextTypes,
-          ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
-          ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
-        });
+        const savedTypes = await updateEventTicketType(eventId, id, eventTicketTypes?.[id], nextTypes[id]);
+        setEventTicketTypes(savedTypes);
         bustOrganiserEventsCache();
       }
-      setEventTicketTypes(nextTypes);
-      if (options?.nextPromos !== undefined) {
-        setEventPromos?.(options.nextPromos);
-      }
+      if (nextPromos !== undefined) setEventPromos?.(nextPromos);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save ticket types");
       throw e;
@@ -92,40 +86,18 @@ export function EventHubTicketTypesEditor({
   const handleSave = async (values: EventTicketTypeFormValues) => {
     const price = values.priceDollars <= 0 ? 0 : dollarsToCents(values.priceDollars);
     const current = eventTicketTypes ?? {};
-    const syncEventFormId = !hideFormSelector && values.name === GENERAL_TICKET_TYPE_NAME;
+    const { name, capacity, formId } = values;
 
     if (editingId && current[editingId]) {
       const existing = current[editingId];
-      const updatedType = applyCapacityChange(
-        {
-          ...existing,
-          name: values.name,
-          price,
-          formId: values.formId ?? existing.formId ?? null,
-        },
-        values.capacity
-      );
-      await persistTicketTypes(
-        {
-          ...current,
-          [editingId]: updatedType,
-        },
-        { syncEventFormId, formId: values.formId }
-      );
+      const updated = { ...existing, name, price, capacity, formId: formId ?? existing.formId ?? null };
+      if (onPersistTicketTypes) {
+        updated.vacancy = applyCapacityChange(existing, capacity).vacancy;
+      }
+      await persistTicketTypes(editingId, { ...current, [editingId]: updated });
     } else {
-      const eventTicketType = createEventTicketType({
-        name: values.name,
-        price,
-        capacity: values.capacity,
-        formId: values.formId,
-      });
-      await persistTicketTypes(
-        {
-          ...current,
-          [eventTicketType.id]: eventTicketType,
-        },
-        { syncEventFormId, formId: values.formId }
-      );
+      const ticket = createEventTicketType({ name, price, capacity, formId });
+      await persistTicketTypes(ticket.id, { ...current, [ticket.id]: ticket });
     }
     setDialogOpen(false);
     setEditingId(null);
@@ -153,7 +125,7 @@ export function EventHubTicketTypesEditor({
       nextPromos = remainingPromos;
     }
     try {
-      await persistTicketTypes(rest, { nextPromos });
+      await persistTicketTypes(id, rest, nextPromos);
     } catch {
       // persistTicketTypes sets the visible error state.
     }

@@ -51,6 +51,7 @@ public class EndpointTypeAuthLevelTest {
         EXPECTED_AUTH_LEVELS.put(EndpointType.GET_PRICE_QUOTE, AuthLevel.PUBLIC);
 
         // Require a verified Firebase ID token. Handlers additionally check ownership.
+        EXPECTED_AUTH_LEVELS.put(EndpointType.UPDATE_EVENT_TICKET_TYPE, AuthLevel.AUTHENTICATED);
         EXPECTED_AUTH_LEVELS.put(EndpointType.CREATE_EVENT, AuthLevel.AUTHENTICATED);
         EXPECTED_AUTH_LEVELS.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, AuthLevel.AUTHENTICATED);
         EXPECTED_AUTH_LEVELS.put(EndpointType.UPDATE_RECURRENCE_TEMPLATE, AuthLevel.AUTHENTICATED);
