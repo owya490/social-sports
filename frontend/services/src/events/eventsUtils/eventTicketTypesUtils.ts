@@ -190,59 +190,17 @@ export function syncEventAggregatesFromTicketTypes(eventTicketTypes: EventTicket
   };
 }
 
-export function calculateVacancy(current: Pick<EventTicketType, "capacity" | "vacancy">, newCapacity: number) {
+/** When increasing/decreasing capacity, preserve sold count via vacancy math. */
+export function applyCapacityChange(current: EventTicketType, newCapacity: number): EventTicketType {
   const sold = Math.max(0, current.capacity - current.vacancy);
   if (newCapacity < sold) {
     throw new Error(`Capacity cannot be lower than tickets already sold (${sold}).`);
   }
-  return newCapacity - sold;
-}
-
-export function applyCapacityChange(current: EventTicketType, newCapacity: number): EventTicketType {
-  return { ...current, capacity: newCapacity, vacancy: calculateVacancy(current, newCapacity) };
-}
-
-type TicketTypeFields = Pick<EventTicketType, "name" | "price" | "capacity" | "formId">;
-export type TicketTypeChanges = Partial<TicketTypeFields>;
-
-export type TicketTypeEdit =
-  | { action: "add"; id: EventTicketTypeId; fields: TicketTypeFields }
-  | { action: "update"; id: EventTicketTypeId; changes: TicketTypeChanges }
-  | { action: "delete"; id: EventTicketTypeId };
-
-export function applyTicketTypeEdit(types: EventTicketTypesMap, edit: TicketTypeEdit): EventTicketTypesMap {
-  const { id } = edit;
-  const current = types[id];
-  const updatedTypes = { ...types };
-
-  if (edit.action === "add") {
-    if (current) throw new Error("Ticket type already exists.");
-
-    updatedTypes[id] = { ...edit.fields, id, vacancy: edit.fields.capacity };
-    return updatedTypes;
-  }
-
-  if (!current) throw new Error("Ticket type no longer exists.");
-
-  if (edit.action === "delete") {
-    if (current.vacancy < current.capacity) {
-      throw new Error("Cannot delete a ticket type with bookings.");
-    }
-    if (Object.keys(types).length === 1) {
-      throw new Error("Events must have at least one ticket type.");
-    }
-
-    delete updatedTypes[id];
-    return updatedTypes;
-  }
-
-  const { capacity, ...otherChanges } = edit.changes;
-  let updatedTicket = current;
-  if (capacity !== undefined) {
-    updatedTicket = applyCapacityChange(current, capacity);
-  }
-  updatedTypes[id] = { ...updatedTicket, ...otherChanges };
-  return updatedTypes;
+  return {
+    ...current,
+    capacity: newCapacity,
+    vacancy: newCapacity - sold,
+  };
 }
 
 /**

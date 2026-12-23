@@ -11,7 +11,7 @@ import { Form, FormId, FormResponse, FormSection, FormSectionType } from "@/inte
 import { Order } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
-import { getEventById, updateEventById, updateEventTicketType } from "@/services/src/events/eventsService";
+import { getEventById, updateEventById } from "@/services/src/events/eventsService";
 import {
   getSortedEventTicketTypes,
   hasEventTicketTypes,
@@ -267,20 +267,23 @@ export function EventHubRegistration({
           throw new Error("Selected ticket type not found");
         }
 
+        const nextTypes = {
+          ...types,
+          [selectedTypeId]: { ...existing, formId: selectedFormId },
+        };
         const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
-        const savedTypes = await updateEventTicketType(
-          eventId,
-          { action: "update", id: selectedTypeId, changes: { formId: selectedFormId } },
-          syncEventFormId ? { formId: selectedFormId } : {}
-        );
+        await updateEventById(eventId, {
+          [`eventTicketTypes.${selectedTypeId}.formId`]: selectedFormId,
+          ...(syncEventFormId ? { formId: selectedFormId } : {}),
+        });
 
         const nextEventData: EventData = {
           ...eventData,
-          eventTicketTypes: savedTypes,
+          eventTicketTypes: nextTypes,
           ...(syncEventFormId ? { formId: selectedFormId } : {}),
         };
         setEventData(nextEventData);
-        setEventTicketTypes(savedTypes);
+        setEventTicketTypes(nextTypes);
         await loadFormAndResponses(
           resolveFormIdForTicketType(nextEventData, selectedTypeId),
           selectedTypeId,

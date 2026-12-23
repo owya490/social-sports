@@ -10,15 +10,12 @@ import { EventId } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
-import { RelatedEventFields, updateEventTicketType } from "@/services/src/events/eventsService";
+import { updateEventTicketType } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
-  applyTicketTypeEdit,
-  TicketTypeChanges,
-  TicketTypeEdit,
+  applyCapacityChange,
   countSoldTicketsForType,
-  createEventTicketTypeId,
-  GENERAL_TICKET_TYPE_NAME,
+  createEventTicketType,
   getSortedEventTicketTypes,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { centsToDollars, dollarsToCents, getEventPriceDisplay } from "@/utilities/priceUtils";
@@ -61,23 +58,23 @@ export function EventHubTicketTypesEditor({
   const canDeleteAnyTicketType = sortedTypes.length > 1;
   const editingType = editingId && eventTicketTypes ? eventTicketTypes[editingId] : undefined;
 
-  const persistTicketType = async (edit: TicketTypeEdit, relatedFields: RelatedEventFields = {}) => {
+  const persistTicketTypes = async (
+    id: EventTicketTypeId,
+    nextTypes: EventTicketTypesMap,
+    nextPromos?: EventPromosMap
+  ) => {
     setError(null);
     setSaving(true);
     try {
-      let savedTypes: EventTicketTypesMap;
       if (onPersistTicketTypes) {
-        savedTypes = applyTicketTypeEdit(eventTicketTypes ?? {}, edit);
-        await onPersistTicketTypes(savedTypes, relatedFields.eventPromos);
+        await onPersistTicketTypes(nextTypes, nextPromos);
+        setEventTicketTypes(nextTypes);
       } else {
-        savedTypes = await updateEventTicketType(eventId, edit, relatedFields);
+        const savedTypes = await updateEventTicketType(eventId, id, eventTicketTypes?.[id], nextTypes[id]);
+        setEventTicketTypes(savedTypes);
         bustOrganiserEventsCache();
       }
-
-      setEventTicketTypes(savedTypes);
-      if (relatedFields.eventPromos) {
-        setEventPromos?.(relatedFields.eventPromos);
-      }
+      if (nextPromos !== undefined) setEventPromos?.(nextPromos);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save ticket types");
       throw e;
@@ -88,26 +85,20 @@ export function EventHubTicketTypesEditor({
 
   const handleSave = async (values: EventTicketTypeFormValues) => {
     const price = values.priceDollars <= 0 ? 0 : dollarsToCents(values.priceDollars);
-    const { name, capacity } = values;
-    const formId = values.formId ?? null;
-    const relatedFields: RelatedEventFields = {};
-    if (!hideFormSelector && name === GENERAL_TICKET_TYPE_NAME) {
-      relatedFields.formId = formId;
-    }
+    const current = eventTicketTypes ?? {};
+    const { name, capacity, formId } = values;
 
-    if (editingType) {
-      const changes: TicketTypeChanges = { name, price };
-      // Omit unchanged capacity so a concurrent capacity edit survives a price or name change.
-      if (capacity !== editingType.capacity) changes.capacity = capacity;
-      if (!hideFormSelector) changes.formId = formId;
-
-      await persistTicketType({ action: "update", id: editingType.id, changes }, relatedFields);
+    if (editingId && current[editingId]) {
+      const existing = current[editingId];
+      const updated = { ...existing, name, price, capacity, formId: formId ?? existing.formId ?? null };
+      if (onPersistTicketTypes) {
+        updated.vacancy = applyCapacityChange(existing, capacity).vacancy;
+      }
+      await persistTicketTypes(editingId, { ...current, [editingId]: updated });
     } else {
-      const id = createEventTicketTypeId();
-      const fields = { name, price, capacity, formId };
-      await persistTicketType({ action: "add", id, fields }, relatedFields);
+      const ticket = createEventTicketType({ name, price, capacity, formId });
+      await persistTicketTypes(ticket.id, { ...current, [ticket.id]: ticket });
     }
-
     setDialogOpen(false);
     setEditingId(null);
   };
@@ -127,15 +118,16 @@ export function EventHubTicketTypesEditor({
     }
     const confirmed = window.confirm(`Delete ticket type "${eventTicketTypes[id].name}"? This cannot be undone.`);
     if (!confirmed) return;
-    const relatedFields: RelatedEventFields = {};
+    const { [id]: _removed, ...rest } = eventTicketTypes;
+    let nextPromos: EventPromosMap | undefined;
     if (eventPromos && id in eventPromos) {
       const { [id]: _removedPromo, ...remainingPromos } = eventPromos;
-      relatedFields.eventPromos = remainingPromos;
+      nextPromos = remainingPromos;
     }
     try {
-      await persistTicketType({ action: "delete", id }, relatedFields);
+      await persistTicketTypes(id, rest, nextPromos);
     } catch {
-      // persistTicketType sets the visible error state.
+      // persistTicketTypes sets the visible error state.
     }
   };
 

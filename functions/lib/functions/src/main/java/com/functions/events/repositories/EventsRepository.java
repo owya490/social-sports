@@ -91,6 +91,14 @@ public class EventsRepository {
         }
     }
 
+    public static DocumentSnapshot getEventSnapshot(String eventId, Transaction transaction) throws Exception {
+        return findEventDocumentSnapshot(eventId, Optional.of(transaction));
+    }
+
+    public static void updateEventByReference(DocumentReference ref, Map<String, Object> updates, Transaction transaction) {
+        transaction.update(ref, updates);
+    }
+
     private static DocumentSnapshot findEventDocumentSnapshot(String eventId, Optional<Transaction> transaction) throws Exception {
         Firestore db = FirebaseService.getFirestore();
         try {

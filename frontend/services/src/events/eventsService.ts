@@ -1,3 +1,4 @@
+import { EventTicketType, EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import {
   CreateEventResponse,
   EmptyEventData,
@@ -8,6 +9,7 @@ import {
   NewEventData,
   Purchaser,
 } from "@/interfaces/EventTypes";
+import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
   DocumentData,
   DocumentReference,
@@ -16,7 +18,6 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
-  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -33,6 +34,7 @@ import { EmptyPublicUserData, PublicUserData, UserId } from "@/interfaces/UserTy
 import { Logger } from "@/observability/logger";
 import { db } from "../firebase";
 import { FIREBASE_FUNCTIONS_CREATE_EVENT, getFirebaseFunctionByName } from "../firebaseFunctionsService";
+import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
 import { getPrivateUserById, getPublicUserById } from "../users/usersService";
 import { bustUserLocalStorageCache } from "../users/usersUtils/getUsersUtils";
 import { findEventMetadataDocRefByEventId } from "./eventsMetadata/eventsMetadataUtils/getEventsMetadataUtils";
@@ -45,14 +47,7 @@ import {
   tokenizeText,
 } from "./eventsUtils/commonEventsUtils";
 import { extractEventsMetadataFields, rateLimitCreateEvents } from "./eventsUtils/createEventsUtils";
-import {
-  applyGeneralAdmissionInventoryFields,
-  buildGeneralAdmissionInventoryUpdates,
-  calculateVacancy,
-  applyTicketTypeEdit,
-  TicketTypeEdit,
-  resolveGeneralAdmissionInventory,
-} from "./eventsUtils/eventTicketTypesUtils";
+import { applyGeneralAdmissionInventoryFields } from "./eventsUtils/eventTicketTypesUtils";
 import {
   bustEventsLocalStorageCache,
   findEventDoc,
@@ -372,28 +367,28 @@ export function updateEventFromDocRef(eventRef: DocumentReference<DocumentData>,
   return updateDoc(eventRef, updatedData);
 }
 
-export type RelatedEventFields = Partial<Pick<EventData, "formId" | "eventPromos">>;
-
-export async function updateEventTicketType(
+export function updateEventTicketType(
   eventId: EventId,
-  edit: TicketTypeEdit,
-  relatedFields: RelatedEventFields = {}
-) {
-  const ref = await findEventDocRef(eventId);
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref);
-    if (!snapshot.exists()) throw new Error(`Event not found at ${ref.path}`);
+  ticketTypeId: EventTicketTypeId,
+  current: EventTicketType | undefined,
+  next: EventTicketType | undefined
+): Promise<EventTicketTypesMap> {
+  const request = { eventId, ticketTypeId };
+  if (!next) {
+    return executeGlobalAppControllerFunction(
+      EndpointType.UPDATE_EVENT_TICKET_TYPE,
+      { ...request, action: "DELETE" },
+      { attachAuth: true }
+    );
+  }
 
-    const event = snapshot.data() as EventDataWithoutOrganiser;
-    const updatedTypes = applyTicketTypeEdit(event.eventTicketTypes ?? {}, edit);
-    const ticketPath = `eventTicketTypes.${edit.id}`;
-
-    transaction.update(ref, {
-      ...relatedFields,
-      [ticketPath]: edit.action === "delete" ? deleteField() : updatedTypes[edit.id],
-    });
-    return updatedTypes;
-  });
+  // Only an intentional capacity change may replace the latest capacity.
+  const capacity = next.capacity === current?.capacity ? undefined : next.capacity;
+  return executeGlobalAppControllerFunction(
+    EndpointType.UPDATE_EVENT_TICKET_TYPE,
+    { ...request, action: current ? "UPDATE" : "ADD", name: next.name, price: next.price, capacity },
+    { attachAuth: true }
+  );
 }
 
 export async function updateEventMetadataFromEventId(eventId: EventId, updatedData: Partial<EventMetadata>) {
@@ -448,15 +443,11 @@ function validatePurchaserDetails(purchaser: Purchaser): void {
 export async function updateEventCapacityById(eventId: EventId, capacity: number): Promise<boolean> {
   eventServiceLogger.info(`Updating event capacity for ${eventId} to ${capacity}`);
   try {
-    const ref = await findEventDocRef(eventId);
-    await runTransaction(db, async (transaction) => {
-      const snapshot = await transaction.get(ref);
-      if (!snapshot.exists()) throw new Error(`Event not found at ${ref.path}`);
-
-      const event = snapshot.data() as EventDataWithoutOrganiser;
-      const vacancy = calculateVacancy(resolveGeneralAdmissionInventory(event), capacity);
-      transaction.update(ref, buildGeneralAdmissionInventoryUpdates(event.eventTicketTypes, { capacity, vacancy }));
-    });
+    await executeGlobalAppControllerFunction(
+      EndpointType.UPDATE_EVENT_TICKET_TYPE,
+      { eventId, action: "UPDATE", capacity },
+      { attachAuth: true }
+    );
     return true;
   } catch (error) {
     eventServiceLogger.error(`Error updating event capacity for ${eventId}: ${error}`);
