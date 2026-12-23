@@ -94,6 +94,16 @@ current. Remove a line when its project ships or stops.
   [Confluence](https://owenyang.atlassian.net/wiki/spaces/SD/pages/623476739/MOGS+Recurring+Events+Rework).
   Keep it current, but get Brian's approval for each edit.
 
+## Production Checks
+
+- Oversold event or wrong vacancy: search the `socialsportsprod` logs for the
+  event ID with `gcloud logging read`, and compare the vacancy changes with the
+  code. Organiser hub edits go directly from the browser to Firestore, so the
+  function logs do not show them.
+- Use the Compass Digital Gmail account for `gcloud`, not a personal account.
+  Find it with `gcloud auth list` and pass it with `--account`. If it is not
+  there, ask the operator. Only read production data.
+
 ## Code Comments
 
 - Write comments only for non-obvious current constraints, intent, or tradeoffs that help a future reader understand why the code is structured that way.
