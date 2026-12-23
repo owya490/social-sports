@@ -9,7 +9,7 @@ import {
 } from "@/services/src/events/eventsService";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { getPublicUserById } from "@/services/src/users/usersService";
-import { DocumentData, DocumentReference, getDoc, runTransaction, updateDoc, writeBatch } from "firebase/firestore";
+import { DocumentData, DocumentReference, deleteField, getDoc, runTransaction, updateDoc, writeBatch } from "firebase/firestore";
 
 jest.mock("@/services/src/firebase", () => ({ db: {} }));
 jest.mock("@/observability/logger", () => ({
@@ -66,7 +66,7 @@ describe("event inventory updates", () => {
       await callback({ get, update: jest.fn() });
       return callback({ get, update });
     });
-    const saved = await updateEventTicketType(eventId, { id, changes: { capacity: 12 } });
+    const saved = await updateEventTicketType(eventId, { action: "update", id, changes: { capacity: 12 } });
 
     expect(get).toHaveBeenCalledWith(ref);
     expect(saved?.[id].vacancy).toBe(7);
@@ -78,18 +78,31 @@ describe("event inventory updates", () => {
   it("keeps the current capacity and vacancy when the organiser changes a form", async () => {
     const current = { ...ticket, capacity: 14, vacancy: 9 };
     get.mockResolvedValueOnce(snapshot({ eventTicketTypes: { [id]: current } }));
-    await updateEventTicketType(eventId, { id, changes: { formId: null } });
+    await updateEventTicketType(eventId, { action: "update", id, changes: { formId: null } });
     expect(update).toHaveBeenCalledWith(ref, { "eventTicketTypes.general": { ...current, formId: null } });
   });
 
   it("writes only the new ticket type", async () => {
-    const add = { ...ticket, id: "vip" as EventTicketTypeId, name: "VIP" };
-    await updateEventTicketType(eventId, { add });
-    expect(update).toHaveBeenCalledWith(ref, { "eventTicketTypes.vip": { ...add, vacancy: 10 } });
+    const vipId = "vip" as EventTicketTypeId;
+    const fields = { name: "VIP", price: 200, capacity: 4 };
+    await updateEventTicketType(eventId, { action: "add", id: vipId, fields });
+    expect(update).toHaveBeenCalledWith(ref, {
+      "eventTicketTypes.vip": { ...fields, id: vipId, vacancy: 4 },
+    });
+  });
+
+  it("deletes only the selected ticket type when it has no bookings", async () => {
+    const vipId = "vip" as EventTicketTypeId;
+    const vip = { ...ticket, id: vipId, name: "VIP", vacancy: ticket.capacity };
+    get.mockResolvedValueOnce(snapshot({ eventTicketTypes: { ...original, [vipId]: vip } }));
+
+    const saved = await updateEventTicketType(eventId, { action: "delete", id: vipId });
+    expect(saved).toEqual(original);
+    expect(update).toHaveBeenCalledWith(ref, { "eventTicketTypes.vip": deleteField() });
   });
 
   it("rejects deletion after a booking", async () => {
-    await expect(updateEventTicketType(eventId, { id, changes: null })).rejects.toThrow("bookings");
+    await expect(updateEventTicketType(eventId, { action: "delete", id })).rejects.toThrow("bookings");
     expect(update).not.toHaveBeenCalled();
   });
 

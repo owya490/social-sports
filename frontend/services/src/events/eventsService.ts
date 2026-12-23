@@ -368,14 +368,16 @@ export async function incrementEventAccessCountById(
   }
 }
 
-export async function updateEventFromDocRef(eventRef: DocumentReference<DocumentData>, updatedData: EventUpdate) {
+export function updateEventFromDocRef(eventRef: DocumentReference<DocumentData>, updatedData: EventUpdate) {
   return updateDoc(eventRef, updatedData);
 }
+
+export type RelatedEventFields = Partial<Pick<EventData, "formId" | "eventPromos">>;
 
 export async function updateEventTicketType(
   eventId: EventId,
   edit: TicketTypeEdit,
-  relatedFields: Partial<Pick<EventData, "formId" | "eventPromos">> = {}
+  relatedFields: RelatedEventFields = {}
 ) {
   const ref = await findEventDocRef(eventId);
   return runTransaction(db, async (transaction) => {
@@ -383,10 +385,14 @@ export async function updateEventTicketType(
     if (!snapshot.exists()) throw new Error(`Event not found at ${ref.path}`);
 
     const event = snapshot.data() as EventDataWithoutOrganiser;
-    const types = applyTicketTypeEdit(event.eventTicketTypes ?? {}, edit);
-    const id = "add" in edit ? edit.add.id : edit.id;
-    transaction.update(ref, { ...relatedFields, [`eventTicketTypes.${id}`]: types[id] ?? deleteField() });
-    return types;
+    const updatedTypes = applyTicketTypeEdit(event.eventTicketTypes ?? {}, edit);
+    const ticketPath = `eventTicketTypes.${edit.id}`;
+
+    transaction.update(ref, {
+      ...relatedFields,
+      [ticketPath]: edit.action === "delete" ? deleteField() : updatedTypes[edit.id],
+    });
+    return updatedTypes;
   });
 }
 

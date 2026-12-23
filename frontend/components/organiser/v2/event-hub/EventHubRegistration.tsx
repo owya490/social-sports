@@ -270,7 +270,7 @@ export function EventHubRegistration({
         const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
         const savedTypes = await updateEventTicketType(
           eventId,
-          { id: selectedTypeId, changes: { formId: selectedFormId } },
+          { action: "update", id: selectedTypeId, changes: { formId: selectedFormId } },
           syncEventFormId ? { formId: selectedFormId } : {}
         );
 
