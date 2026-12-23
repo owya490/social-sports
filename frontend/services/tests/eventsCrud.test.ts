@@ -1,10 +1,15 @@
 import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
-import { archiveAndDeleteEvent, updateEventById, updateEventCapacityById } from "@/services/src/events/eventsService";
+import {
+  archiveAndDeleteEvent,
+  updateEventById,
+  updateEventCapacityById,
+  updateEventTicketType,
+} from "@/services/src/events/eventsService";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { getPublicUserById } from "@/services/src/users/usersService";
-import { DocumentData, DocumentReference, getDoc, runTransaction, writeBatch } from "firebase/firestore";
+import { DocumentData, DocumentReference, getDoc, runTransaction, updateDoc, writeBatch } from "firebase/firestore";
 
 jest.mock("@/services/src/firebase", () => ({ db: {} }));
 jest.mock("@/observability/logger", () => ({
@@ -25,6 +30,7 @@ jest.mock("firebase/firestore", () => ({
   doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join("/") }),
   getDoc: jest.fn(),
   runTransaction: jest.fn(),
+  updateDoc: jest.fn(),
   writeBatch: jest.fn(),
   arrayRemove: (...values: unknown[]) => ({ arrayRemove: values }),
   arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
@@ -47,13 +53,20 @@ describe("event inventory updates", () => {
     (runTransaction as jest.Mock).mockImplementation((_db, callback) => callback({ get, update }));
   });
 
+  it("saves ordinary event fields without a transaction", async () => {
+    jest.mocked(runTransaction).mockClear();
+    await updateEventById(eventId, { paused: true });
+    expect(updateDoc).toHaveBeenCalledWith(ref, { paused: true });
+    expect(runTransaction).not.toHaveBeenCalled();
+  });
+
   it("uses the latest booking count when Firestore retries a capacity edit", async () => {
     get.mockResolvedValueOnce(snapshot({ eventTicketTypes: original }));
     (runTransaction as jest.Mock).mockImplementationOnce(async (_db, callback) => {
       await callback({ get, update: jest.fn() });
       return callback({ get, update });
     });
-    const saved = await updateEventById(eventId, {}, { id, changes: { capacity: 12 } });
+    const saved = await updateEventTicketType(eventId, { id, changes: { capacity: 12 } });
 
     expect(get).toHaveBeenCalledWith(ref);
     expect(saved?.[id].vacancy).toBe(7);
@@ -65,18 +78,18 @@ describe("event inventory updates", () => {
   it("keeps the current capacity and vacancy when the organiser changes a form", async () => {
     const current = { ...ticket, capacity: 14, vacancy: 9 };
     get.mockResolvedValueOnce(snapshot({ eventTicketTypes: { [id]: current } }));
-    await updateEventById(eventId, {}, { id, changes: { formId: null } });
+    await updateEventTicketType(eventId, { id, changes: { formId: null } });
     expect(update).toHaveBeenCalledWith(ref, { "eventTicketTypes.general": { ...current, formId: null } });
   });
 
   it("writes only the new ticket type", async () => {
     const add = { ...ticket, id: "vip" as EventTicketTypeId, name: "VIP" };
-    await updateEventById(eventId, {}, { add });
+    await updateEventTicketType(eventId, { add });
     expect(update).toHaveBeenCalledWith(ref, { "eventTicketTypes.vip": { ...add, vacancy: 10 } });
   });
 
   it("rejects deletion after a booking", async () => {
-    await expect(updateEventById(eventId, {}, { id, changes: null })).rejects.toThrow("bookings");
+    await expect(updateEventTicketType(eventId, { id, changes: null })).rejects.toThrow("bookings");
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -85,9 +98,9 @@ describe("event inventory updates", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("ignores stale vacancy on a legacy event", async () => {
+  it("calculates vacancy from current bookings on a legacy event", async () => {
     get.mockResolvedValueOnce(snapshot({ capacity: 10, vacancy: 5 }));
-    await updateEventById(eventId, { capacity: 12, vacancy: 10 });
+    await expect(updateEventCapacityById(eventId, 12)).resolves.toBe(true);
     expect(update).toHaveBeenCalledWith(ref, { capacity: 12, vacancy: 7 });
   });
 });

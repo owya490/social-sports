@@ -249,12 +249,10 @@ export async function getOrganiserEvents(userId: UserId): Promise<EventData[]> {
   }
 }
 
-export async function updateEventById(
-  eventId: EventId,
-  updatedData: Partial<EventData>,
-  edit?: TicketTypeEdit
-) {
-  return updateEventFromDocRef(await findEventDocRef(eventId), updatedData, edit);
+type EventUpdate = Partial<Omit<EventData, "eventTicketTypes" | "capacity" | "vacancy" | "price">>;
+
+export async function updateEventById(eventId: EventId, updatedData: EventUpdate) {
+  return updateEventFromDocRef(await findEventDocRef(eventId), updatedData);
 }
 
 export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<void> {
@@ -370,42 +368,26 @@ export async function incrementEventAccessCountById(
   }
 }
 
-export async function updateEventFromDocRef(
-  eventRef: DocumentReference<DocumentData, DocumentData>,
-  updatedData: Partial<EventData>,
-  edit?: TicketTypeEdit
+export async function updateEventFromDocRef(eventRef: DocumentReference<DocumentData>, updatedData: EventUpdate) {
+  return updateDoc(eventRef, updatedData);
+}
+
+export async function updateEventTicketType(
+  eventId: EventId,
+  edit: TicketTypeEdit,
+  relatedFields: Partial<Pick<EventData, "formId" | "eventPromos">> = {}
 ) {
-  try {
-    const { price, capacity, vacancy: _vacancy, eventTicketTypes, ...fields } = updatedData;
-    if (eventTicketTypes) throw new Error("Save one ticket type at a time.");
-    if (!edit && capacity === undefined && price === undefined) {
-      if (Object.keys(fields).length) await updateDoc(eventRef, fields);
-      return;
-    }
+  const ref = await findEventDocRef(eventId);
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error(`Event not found at ${ref.path}`);
 
-    return await runTransaction(db, async (transaction) => {
-      const snapshot = await transaction.get(eventRef);
-      if (!snapshot.exists()) {
-        throw new Error(`Event not found at ${eventRef.path}`);
-      }
-
-      const event = snapshot.data() as EventDataWithoutOrganiser;
-      if (edit) {
-        const types = applyTicketTypeEdit(event.eventTicketTypes ?? {}, edit);
-        const id = "add" in edit ? edit.add.id : edit.id;
-        transaction.update(eventRef, { ...fields, [`eventTicketTypes.${id}`]: types[id] ?? deleteField() });
-        return types;
-      }
-
-      const vacancy =
-        capacity === undefined ? undefined : calculateVacancy(resolveGeneralAdmissionInventory(event), capacity);
-      const inventory = buildGeneralAdmissionInventoryUpdates(event.eventTicketTypes, { price, capacity, vacancy });
-      transaction.update(eventRef, { ...fields, ...inventory });
-    });
-  } catch (error) {
-    eventServiceLogger.error(`Error updating event from document reference: ${error}`);
-    throw error;
-  }
+    const event = snapshot.data() as EventDataWithoutOrganiser;
+    const types = applyTicketTypeEdit(event.eventTicketTypes ?? {}, edit);
+    const id = "add" in edit ? edit.add.id : edit.id;
+    transaction.update(ref, { ...relatedFields, [`eventTicketTypes.${id}`]: types[id] ?? deleteField() });
+    return types;
+  });
 }
 
 export async function updateEventMetadataFromEventId(eventId: EventId, updatedData: Partial<EventMetadata>) {
@@ -460,7 +442,15 @@ function validatePurchaserDetails(purchaser: Purchaser): void {
 export async function updateEventCapacityById(eventId: EventId, capacity: number): Promise<boolean> {
   eventServiceLogger.info(`Updating event capacity for ${eventId} to ${capacity}`);
   try {
-    await updateEventById(eventId, { capacity });
+    const ref = await findEventDocRef(eventId);
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) throw new Error(`Event not found at ${ref.path}`);
+
+      const event = snapshot.data() as EventDataWithoutOrganiser;
+      const vacancy = calculateVacancy(resolveGeneralAdmissionInventory(event), capacity);
+      transaction.update(ref, buildGeneralAdmissionInventoryUpdates(event.eventTicketTypes, { capacity, vacancy }));
+    });
     return true;
   } catch (error) {
     eventServiceLogger.error(`Error updating event capacity for ${eventId}: ${error}`);

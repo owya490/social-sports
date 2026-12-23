@@ -11,7 +11,7 @@ import { Form, FormId, FormResponse, FormSection, FormSectionType } from "@/inte
 import { Order } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
-import { getEventById, updateEventById } from "@/services/src/events/eventsService";
+import { getEventById, updateEventById, updateEventTicketType } from "@/services/src/events/eventsService";
 import {
   getSortedEventTicketTypes,
   hasEventTicketTypes,
@@ -268,10 +268,10 @@ export function EventHubRegistration({
         }
 
         const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
-        const savedTypes = await updateEventById(
+        const savedTypes = await updateEventTicketType(
           eventId,
-          syncEventFormId ? { formId: selectedFormId } : {},
-          { id: selectedTypeId, changes: { formId: selectedFormId } }
+          { id: selectedTypeId, changes: { formId: selectedFormId } },
+          syncEventFormId ? { formId: selectedFormId } : {}
         );
 
         const nextEventData: EventData = {

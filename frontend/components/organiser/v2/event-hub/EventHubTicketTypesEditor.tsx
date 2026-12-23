@@ -11,7 +11,7 @@ import { FormId } from "@/interfaces/FormTypes";
 import { Order } from "@/interfaces/OrderTypes";
 import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
-import { updateEventById } from "@/services/src/events/eventsService";
+import { updateEventTicketType } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
 import {
   applyTicketTypeEdit,
@@ -34,7 +34,7 @@ type EventHubTicketTypesEditorProps = {
   isActive: boolean;
   setEventTicketTypes: (types: EventTicketTypesMap | undefined) => void;
   setEventPromos?: (promos: EventPromosMap | undefined) => void;
-  /** When set (e.g. recurring templates), saves via this instead of updateEventById. */
+  /** When set (e.g. recurring templates), saves via this instead of updateEventTicketType. */
   onPersistTicketTypes?: (nextTypes: EventTicketTypesMap, nextPromos?: EventPromosMap) => Promise<void>;
   /** Hide form picker when forms are managed elsewhere (e.g. event hub Registration). */
   hideFormSelector?: boolean;
@@ -73,14 +73,10 @@ export function EventHubTicketTypesEditor({
         await onPersistTicketTypes(nextTypes, options?.nextPromos);
         setEventTicketTypes(nextTypes);
       } else {
-        const savedTypes = await updateEventById(
-          eventId,
-          {
-            ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
-            ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
-          },
-          edit
-        );
+        const savedTypes = await updateEventTicketType(eventId, edit, {
+          ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
+          ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
+        });
         setEventTicketTypes(savedTypes);
         bustOrganiserEventsCache();
       }
