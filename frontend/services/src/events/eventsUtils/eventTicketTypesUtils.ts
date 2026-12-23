@@ -126,25 +126,6 @@ export function resolveCheckoutTicketTypeId(event: EventWithInventory): EventTic
   return general.id;
 }
 
-/** Prefer eventTicketTypes; fall back to top-level fields for legacy events. */
-export function resolveGeneralAdmissionInventory(event: EventWithInventory) {
-  const general = findGeneralAdmissionTicketType(event.eventTicketTypes);
-  if (general) {
-    return {
-      price: general.price,
-      capacity: general.capacity,
-      vacancy: general.vacancy,
-      typeId: general.id,
-    };
-  }
-  return {
-    price: event.price ?? 0,
-    capacity: event.capacity ?? 0,
-    vacancy: event.vacancy ?? 0,
-    typeId: null,
-  };
-}
-
 /**
  * Listing / fill-bar inventory for an event.
  * Ticket types are the source of truth; top-level price/capacity/vacancy are legacy-only.
@@ -190,17 +171,14 @@ export function syncEventAggregatesFromTicketTypes(eventTicketTypes: EventTicket
   };
 }
 
-/** When increasing/decreasing capacity, preserve sold count via vacancy math. */
-export function applyCapacityChange(current: EventTicketType, newCapacity: number): EventTicketType {
+function vacancyAfterCapacityChange(current: { capacity: number; vacancy: number }, capacity: number) {
   const sold = Math.max(0, current.capacity - current.vacancy);
-  if (newCapacity < sold) {
-    throw new Error(`Capacity cannot be lower than tickets already sold (${sold}).`);
-  }
-  return {
-    ...current,
-    capacity: newCapacity,
-    vacancy: newCapacity - sold,
-  };
+  if (capacity < sold) throw new Error(`Capacity cannot be lower than tickets already sold (${sold}).`);
+  return capacity - sold;
+}
+
+export function applyCapacityChange(current: EventTicketType, capacity: number): EventTicketType {
+  return { ...current, capacity, vacancy: vacancyAfterCapacityChange(current, capacity) };
 }
 
 /**
@@ -353,23 +331,33 @@ export function getAttachedFormIdsForEvent(event: EventWithInventory): FormId[] 
   return ids;
 }
 
-/** Firestore updates: nested when eventTicketTypes exists, otherwise top-level. */
 export function buildGeneralAdmissionInventoryUpdates(
-  eventTicketTypes: EventTicketTypesMap | null | undefined,
-  fields: InventoryFields
-): Record<string, number> {
-  const typeId = findGeneralAdmissionTicketType(eventTicketTypes)?.id ?? null;
-  const updates: Record<string, number> = {};
+  event: EventWithInventory,
+  { price, capacity }: Pick<InventoryFields, "price" | "capacity">
+) {
+  const types = event.eventTicketTypes ?? {};
+  if (price === undefined && capacity === undefined) return { updates: {}, inventory: {} };
 
-  for (const key of ["price", "capacity", "vacancy"] as const) {
-    const value = fields[key];
-    if (value === undefined) {
-      continue;
-    }
-    updates[typeId ? `eventTicketTypes.${typeId}.${key}` : key] = value;
+  const general = findGeneralAdmissionTicketType(types);
+  if (hasEventTicketTypes(event) && !general?.id) {
+    throw new Error("Select a ticket type to change price or capacity.");
   }
 
-  return updates;
+  const patch: InventoryFields = {};
+  if (price !== undefined) patch.price = price;
+  if (capacity !== undefined) {
+    patch.capacity = capacity;
+    patch.vacancy = vacancyAfterCapacityChange(general ?? resolveEventInventory(event), capacity);
+  }
+
+  // Only legacy events store inventory on the event itself.
+  if (!general) return { updates: patch, inventory: patch };
+  const updates: Record<string, number> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    updates[`eventTicketTypes.${general.id}.${key}`] = value;
+  }
+  const eventTicketTypes = { ...types, [general.id]: { ...general, ...patch } };
+  return { updates, inventory: { eventTicketTypes } };
 }
 
 /** In-memory merge for APIs that send full event objects (e.g. recurrence templates). */

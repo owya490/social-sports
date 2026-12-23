@@ -272,19 +272,14 @@ export function EventHubRegistration({
           [selectedTypeId]: { ...existing, formId: selectedFormId },
         };
         const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
-        const savedTypes = await updateEventById(eventId, {
+        const nextEventData = await updateEventById(eventId, {
           originalTicketTypes: types,
           eventTicketTypes: nextTypes,
           ...(syncEventFormId ? { formId: selectedFormId } : {}),
         });
 
-        const nextEventData: EventData = {
-          ...eventData,
-          eventTicketTypes: savedTypes,
-          ...(syncEventFormId ? { formId: selectedFormId } : {}),
-        };
         setEventData(nextEventData);
-        setEventTicketTypes(savedTypes);
+        setEventTicketTypes(nextEventData.eventTicketTypes);
         await loadFormAndResponses(
           resolveFormIdForTicketType(nextEventData, selectedTypeId),
           selectedTypeId,
@@ -294,8 +289,7 @@ export function EventHubRegistration({
         return;
       }
 
-      await updateEventById(eventId, { formId: selectedFormId });
-      setEventData((prev) => (prev ? { ...prev, formId: selectedFormId } : prev));
+      setEventData(await updateEventById(eventId, { formId: selectedFormId }));
 
       if (!selectedFormId) {
         setFormId(null);

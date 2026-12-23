@@ -67,16 +67,17 @@ export function EventHubTicketTypesEditor({
     setError(null);
     setSaving(true);
     try {
-      let savedTypes = nextTypes;
+      let savedTypes: EventTicketTypesMap | undefined = nextTypes;
       if (onPersistTicketTypes) {
         await onPersistTicketTypes(nextTypes, options?.nextPromos);
       } else {
-        savedTypes = await updateEventById(eventId, {
+        const saved = await updateEventById(eventId, {
           originalTicketTypes: eventTicketTypes ?? {},
           eventTicketTypes: nextTypes,
           ...(options?.syncEventFormId ? { formId: options.formId ?? null } : {}),
           ...(options?.nextPromos !== undefined ? { eventPromos: options.nextPromos } : {}),
         });
+        savedTypes = saved.eventTicketTypes;
         bustOrganiserEventsCache();
       }
       setEventTicketTypes(savedTypes);

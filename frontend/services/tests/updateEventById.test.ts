@@ -3,6 +3,9 @@ import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { runTransaction, updateDoc } from "firebase/firestore";
 import { updateEventById } from "../src/events/eventsService";
 
+jest.mock("../src/users/usersService", () => ({
+  getPublicUserById: jest.fn().mockResolvedValue({ userId: "host" }),
+}));
 jest.mock("../src/firebase", () => ({ db: {} }));
 jest.mock("../src/events/eventsUtils/commonEventsUtils", () => ({
   findEventDocRef: jest.fn().mockResolvedValue("event"),
@@ -23,7 +26,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   const get = jest.fn().mockResolvedValue({
     exists: () => true,
-    data: () => ({ eventTicketTypes: { [id]: { ...ticket, vacancy: 4 } } }),
+    data: () => ({ organiserId: "host", name: "Social", eventTicketTypes: { [id]: { ...ticket, vacancy: 4 } } }),
   });
   (runTransaction as jest.Mock).mockImplementation((_db, callback) => callback({ get, update }));
 });
@@ -31,14 +34,14 @@ beforeEach(() => {
 it("keeps four places after six bookings while the organiser edits the price", async () => {
   const eventTicketTypes = { [id]: { ...ticket, price: 600 } };
   const saved = await updateEventById(eventId, { originalTicketTypes: original, eventTicketTypes });
-  expect(saved).toEqual({ [id]: { ...ticket, price: 600, vacancy: 4 } });
-  expect(update).toHaveBeenCalledWith("event", { eventTicketTypes: saved });
+  expect(saved.eventTicketTypes).toEqual({ [id]: { ...ticket, price: 600, vacancy: 4 } });
+  expect(update).toHaveBeenCalledWith("event", { eventTicketTypes: saved.eventTicketTypes });
 });
 
 it("adds only the change in capacity to the current vacancy", async () => {
   const eventTicketTypes = { [id]: { ...ticket, capacity: 32 } };
   const saved = await updateEventById(eventId, { originalTicketTypes: original, eventTicketTypes });
-  expect(saved[id].vacancy).toBe(6);
+  expect(saved.eventTicketTypes?.[id].vacancy).toBe(6);
 });
 
 it("rejects capacity below the current booking count", async () => {
@@ -62,19 +65,28 @@ it("does not undo another organiser's capacity change", async () => {
 it("keeps current vacancy when removing a registration form", async () => {
   const next = { [id]: { ...ticket, formId: null } };
   const saved = await updateEventById(eventId, { originalTicketTypes: original, eventTicketTypes: next, formId: null });
-  expect(saved[id].vacancy).toBe(4);
-  expect(update).toHaveBeenCalledWith("event", { eventTicketTypes: saved, formId: null });
+  expect(saved.eventTicketTypes?.[id].vacancy).toBe(4);
+  expect(update).toHaveBeenCalledWith("event", { eventTicketTypes: saved.eventTicketTypes, formId: null });
 });
 
 it("updates event details without writing ticket counts", async () => {
-  await updateEventById(eventId, { paused: true });
+  const saved = await updateEventById(eventId, { paused: true });
+  expect(saved).toMatchObject({
+    eventId,
+    name: "Social",
+    organiser: { userId: "host" },
+    paused: true,
+    capacity: 30,
+    vacancy: 4,
+  });
   expect(runTransaction).toHaveBeenCalledTimes(1);
   expect(update).toHaveBeenCalledWith("event", { paused: true });
   expect(updateDoc).not.toHaveBeenCalled();
 });
 
 it("preserves bookings when changing general admission capacity", async () => {
-  await updateEventById(eventId, { capacity: 32 });
+  const saved = await updateEventById(eventId, { capacity: 32 });
+  expect(saved.eventTicketTypes?.[id]).toEqual({ ...ticket, capacity: 32, vacancy: 6 });
   expect(update).toHaveBeenCalledWith("event", {
     "eventTicketTypes.general.capacity": 32,
     "eventTicketTypes.general.vacancy": 6,
@@ -105,8 +117,8 @@ it("uses the latest vacancy when Firestore retries after a booking", async () =>
     eventTicketTypes: { [id]: { ...ticket, capacity: 32 } },
     name: "Friday social",
   });
-  expect(saved[id].vacancy).toBe(5);
-  expect(update).toHaveBeenLastCalledWith("event", { name: "Friday social", eventTicketTypes: saved });
+  expect(saved.eventTicketTypes?.[id].vacancy).toBe(5);
+  expect(update).toHaveBeenLastCalledWith("event", { name: "Friday social", eventTicketTypes: saved.eventTicketTypes });
 });
 
 describe("events with multiple ticket types and no General Admission", () => {
@@ -132,10 +144,11 @@ describe("events with multiple ticket types and no General Admission", () => {
   });
 
   it("uses each ticket type's current vacancy and ignores old event totals", async () => {
-    await updateEventById(eventId, {
+    const saved = await updateEventById(eventId, {
       originalTicketTypes: types,
       eventTicketTypes: { ...types, [id]: { ...types[id], capacity: 32 } },
     });
+    expect(saved).toMatchObject({ capacity: 62, vacancy: 7 });
     expect(update).toHaveBeenCalledWith("event", {
       eventTicketTypes: {
         [id]: { ...types[id], capacity: 32, vacancy: 6 },
@@ -148,4 +161,16 @@ describe("events with multiple ticket types and no General Admission", () => {
     await expect(updateEventById(eventId, { capacity: 32 })).rejects.toThrow("Select a ticket type");
     expect(update).not.toHaveBeenCalled();
   });
+});
+
+it("preserves bookings for legacy events without ticket types", async () => {
+  const get = jest.fn().mockResolvedValue({
+    exists: () => true,
+    data: () => ({ capacity: 30, vacancy: 4 }),
+  });
+  (runTransaction as jest.Mock).mockImplementationOnce((_db, callback) => callback({ get, update }));
+
+  const saved = await updateEventById(eventId, { capacity: 32 });
+  expect(saved).toMatchObject({ eventId, capacity: 32, vacancy: 6 });
+  expect(update).toHaveBeenCalledWith("event", { capacity: 32, vacancy: 6 });
 });

@@ -47,8 +47,6 @@ import {
   applyCapacityChange,
   applyGeneralAdmissionInventoryFields,
   buildGeneralAdmissionInventoryUpdates,
-  hasEventTicketTypes,
-  resolveGeneralAdmissionInventory,
 } from "./eventsUtils/eventTicketTypesUtils";
 import {
   bustEventsLocalStorageCache,
@@ -281,55 +279,35 @@ function mergeTicketTypes(
   return saved;
 }
 
-type TicketTypeUpdate = Partial<EventData> & {
-  eventTicketTypes: EventTicketTypesMap;
-  originalTicketTypes: EventTicketTypesMap;
-};
-
-export function updateEventById(eventId: EventId, changes: TicketTypeUpdate): Promise<EventTicketTypesMap>;
-export function updateEventById(eventId: EventId, changes: Partial<EventData>): Promise<void>;
 export async function updateEventById(
   eventId: EventId,
-  changes: Partial<EventData> & { originalTicketTypes?: EventTicketTypesMap }
-): Promise<EventTicketTypesMap | void> {
-  const ref = await findEventDocRef(eventId);
+  changes: Partial<NewEventData> & { originalTicketTypes?: EventTicketTypesMap }
+): Promise<EventData> {
   const { eventTicketTypes, originalTicketTypes, price, capacity, vacancy, ...fields } = changes;
   if (vacancy !== undefined) throw new Error("Change capacity to adjust ticket availability.");
+  if (eventTicketTypes && (price !== undefined || capacity !== undefined)) {
+    throw new Error("Set price and capacity on each ticket type.");
+  }
 
+  const ref = await findEventDocRef(eventId);
   return runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error(`Event with id '${eventId}' not found.`);
     const event = snapshot.data() as EventDataWithoutOrganiser;
 
+    const organiser = await getPublicUserById(event.organiserId, true, false, transaction);
+    const updated = { ...EmptyEventData, ...event, ...fields, eventId, organiser };
+
     if (eventTicketTypes) {
       if (!originalTicketTypes) throw new Error("Reload the event before editing ticket types.");
-      if (price !== undefined || capacity !== undefined) {
-        throw new Error("Set price and capacity on each ticket type.");
-      }
       const saved = mergeTicketTypes(event.eventTicketTypes ?? {}, originalTicketTypes, eventTicketTypes);
       transaction.update(ref, { ...fields, eventTicketTypes: saved });
-      return saved;
+      return applyGeneralAdmissionInventoryFields({ ...updated, eventTicketTypes: saved });
     }
 
-    if (capacity === undefined && price === undefined) {
-      transaction.update(ref, fields);
-      return;
-    }
-
-    const current = resolveGeneralAdmissionInventory(event);
-    if (hasEventTicketTypes(event) && !current.typeId) {
-      throw new Error("Select a ticket type to change price or capacity.");
-    }
-    const sold = current.capacity - current.vacancy;
-    if (capacity !== undefined && capacity < sold) {
-      throw new Error("Capacity cannot be lower than tickets already sold.");
-    }
-    const inventory = buildGeneralAdmissionInventoryUpdates(event.eventTicketTypes, {
-      price,
-      capacity,
-      vacancy: capacity === undefined ? undefined : capacity - sold,
-    });
-    transaction.update(ref, { ...fields, ...inventory });
+    const { updates, inventory } = buildGeneralAdmissionInventoryUpdates(event, { price, capacity });
+    transaction.update(ref, { ...fields, ...updates });
+    return applyGeneralAdmissionInventoryFields({ ...updated, ...inventory });
   });
 }
 
