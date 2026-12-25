@@ -166,7 +166,8 @@ public class RecurrenceInvariantCheckConversionTest {
         Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN, CUTOVER_DATE));
 
         assertEquals(SeriesState.CONVERTED, report.series().get("weekly").state());
-        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "eventData.endDate is missing")),
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "eventData.endDate is missing",
+                "Base event end is missing")),
                 report.series().get("weekly").violations());
     }
 
@@ -190,7 +191,8 @@ public class RecurrenceInvariantCheckConversionTest {
         Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN, CUTOVER_DATE));
 
         List<Violation> badTimes = List.of(new Violation(Rule.SCHEDULE_VALID, null,
-                "eventData needs startDate <= endDate and registrationDeadline <= endDate"));
+                "eventData needs startDate <= endDate and registrationDeadline <= endDate",
+                "Base event ends before it starts, or registration closes after it ends"));
         assertEquals(badTimes, report.series().get("late-deadline").violations());
         assertEquals(badTimes, report.series().get("early-end").violations());
         assertEquals(List.of(), report.series().get("zero-length").violations());

@@ -102,7 +102,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.extraPastRecurrences.put("2027-02-29 19:00:00 GMT+11", "event-2");
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                "pastRecurrences[2027-02-29 19:00:00 GMT+11] is event-2, expected absent")),
+                "pastRecurrences[2027-02-29 19:00:00 GMT+11] is event-2, expected absent",
+                "Legacy pastRecurrences differs from the date map")),
                 violations(check(fixture)));
     }
 
@@ -121,11 +122,12 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(List.of(
                 new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
-                        "event deleted-event is in DeletedEvents, so the date must be cancelled"),
+                        "event deleted-event is in DeletedEvents, so the date must be cancelled",
+                        "Created date points to a deleted session"),
                 new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-28",
-                        "event missing-event is in neither Events nor DeletedEvents"),
+                        "event missing-event is in neither Events nor DeletedEvents", "Session is missing"),
                 new Violation(Rule.CREATED_DATE_HAS_SESSION, "2027-01-04",
-                        "event event-without-metadata has no EventsMetadata")), violations);
+                        "event event-without-metadata has no EventsMetadata", "Session metadata is missing")), violations);
     }
 
     @Test
@@ -148,7 +150,8 @@ public class RecurrenceInvariantCheckTest {
         Fixture fixture = new Fixture().cancelled("2026-12-21", "event-1").live("event-1", "2026-12-21T08:00:00Z");
 
         assertEquals(List.of(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
-                "cancelled date still has live event event-1")), violations(check(fixture)));
+                "cancelled date still has live event event-1", "Cancelled date points to a live session")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -158,7 +161,7 @@ public class RecurrenceInvariantCheckTest {
                 .backlinked("event-9", "2026-12-28T08:00:00Z", "2026-12-28");
 
         assertTrue(violations(check(fixture)).contains(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-28",
-                "session event-9 of this series is not in its map")));
+                "session event-9 of this series is not in its map", "Date map is missing the session")));
     }
 
     @Test
@@ -177,10 +180,11 @@ public class RecurrenceInvariantCheckTest {
         Report report = RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW, CUTOVER_DATE));
 
         Violation shared = new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-21",
-                "event shared is named by multiple series: [series-1, series-2]");
+                "event shared is named by multiple series: [series-1, series-2]", "More than one series claims the session");
         assertEquals(List.of(shared), report.series().get(SERIES).violations());
         assertEquals(List.of(shared, new Violation(Rule.CREATED_DATE_HAS_SESSION, "2026-12-28",
-                "event foreign links back to series series-3")), report.series().get("series-2").violations());
+                "event foreign links back to series series-3", "Session points to a different series")),
+                report.series().get("series-2").violations());
     }
 
     @Test
@@ -258,7 +262,7 @@ public class RecurrenceInvariantCheckTest {
                 Instant.parse("2027-04-12T09:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.CREATED_DATE_HAS_SESSION, "2027-04-12",
-                        "event event-1 is missing its recurrence backlink")),
+                        "event event-1 is missing its recurrence backlink", "Session has no recurrence backlink")),
                 violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
                         Context.afterCronRun(NOW, CUTOVER_DATE, List.of(record)))));
     }
@@ -269,7 +273,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2027-01-04T08:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has 2027-01-04T08:00:00Z, which the date map does not allow")),
+                        "allRecurrences has 2027-01-04T08:00:00Z, which the date map does not allow",
+                        "Legacy allRecurrences has an extra session start")),
                 violations(check(fixture)));
     }
 
@@ -281,9 +286,11 @@ public class RecurrenceInvariantCheckTest {
         fixture.oldCreateDaysBefore = 7;
 
         assertEquals(List.of(
-                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.recurrenceEnabled is missing"),
-                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is 7, expected 6"),
-                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing")),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.recurrenceEnabled is missing",
+                        "Legacy recurrenceEnabled is missing"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is 7, expected 6",
+                        "Legacy createDaysBefore differs from the schedule"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing", "Legacy allRecurrences is missing")),
                 violations(check(fixture)));
 
         fixture.missingAllRecurrences = false;
@@ -291,9 +298,11 @@ public class RecurrenceInvariantCheckTest {
         fixture.extraAllRecurrences.add(null);
         fixture.recurrenceEnabled = true;
         fixture.oldCreateDaysBefore = null;
-        Violation nullEntry = new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences has a null entry");
+        Violation nullEntry = new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences has a null entry",
+                "Legacy allRecurrences has a null entry");
         assertEquals(List.of(
-                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is null, expected 6"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.createDaysBefore is null, expected 6",
+                        "Legacy createDaysBefore differs from the schedule"),
                 nullEntry, nullEntry), violations(check(fixture)));
     }
 
@@ -303,7 +312,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.dropProjectedPastRecurrences = true;
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "pastRecurrences[2026-12-21 19:00:00 GMT+11] is absent, expected event-1")),
+                        "pastRecurrences[2026-12-21 19:00:00 GMT+11] is absent, expected event-1",
+                        "Legacy pastRecurrences differs from the date map")),
                 violations(check(fixture)));
     }
 
@@ -314,7 +324,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.extraPastRecurrences.put("2026-12-28 19:00:00 GMT+11", null);
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "pastRecurrences[2026-12-28 19:00:00 GMT+11] is null, expected absent")),
+                        "pastRecurrences[2026-12-28 19:00:00 GMT+11] is null, expected absent",
+                        "Legacy pastRecurrences differs from the date map")),
                 violations(check(fixture)));
     }
 
@@ -336,7 +347,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.extraAllRecurrences.add(Timestamp.parseTimestamp("2026-12-18T13:00:00Z"));
 
         assertEquals(List.of(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                "allRecurrences has 2026-12-18T13:00:00Z, which the date map does not allow")),
+                "allRecurrences has 2026-12-18T13:00:00Z, which the date map does not allow",
+                "Legacy allRecurrences has an extra session start")),
                 violations(check(fixture)));
         assertEquals(List.of(), violations(RecurrenceInvariantCheck.check(fixture.snapshot(),
                 Context.afterCronRun(NOW, CUTOVER_DATE, List.of()))));
@@ -352,7 +364,8 @@ public class RecurrenceInvariantCheckTest {
                 .link("link-1", "event-2");
 
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                "link link-1 opens event-2, expected one of [event-1]")), violations(check(fixture)));
+                "link link-1 opens event-2, expected one of [event-1]", "Link points to the wrong session")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -380,7 +393,8 @@ public class RecurrenceInvariantCheckTest {
         fixture.links.add(new CustomLink("organiser-2", "link-1", SERIES, "event-1"));
 
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                "link link-1 belongs to a different organiser")), violations(check(fixture)));
+                "link link-1 belongs to a different organiser", "Link belongs to a different organiser")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -395,8 +409,9 @@ public class RecurrenceInvariantCheckTest {
         fixture.metadata.add("event-1");
 
         assertEquals(List.of(
-                new Violation(Rule.CUSTOM_LINK_TARGET, "2026-12-21", "session start is missing"),
-                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 opens null, expected one of [event-1, event-2]")),
+                new Violation(Rule.CUSTOM_LINK_TARGET, "2026-12-21", "session start is missing", "Session start is missing"),
+                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 opens null, expected one of [event-1, event-2]",
+                        "Link points to the wrong session")),
                 violations(check(fixture)));
     }
 
@@ -428,7 +443,8 @@ public class RecurrenceInvariantCheckTest {
                 .link("link-2", "event-1");
 
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                "link link-2 opens event-1, expected one of [event-2]")), violations(check(fixture)));
+                "link link-2 opens event-1, expected one of [event-2]", "Link points to the wrong session")),
+                violations(check(fixture)));
     }
 
     @Test
@@ -468,7 +484,8 @@ public class RecurrenceInvariantCheckTest {
         Report beforeRelease = RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(NOW, CUTOVER_DATE));
 
         assertEquals(List.of(new Violation(Rule.ONE_PATH_OR_HELD, null,
-                "series is neither converted nor held after a cron run")), violations(afterCron));
+                "series is neither converted nor held after a cron run",
+                "Cron left the series unconverted and did not hold it")), violations(afterCron));
         assertEquals(SeriesState.NOT_CONVERTED, beforeRelease.series().get(SERIES).state());
         assertTrue(beforeRelease.isClean());
     }
@@ -478,7 +495,8 @@ public class RecurrenceInvariantCheckTest {
         Fixture fixture = new Fixture().scheduled("2026-12-28").secondCopy(StoragePath.INACTIVE_PUBLIC);
 
         assertEquals(List.of(new Violation(Rule.ONE_PATH_OR_HELD, null,
-                        "converted series has 2 copies: [ACTIVE_PUBLIC, INACTIVE_PUBLIC]")),
+                        "converted series has 2 copies: [ACTIVE_PUBLIC, INACTIVE_PUBLIC]",
+                        "Converted series has more than one copy")),
                 violations(check(fixture)));
     }
 
@@ -491,7 +509,8 @@ public class RecurrenceInvariantCheckTest {
 
         assertEquals(SeriesState.MISSING, report.series().get("gone").state());
         assertEquals(List.of(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                "link link-1 names a series that does not exist")), report.series().get("gone").violations());
+                "link link-1 names a series that does not exist", "Link names a missing series")),
+                report.series().get("gone").violations());
     }
 
     @Test
@@ -501,9 +520,11 @@ public class RecurrenceInvariantCheckTest {
         fixture.links.add(new CustomLink("organiser-2", "link-1", SERIES, "event-1"));
 
         assertEquals(List.of(
-                new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: Sydney"),
-                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing"),
-                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 belongs to a different organiser")),
+                new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: Sydney",
+                        "Schedule time zone is invalid"),
+                new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing", "Legacy allRecurrences is missing"),
+                new Violation(Rule.CUSTOM_LINK_TARGET, null, "link link-1 belongs to a different organiser",
+                        "Link belongs to a different organiser")),
                 violations(check(fixture)));
     }
 
@@ -512,7 +533,8 @@ public class RecurrenceInvariantCheckTest {
         Fixture fixture = new Fixture().scheduled("2026-12-28");
         fixture.version = null;
 
-        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "version is missing")),
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null,
+                    "version is missing", "Schedule version is missing")),
                 violations(check(fixture)));
     }
 
@@ -523,7 +545,8 @@ public class RecurrenceInvariantCheckTest {
                 RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build());
 
         assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null,
-                        "date 0000-01-01 starts outside the Firestore Timestamp range")),
+                        "date 0000-01-01 starts outside the Firestore Timestamp range",
+                        "Session start is outside the Firestore timestamp range")),
                 violations(RecurrenceInvariantCheck.check(snapshot, Context.anyTime(NOW, CUTOVER_DATE))));
     }
 
@@ -534,13 +557,16 @@ public class RecurrenceInvariantCheckTest {
             fixture.startTime = "19:00:30";
 
             assertEquals(List.of(
-                    new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: " + zone),
-                    new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 19:00:30")),
+                    new Violation(Rule.SCHEDULE_VALID, null, "timeZone is not an IANA zone: " + zone,
+                            "Schedule time zone is invalid"),
+                    new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 19:00:30",
+                            "Schedule start time is invalid")),
                     violations(check(fixture)));
         }
         Fixture fixture = new Fixture();
         fixture.startTime = "24:00";
-        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 24:00")),
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "startTime is not HH:mm: 24:00",
+                "Schedule start time is invalid")),
                 violations(check(fixture)));
     }
 

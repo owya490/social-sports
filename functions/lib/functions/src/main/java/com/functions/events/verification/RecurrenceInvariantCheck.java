@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
@@ -96,7 +97,12 @@ public final class RecurrenceInvariantCheck {
         MISSING
     }
 
-    public record Violation(Rule rule, @Nullable String date, String detail) {
+    /** @param reportDetail fixed text for reports that cannot include values from stored data */
+    public record Violation(Rule rule, @Nullable String date, String detail,
+            @JsonIgnore @Nullable String reportDetail) {
+        public Violation(Rule rule, @Nullable String date, String detail) {
+            this(rule, date, detail, null);
+        }
     }
 
     public record SeriesResult(String seriesId, List<StoragePath> paths, SeriesState state,
@@ -206,7 +212,8 @@ public final class RecurrenceInvariantCheck {
             List<Violation> violations = new ArrayList<>();
             for (CustomLink link : linksBySeries.getOrDefault(seriesId, List.of())) {
                 violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                        "link " + link.linkId() + " names a series that does not exist"));
+                        "link " + link.linkId() + " names a series that does not exist",
+                        "Link names a missing series"));
             }
             checkCreationRecords(snapshot, creationRecords.getOrDefault(seriesId, List.of()), null, violations);
             if (!violations.isEmpty()) {
@@ -289,15 +296,16 @@ public final class RecurrenceInvariantCheck {
         }
         if (input.copies().size() > 1) {
             violations.add(new Violation(Rule.ONE_PATH_OR_HELD, null,
-                    "converted series has " + input.copies().size() + " copies: " + paths));
+                    "converted series has " + input.copies().size() + " copies: " + paths,
+                    "Converted series has more than one copy"));
         }
 
         checkEventOwnership(snapshot, input, ownersByEventId, violations);
         RecurrenceSchedule schedule = converted.schedule();
         RecurrenceTemplate template = converted.template();
         NewEventData eventData = template.getEventData();
-        List<String> invalid = validate(schedule, template);
-        invalid.forEach(detail -> violations.add(new Violation(Rule.SCHEDULE_VALID, null, detail)));
+        List<Violation> invalid = validate(schedule, template);
+        violations.addAll(invalid);
         checkOldFieldInputs(schedule, template.getRecurrenceData(), violations);
         if (eventData != null) {
             checkCustomLinkOwners(input.links(), eventData.getOrganiserId(), violations);
@@ -334,7 +342,7 @@ public final class RecurrenceInvariantCheck {
         } catch (RuntimeException e) {
             return new SeriesResult(input.seriesId(), paths, SeriesState.NOT_CONVERTED, null, null,
                     List.of(new Violation(Rule.SCHEDULE_VALID, null,
-                            "conversion failed: " + e)));
+                            "conversion failed: " + e, "Series conversion failed")));
         }
         if (result.isHeld()) {
             return new SeriesResult(input.seriesId(), paths, SeriesState.HELD, result.holdReason(),
@@ -342,7 +350,8 @@ public final class RecurrenceInvariantCheck {
         }
         List<Violation> violations = context.afterCronRun()
                 ? List.of(new Violation(Rule.ONE_PATH_OR_HELD, null,
-                        "series is neither converted nor held after a cron run"))
+                        "series is neither converted nor held after a cron run",
+                        "Cron left the series unconverted and did not hold it"))
                 : List.of();
         return new SeriesResult(input.seriesId(), paths, SeriesState.NOT_CONVERTED, null, null, violations);
     }
@@ -373,12 +382,13 @@ public final class RecurrenceInvariantCheck {
         return locations;
     }
 
-    private static List<String> validate(RecurrenceSchedule schedule, RecurrenceTemplate template) {
-        List<String> problems = new ArrayList<>();
+    private static List<Violation> validate(RecurrenceSchedule schedule, RecurrenceTemplate template) {
+        List<Violation> problems = new ArrayList<>();
         String timeZone = schedule.getTimeZone();
         boolean validTimeZone = timeZone != null && REGION_TIME_ZONES.contains(timeZone);
         if (!validTimeZone) {
-            problems.add("timeZone is not an IANA zone: " + timeZone);
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "timeZone is not an IANA zone: " + timeZone, "Schedule time zone is invalid"));
         }
         String startTime = String.valueOf(schedule.getStartTime());
         boolean validStartTime = START_TIME_FORMAT.matcher(startTime).matches();
@@ -388,50 +398,64 @@ public final class RecurrenceInvariantCheck {
             validStartTime = false;
         }
         if (!validStartTime) {
-            problems.add("startTime is not HH:mm: " + startTime);
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "startTime is not HH:mm: " + startTime, "Schedule start time is invalid"));
         }
         if (schedule.getCreateDaysBefore() == null || schedule.getCreateDaysBefore() < 0) {
-            problems.add("createDaysBefore is missing or negative: " + schedule.getCreateDaysBefore());
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "createDaysBefore is missing or negative: " + schedule.getCreateDaysBefore(),
+                    "Schedule createDaysBefore is missing or negative"));
         }
         if (schedule.getVersion() == null) {
-            problems.add("version is missing");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "version is missing", "Schedule version is missing"));
         }
         if (schedule.getDates() == null) {
-            problems.add("dates is missing");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null, "dates is missing", "Date map is missing"));
         } else {
             for (Map.Entry<String, RecurrenceDate> entry : new TreeMap<>(schedule.getDates()).entrySet()) {
                 String key = entry.getKey();
                 if (!isDateKey(key)) {
-                    problems.add("date key is not YYYY-MM-DD: " + key);
+                    problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                            "date key is not YYYY-MM-DD: " + key, "Date key is invalid"));
                 } else if (validTimeZone && validStartTime) {
                     try {
                         Instant start = RecurrenceScheduleTimes.startInstant(schedule, LocalDate.parse(key));
                         RecurrenceScheduleTimes.toTimestamp(start);
                     } catch (DateTimeException | IllegalArgumentException e) {
-                        problems.add("date " + key + " starts outside the Firestore Timestamp range");
+                        problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                                "date " + key + " starts outside the Firestore Timestamp range",
+                                "Session start is outside the Firestore timestamp range"));
                     }
                 }
                 if (entry.getValue() == null || entry.getValue().getStatus() == null) {
-                    problems.add("date " + key + " has no status");
+                    problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                            "date " + key + " has no status", "Date status is missing"));
                 }
             }
         }
         NewEventData eventData = template.getEventData();
         if (eventData == null || eventData.getStartDate() == null || eventData.getRegistrationDeadline() == null) {
-            problems.add("eventData.startDate or eventData.registrationDeadline is missing");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "eventData.startDate or eventData.registrationDeadline is missing",
+                    "Base event start or registration deadline is missing"));
         }
         if (eventData != null && eventData.getEndDate() == null) {
-            problems.add("eventData.endDate is missing");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "eventData.endDate is missing", "Base event end is missing"));
         }
         // RecurrenceSeriesRepository rejects a write that breaks this order, so the cron could never convert the series.
         if (eventData != null && eventData.getStartDate() != null && eventData.getEndDate() != null
                 && eventData.getRegistrationDeadline() != null
                 && (eventData.getEndDate().compareTo(eventData.getStartDate()) < 0
                         || eventData.getRegistrationDeadline().compareTo(eventData.getEndDate()) > 0)) {
-            problems.add("eventData needs startDate <= endDate and registrationDeadline <= endDate");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "eventData needs startDate <= endDate and registrationDeadline <= endDate",
+                    "Base event ends before it starts, or registration closes after it ends"));
         }
         if (template.getRecurrenceData() == null) {
-            problems.add("recurrenceData is missing");
+            problems.add(new Violation(Rule.SCHEDULE_VALID, null,
+                    "recurrenceData is missing", "Series recurrence data is missing"));
         }
         return problems;
     }
@@ -489,7 +513,7 @@ public final class RecurrenceInvariantCheck {
                 String otherDate = dateByEventId.putIfAbsent(eventId, date);
                 if (otherDate != null) {
                     violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                            "event " + eventId + " is also on " + otherDate));
+                            "event " + eventId + " is also on " + otherDate, "Two dates point to the same session"));
                 }
             }
             boolean live = eventId != null && snapshot.liveEvents().containsKey(eventId);
@@ -498,34 +522,36 @@ public final class RecurrenceInvariantCheck {
                 case CREATED -> {
                     if (eventId == null) {
                         violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                "created date has no event ID"));
+                                "created date has no event ID", "Created date has no session ID"));
                     } else if (live) {
                         if (!snapshot.eventsMetadataIds().contains(eventId)) {
                             violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                    "event " + eventId + " has no EventsMetadata"));
+                                    "event " + eventId + " has no EventsMetadata", "Session metadata is missing"));
                         }
                     } else if (deleted) {
                         // An old browser tab can still delete a session without touching the map; the
                         // next cron run marks the date cancelled.
                         if (afterCronRun) {
                             violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                    "event " + eventId + " is in DeletedEvents, so the date must be cancelled"));
+                                    "event " + eventId + " is in DeletedEvents, so the date must be cancelled",
+                                    "Created date points to a deleted session"));
                         }
                     } else {
                         violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                "event " + eventId + " is in neither Events nor DeletedEvents"));
+                                "event " + eventId + " is in neither Events nor DeletedEvents", "Session is missing"));
                     }
                 }
                 case CANCELLED -> {
                     if (live) {
                         violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                "cancelled date still has live event " + eventId));
+                                "cancelled date still has live event " + eventId,
+                                "Cancelled date points to a live session"));
                     }
                 }
                 case SCHEDULED -> {
                     if (eventId != null) {
                         violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                                "scheduled date has event " + eventId));
+                                "scheduled date has event " + eventId, "Scheduled date has a session ID"));
                     }
                 }
             }
@@ -535,7 +561,8 @@ public final class RecurrenceInvariantCheck {
                     ? null : schedule.getDates().get(session.recurrenceDate());
             if (recurrenceDate == null || !session.eventId().equals(recurrenceDate.getEventId())) {
                 violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, session.recurrenceDate(),
-                        "session " + session.eventId() + " of this series is not in its map"));
+                        "session " + session.eventId() + " of this series is not in its map",
+                        "Date map is missing the session"));
             }
         }
     }
@@ -555,13 +582,15 @@ public final class RecurrenceInvariantCheck {
                 Set<String> owners = ownersByEventId.get(eventId);
                 if (owners.size() > 1) {
                     ownershipViolations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                            "event " + eventId + " is named by multiple series: " + owners));
+                            "event " + eventId + " is named by multiple series: " + owners,
+                            "More than one series claims the session"));
                 }
                 LiveEvent event = snapshot.liveEvents().get(eventId);
                 if (event != null && event.recurrenceTemplateId() != null
                         && !input.seriesId().equals(event.recurrenceTemplateId())) {
                     ownershipViolations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, date,
-                            "event " + eventId + " links back to series " + event.recurrenceTemplateId()));
+                            "event " + eventId + " links back to series " + event.recurrenceTemplateId(),
+                            "Session points to a different series"));
                 }
             });
         }
@@ -577,7 +606,8 @@ public final class RecurrenceInvariantCheck {
                         ZoneId.of(record.timeZone())).toInstant();
             } catch (DateTimeException e) {
                 violations.add(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, record.date(),
-                        "creation record of event " + record.eventId() + " cannot be read"));
+                        "creation record of event " + record.eventId() + " cannot be read",
+                        "Creation record is invalid"));
                 continue;
             }
             if (!expected.equals(record.startDate())) {
@@ -591,12 +621,14 @@ public final class RecurrenceInvariantCheck {
             RecurrenceDate recurrenceDate = schedule.getDates().get(record.date());
             if (recurrenceDate == null || !record.eventId().equals(recurrenceDate.getEventId())) {
                 violations.add(new Violation(Rule.SESSION_STARTS_AT_DATE_AND_TIME, record.date(),
-                        "event " + record.eventId() + " was created for this date, but the map does not point to it"));
+                        "event " + record.eventId() + " was created for this date, but the map does not point to it",
+                        "Date map does not point to the created session"));
             }
             LiveEvent event = snapshot.liveEvents().get(record.eventId());
             if (event != null && (event.recurrenceTemplateId() == null || event.recurrenceDate() == null)) {
                 violations.add(new Violation(Rule.CREATED_DATE_HAS_SESSION, record.date(),
-                        "event " + record.eventId() + " is missing its recurrence backlink"));
+                        "event " + record.eventId() + " is missing its recurrence backlink",
+                        "Session has no recurrence backlink"));
             }
         }
     }
@@ -607,21 +639,24 @@ public final class RecurrenceInvariantCheck {
             return;
         }
         if (recurrenceData.getRecurrenceEnabled() == null) {
-            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "recurrenceData.recurrenceEnabled is missing"));
+            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                    "recurrenceData.recurrenceEnabled is missing", "Legacy recurrenceEnabled is missing"));
         }
         Integer oldCreateDaysBefore = recurrenceData.getCreateDaysBefore();
         if (!Objects.equals(oldCreateDaysBefore, schedule.getCreateDaysBefore())) {
             violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
                     "recurrenceData.createDaysBefore is " + oldCreateDaysBefore + ", expected "
-                            + schedule.getCreateDaysBefore()));
+                            + schedule.getCreateDaysBefore(), "Legacy createDaysBefore differs from the schedule"));
         }
         List<Timestamp> storedAllRecurrences = recurrenceData.getAllRecurrences();
         if (storedAllRecurrences == null) {
-            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences is missing"));
+            violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                    "allRecurrences is missing", "Legacy allRecurrences is missing"));
         } else {
             for (Timestamp timestamp : storedAllRecurrences) {
                 if (timestamp == null) {
-                    violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null, "allRecurrences has a null entry"));
+                    violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
+                            "allRecurrences has a null entry", "Legacy allRecurrences has a null entry"));
                 }
             }
         }
@@ -634,7 +669,8 @@ public final class RecurrenceInvariantCheck {
             expected = OldFieldProjection.project(schedule, duration, context.now());
         } catch (IllegalStateException e) {
             violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                    "the date map cannot be projected: " + e.getMessage()));
+                    "the date map cannot be projected: " + e.getMessage(),
+                    "Cannot derive the legacy fields from the date map"));
             return;
         }
         RecurrenceData recurrenceData = template.getRecurrenceData();
@@ -648,7 +684,7 @@ public final class RecurrenceInvariantCheck {
                     || !Objects.equals(stored, wanted)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
                         "pastRecurrences[" + key + "] is " + describe(storedPast, key) + ", expected "
-                                + describe(expected.pastRecurrences(), key)));
+                                + describe(expected.pastRecurrences(), key), "Legacy pastRecurrences differs from the date map"));
             }
         }
 
@@ -678,13 +714,14 @@ public final class RecurrenceInvariantCheck {
         for (Instant instant : expectedAll) {
             if (!storedAll.contains(instant)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences is missing " + instant));
+                        "allRecurrences is missing " + instant, "Legacy allRecurrences is missing a session start"));
             }
         }
         for (Instant instant : storedAll) {
             if (!expectedAll.contains(instant) && !expiredSinceLastWrite.contains(instant)) {
                 violations.add(new Violation(Rule.OLD_FIELDS_MATCH, null,
-                        "allRecurrences has " + instant + ", which the date map does not allow"));
+                        "allRecurrences has " + instant + ", which the date map does not allow",
+                        "Legacy allRecurrences has an extra session start"));
             }
         }
     }
@@ -693,7 +730,8 @@ public final class RecurrenceInvariantCheck {
         for (CustomLink link : links) {
             if (!Objects.equals(link.organiserId(), organiserId)) {
                 violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                        "link " + link.linkId() + " belongs to a different organiser"));
+                        "link " + link.linkId() + " belongs to a different organiser",
+                        "Link belongs to a different organiser"));
             }
         }
     }
@@ -713,7 +751,8 @@ public final class RecurrenceInvariantCheck {
                 liveIds.add(event.eventId());
                 if (event.startDate() == null) {
                     missingStart = true;
-                    violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, entry.getKey(), "session start is missing"));
+                    violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, entry.getKey(), "session start is missing",
+                            "Session start is missing"));
                 } else {
                     sessions.add(new Session(entry.getKey(), event.eventId(), event.startDate()));
                 }
@@ -729,7 +768,8 @@ public final class RecurrenceInvariantCheck {
                     ? null : link.eventReference();
             if (!acceptable.contains(target)) {
                 violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, null,
-                        "link " + link.linkId() + " opens " + target + ", expected one of " + acceptable));
+                        "link " + link.linkId() + " opens " + target + ", expected one of " + acceptable,
+                        "Link points to the wrong session"));
             }
         }
     }
