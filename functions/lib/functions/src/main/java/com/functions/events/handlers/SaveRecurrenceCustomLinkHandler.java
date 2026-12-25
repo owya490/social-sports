@@ -1,6 +1,6 @@
 package com.functions.events.handlers;
 
-import java.time.Instant;
+import java.time.Clock;
 import java.util.List;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -21,6 +21,10 @@ import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 
 public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink, CustomEventLink> {
+
+    protected Clock clock() {
+        return Clock.systemUTC();
+    }
 
     @Override
     public CustomEventLink parse(UnifiedRequest data) {
@@ -50,7 +54,6 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
             throw new IllegalArgumentException("A link ID is required");
         }
 
-        Instant now = Instant.now();
         return FirebaseService.createFirestoreTransaction(transaction -> {
             List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(seriesId, transaction);
             if (copies.size() != 1) {
@@ -70,7 +73,7 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
             if (existingLink.exists() && !id.equals(existingLink.get("id"))) {
                 throw new IllegalArgumentException("This link name is already used");
             }
-            String target = RecurrenceScheduleCronService.resolveLinkTarget(copy.schedule(), now, transaction)
+            String target = RecurrenceScheduleCronService.resolveLinkTarget(copy.schedule(), clock(), transaction)
                     .orElse(null);
             CustomEventLink savedLink = new CustomEventLink(slug, request.getCustomEventLinkName(), id,
                     target, seriesId, request.getReferenceName(), request.getType());

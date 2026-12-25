@@ -11,6 +11,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -721,6 +722,35 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals("New weekly name", updatedLink.getCustomEventLinkName());
         assertEquals("event-next", updatedLink.getEventReference());
         assertEquals(updatedLink, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+    }
+
+    @Test
+    public void delayedLinkSaveSkipsASessionThatJustStarted() throws Exception {
+        doc("Events/Active/Public/first", Map.of("startDate", FIRST));
+        doc("Events/Active/Public/second", Map.of("startDate", SECOND));
+        seedConvertedSeries(true, Map.of(FIRST_DATE, created("first"), SECOND_DATE, created("second")),
+                LocalDate.of(2026, 8, 24));
+        Clock delayed = mock(Clock.class);
+        Instant start = FIRST.toSqlTimestamp().toInstant();
+        when(delayed.instant()).thenReturn(start.minusSeconds(1));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler() {
+            @Override
+            protected Clock clock() {
+                return delayed;
+            }
+        };
+
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            firebase.when(() -> FirebaseService.createFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(call -> {
+                        when(delayed.instant()).thenReturn(start);
+                        return call.callRealMethod();
+                    });
+            CustomEventLink saved = handler.handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            assertEquals("second", saved.getEventReference());
+        }
+        assertEquals("second", doc(SERIES_LINK_PATH).get("eventReference"));
     }
 
     @Test

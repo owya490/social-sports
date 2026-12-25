@@ -423,10 +423,11 @@ public class RecurrenceScheduleCronService {
         return sessions;
     }
 
-    public static Optional<String> resolveLinkTarget(RecurrenceSchedule schedule, Instant now, Transaction transaction)
+    public static Optional<String> resolveLinkTarget(RecurrenceSchedule schedule, Clock clock, Transaction transaction)
             throws Exception {
-        return RecurrenceCustomLinkResolver.resolveTarget(
-                linkSessions(schedule, readCreatedEvents(schedule, transaction), null, null), now);
+        Map<String, StoredEvent> storedEvents = EventsRepository.getStoredEventsInTransaction(
+                createdEventIds(schedule), transaction);
+        return RecurrenceCustomLinkResolver.resolveTarget(linkSessions(schedule, storedEvents, null, null), clock.instant());
     }
 
     /**
@@ -449,11 +450,6 @@ public class RecurrenceScheduleCronService {
         List<Timestamp> allRecurrences = recurrenceData.getAllRecurrences() == null
                 ? List.of() : recurrenceData.getAllRecurrences();
         return projected.allRecurrences().equals(allRecurrences) && projected.pastRecurrences().equals(pastRecurrences);
-    }
-
-    private static Map<String, StoredEvent> readCreatedEvents(RecurrenceSchedule schedule, Transaction transaction)
-            throws Exception {
-        return EventsRepository.getStoredEventsInTransaction(createdEventIds(schedule), transaction);
     }
 
     private static Set<String> createdEventIds(RecurrenceSchedule schedule) {
