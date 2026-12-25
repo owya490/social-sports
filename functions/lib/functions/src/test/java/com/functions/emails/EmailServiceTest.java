@@ -143,6 +143,32 @@ public class EmailServiceTest {
     }
 
     @Test
+    public void deleteEmailsPreferTheOnlyTicketPriceAndKeepTheEventPriceForMultipleTypes() throws Exception {
+        var general = Map.of("id", "general", "price", 1250L);
+        assertDeleteEmailPrice(Map.of("general", general), null, "12.50");
+        assertDeleteEmailPrice(Map.of("general", general), 500L, "12.50");
+        assertDeleteEmailPrice(Map.of("general", general, "student", Map.of("id", "student", "price", 800L)),
+                500L, "5.00");
+    }
+
+    private void assertDeleteEmailPrice(Map<String, ?> ticketTypes, Long eventPrice, String expected) throws Exception {
+        Firestore db = seedDeleteEmailRecipients(CONTACT);
+        DocumentSnapshot event = db.collection("DeletedEvents").document(EVENT_ID).get().get();
+        when(event.get("eventTicketTypes")).thenReturn(ticketTypes);
+        when(event.get("price")).thenReturn(eventPrice);
+        try (var firebase = mockStatic(FirebaseService.class); var client = mockStatic(EmailClient.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            client.when(() -> EmailClient.sendDeleteEmailWithLoops(any(), anyString(), anyString(), any(), any(), anyString()))
+                    .thenReturn(204);
+
+            assertEquals(DELETED, EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, pending));
+            client.verify(() -> EmailClient.sendDeleteEmailWithLoops(any(), eq(ATTENDEE_TEMPLATE), eq("first@example.com"),
+                    eq(Map.of("event_name", "Weekly social", "event_price", new BigDecimal(expected),
+                            "ticket_count", 1, "organiser_email", CONTACT)), eq(List.of()), any()));
+        }
+    }
+
+    @Test
     public void inactiveDeletedSessionSendsNothing() {
         Firestore db = mock(Firestore.class, RETURNS_DEEP_STUBS);
         seedDeletedEvent(db, false, CONTACT);
