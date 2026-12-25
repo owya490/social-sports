@@ -165,7 +165,8 @@ public class WalletTest {
         organiser.setFirstName("Maya");
         organiser.setSurname("Johnson");
         Map<String, byte[]> bundle;
-        try (var users = mockStatic(Users.class)) {
+        try (var users = mockStatic(Users.class); var photos = mockStatic(PassPhoto.class)) {
+            photos.when(() -> PassPhoto.find("organiser123")).thenReturn(Optional.empty());
             users.when(() -> Users.getPublicUserDataById("organiser123")).thenReturn(organiser);
             bundle = unzip(apple.download(data));
             users.verify(() -> Users.getPublicUserDataById("organiser123"), times(1));
@@ -289,8 +290,45 @@ public class WalletTest {
     }
 
     @Test
+    public void applePosterUsesMatchingLogosAndColours() throws Exception {
+        for (boolean black : List.of(true, false)) {
+            var photo = new PassPhoto(null, black ? "#eeeeee" : "#111111", black ? "#000000" : "#ffffff", "");
+            var layout = new ApplePosterTicket(photo, new byte[] { 1 });
+            var assets = new HashMap<String, byte[]>();
+            layout.addAssets(assets);
+            assertArrayEquals(layout.artwork(), assets.get("artwork.png"));
+            for (String suffix : List.of(".png", "@2x.png", "@3x.png")) {
+                assertArrayEquals(ApplePasses.readAsset((black ? "black/" : "") + "primaryLogo" + suffix),
+                        assets.get("primaryLogo" + suffix));
+                assertEquals(black, assets.containsKey("logo" + suffix));
+            }
+            var pass = new HashMap<String, Object>();
+            layout.apply(pass, sample(), 0, List.of());
+            assertEquals(black ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)", pass.get("foregroundColor"));
+            assertEquals(pass.get("foregroundColor"), pass.get("labelColor"));
+            assertEquals("15a Day Road", JSON.valueToTree(pass).at("/semantics/venueName").asText());
+        }
+    }
+
+    @Test
+    public void applePosterHandlesMissingNameAndVenue() {
+        var data = sample();
+        data.event().setName(null);
+        data.event().setLocation(null);
+        var pass = new HashMap<String, Object>();
+        new ApplePosterTicket(new PassPhoto(null, "#ffffff", "#000000", ""), new byte[0])
+                .apply(pass, data, 0, List.of());
+        var result = JSON.valueToTree(pass);
+        assertEquals("", result.at("/semantics/eventName").textValue());
+        assertEquals("", result.at("/posterGeneric/primaryFields/0/value").textValue());
+        assertEquals("", result.at("/generic/primaryFields/0/value").textValue());
+        assertFalse(result.path("semantics").has("venueName"));
+        assertEquals(List.of(), JSON.convertValue(result.at("/posterGeneric/footerFields"), List.class));
+    }
+
+    @Test
     public void googleUsesBlackBackgroundAndWideWordmark() {
-        var event = JSON.valueToTree(GooglePasses.eventClass(sample(), "class"));
+        var event = JSON.valueToTree(GooglePasses.eventClass(sample(), "class", false));
         assertEquals("#090909", event.path("hexBackgroundColor").asText());
         assertTrue(event.at("/wideLogo/sourceUri/uri").asText().endsWith("/images/wallet/sportshub-wide.png"));
     }
@@ -304,24 +342,65 @@ public class WalletTest {
         assertEquals("2099-01-01T12:59:59Z", object.at("/validTimeInterval/end/date").asText());
     }
 
-    @Test
-    public void googleReusesExistingResourcesAndSignsReferences() throws Exception {
+    private GooglePasses google(HttpClient client) throws Exception {
         var account = mock(ServiceAccountCredentials.class);
         var scoped = mock(GoogleCredentials.class);
         when(account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))).thenReturn(scoped);
         when(scoped.refreshAccessToken()).thenReturn(new AccessToken("test", DATE.toDate()));
         when(account.getClientEmail()).thenReturn("test@example.org");
         when(account.sign(any())).thenReturn(new byte[256]);
-        var client = mock(HttpClient.class);
         var response = mock(HttpResponse.class);
         when(response.statusCode()).thenReturn(409, 200, 409);
         when(client.send(any(), any())).thenReturn(response);
-        var google = new GooglePasses(account, "issuer", client);
+        return new GooglePasses(account, "issuer", client);
+    }
+
+    @Test
+    public void googleMatchesTheClassLogoToThePhotoOnEveryTicket() throws Exception {
+        var data = sample();
+        data.event().setOrganiserId("owner");
+        for (boolean black : List.of(true, false)) {
+            var client = mock(HttpClient.class);
+            var photo = new PassPhoto(null, black ? "#fafafa" : "#121212", black ? "#000000" : "#ffffff",
+                    "https://example.org/poster.png");
+            try (var photos = mockStatic(PassPhoto.class)) {
+                photos.when(() -> PassPhoto.find("owner")).thenReturn(Optional.of(photo));
+                google(client).saveUrl(data);
+            }
+            var requests = org.mockito.ArgumentCaptor.forClass(java.net.http.HttpRequest.class);
+            verify(client, times(3)).send(requests.capture(), any());
+            var bodies = new ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+            for (var request : requests.getAllValues()) {
+                var subscriber = HttpResponse.BodySubscribers.ofByteArray();
+                request.bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer>() {
+                    public void onSubscribe(java.util.concurrent.Flow.Subscription subscription) { subscriber.onSubscribe(subscription); }
+                    public void onNext(java.nio.ByteBuffer item) { subscriber.onNext(List.of(item)); }
+                    public void onError(Throwable error) { subscriber.onError(error); }
+                    public void onComplete() { subscriber.onComplete(); }
+                });
+                bodies.add(JSON.readTree(subscriber.getBody().toCompletableFuture().get()));
+            }
+            var event = bodies.get(0);
+            assertTrue(event.at("/wideLogo/sourceUri/uri").asText()
+                    .endsWith(black ? "/sportshub-wide-black.png" : "/sportshub-wide.png"));
+            assertEquals(black ? "issuer.light_event_event" : "issuer.event_event", event.get("id").asText());
+            for (var ticket : bodies.subList(1, 3)) {
+                assertEquals(event.get("id"), ticket.get("classId"));
+                assertEquals(photo.background(), ticket.get("hexBackgroundColor").asText());
+                assertEquals(photo.posterUrl(), ticket.at("/heroImage/sourceUri/uri").asText());
+            }
+        }
+    }
+
+    @Test
+    public void googleReusesExistingResourcesAndSignsReferences() throws Exception {
+        var client = mock(HttpClient.class);
+        var google = google(client);
         String url = google.saveUrl(sample());
         String[] jwt = url.substring(url.lastIndexOf('/') + 1).split("\\.");
         var claims = JSON.readTree(Base64.getUrlDecoder().decode(jwt[1]));
         assertEquals("test@example.org", claims.get("iss").asText());
-        verify(account).sign(any());
+        verify(google.account()).sign(any());
         assertEquals("savetowallet", claims.get("typ").asText());
         var objects = claims.at("/payload/eventTicketObjects");
         assertEquals(2, objects.size());

@@ -11,7 +11,7 @@ import { Form, FormId, FormResponse, FormSection, FormSectionType } from "@/inte
 import { Order } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
-import { getEventById, updateEventById } from "@/services/src/events/eventsService";
+import { getEventById, updateTicketTypeForm } from "@/services/src/events/eventsService";
 import {
   getSortedEventTicketTypes,
   hasEventTicketTypes,
@@ -260,56 +260,23 @@ export function EventHubRegistration({
       setAttachingForm(true);
       setError(null);
 
-      if (usesTicketTypes && selectedTypeId && eventData?.eventTicketTypes) {
-        const types = eventData.eventTicketTypes;
-        const existing = types[selectedTypeId];
-        if (!existing) {
-          throw new Error("Selected ticket type not found");
-        }
-
-        const nextTypes = {
-          ...types,
-          [selectedTypeId]: { ...existing, formId: selectedFormId },
-        };
-        const syncEventFormId = existing.name === GENERAL_TICKET_TYPE_NAME;
-        await updateEventById(eventId, {
-          eventTicketTypes: nextTypes,
-          ...(syncEventFormId ? { formId: selectedFormId } : {}),
-        });
-
-        const nextEventData: EventData = {
-          ...eventData,
-          eventTicketTypes: nextTypes,
-          ...(syncEventFormId ? { formId: selectedFormId } : {}),
-        };
-        setEventData(nextEventData);
-        setEventTicketTypes(nextTypes);
-        await loadFormAndResponses(
-          resolveFormIdForTicketType(nextEventData, selectedTypeId),
-          selectedTypeId,
-          existing.name
-        );
-        setIsChangeFormPanelOpen(false);
-        return;
+      if (!selectedTypeId || !eventData) {
+        throw new Error("Select a ticket type before you change the form.");
       }
 
-      await updateEventById(eventId, { formId: selectedFormId });
-      setEventData((prev) => (prev ? { ...prev, formId: selectedFormId } : prev));
-
-      if (!selectedFormId) {
-        setFormId(null);
-        setForm(null);
-        unfilteredFormResponsesRef.current = [];
-        setFormResponses([]);
-        setIsChangeFormPanelOpen(false);
-        return;
-      }
-
-      await loadFormAndResponses(selectedFormId, null);
+      const nextTypes = await updateTicketTypeForm(eventId, selectedTypeId, selectedFormId);
+      const ticket = nextTypes[selectedTypeId];
+      const nextEventData = {
+        ...eventData,
+        eventTicketTypes: nextTypes,
+        ...(ticket.name === GENERAL_TICKET_TYPE_NAME ? { formId: selectedFormId } : {}),
+      };
+      setEventData(nextEventData);
+      setEventTicketTypes(nextTypes);
       setIsChangeFormPanelOpen(false);
     } catch (err) {
-      logger.error(`Failed to ${selectedFormId ? "attach" : "detach"} form: ${err}`);
-      setError(`Failed to ${selectedFormId ? "attach" : "detach"} form`);
+      logger.error(`Form change failed eventId=${eventId} ticketTypeId=${selectedTypeId} error=${err}`);
+      setError(err instanceof Error ? err.message : "Failed to change the registration form.");
     } finally {
       setAttachingForm(false);
     }
