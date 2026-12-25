@@ -801,6 +801,35 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void delayedLinkSaveSkipsASessionThatJustStarted() throws Exception {
+        doc("Events/Active/Public/first", Map.of("startDate", FIRST));
+        doc("Events/Active/Public/second", Map.of("startDate", SECOND));
+        seedConvertedSeries(true, Map.of(FIRST_DATE, created("first"), SECOND_DATE, created("second")),
+                LocalDate.of(2026, 8, 24));
+        Clock delayed = mock(Clock.class);
+        Instant start = FIRST.toSqlTimestamp().toInstant();
+        when(delayed.instant()).thenReturn(start.minusSeconds(1));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler() {
+            @Override
+            protected Clock clock() {
+                return delayed;
+            }
+        };
+
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            firebase.when(() -> FirebaseService.createFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(call -> {
+                        when(delayed.instant()).thenReturn(start);
+                        return call.callRealMethod();
+                    });
+            CustomEventLink saved = handler.handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            assertEquals("second", saved.getEventReference());
+        }
+        assertEquals("second", doc(SERIES_LINK_PATH).get("eventReference"));
+    }
+
+    @Test
     public void anotherLinkIdCannotReplaceTheLinkAtTheSameSlug() throws Exception {
         seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
         SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();

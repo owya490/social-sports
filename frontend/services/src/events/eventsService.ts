@@ -1,3 +1,4 @@
+import { EventTicketType, EventTicketTypeId, EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import {
   CreateEventResponse,
   EmptyEventData,
@@ -12,16 +13,14 @@ import { AuthenticationError } from "@/interfaces/exceptions/AuthenticationError
 import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { NotFoundError } from "@/interfaces/exceptions/NotFoundError";
+import { FormId } from "@/interfaces/FormTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
-  DocumentData,
-  DocumentReference,
   arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocFromServer,
   getDocs,
   increment,
@@ -51,11 +50,7 @@ import {
   tokenizeText,
 } from "./eventsUtils/commonEventsUtils";
 import { extractEventsMetadataFields, rateLimitCreateEvents } from "./eventsUtils/createEventsUtils";
-import {
-  applyGeneralAdmissionInventoryFields,
-  buildGeneralAdmissionInventoryUpdates,
-  resolveGeneralAdmissionInventory,
-} from "./eventsUtils/eventTicketTypesUtils";
+import { applyGeneralAdmissionInventoryFields } from "./eventsUtils/eventTicketTypesUtils";
 import {
   bustEventsLocalStorageCache,
   findEventDoc,
@@ -252,41 +247,14 @@ export async function getOrganiserEvents(userId: UserId): Promise<EventData[]> {
   }
 }
 
-export async function updateEventById(eventId: EventId, updatedData: Partial<EventData>) {
-  eventServiceLogger.info(`updateEventByName ${eventId}`);
+type EventUpdate = Partial<Omit<EventData, "eventTicketTypes" | "capacity" | "vacancy" | "price">>;
+
+export async function updateEventById(eventId: EventId, updatedData: EventUpdate) {
   try {
-    const eventDocRef = await findEventDocRef(eventId); // Get document reference by ID
-
-    // Check if document exists
-    const eventDocSnapshot = await getDoc(eventDocRef);
-    if (!eventDocSnapshot.exists()) {
-      throw new Error(`Event with id '${eventId}' not found.`);
-    }
-
-    const eventDoc = eventDocSnapshot.data() as EventDataWithoutOrganiser;
-    const { price, capacity, vacancy, eventTicketTypes, ...restUpdatedData } = updatedData;
-
-    // Full ticket-type map writes own nested inventory; do not also patch GA nested fields.
-    if (eventTicketTypes !== undefined) {
-      await updateDoc(eventDocRef, {
-        ...restUpdatedData,
-        eventTicketTypes,
-        ...(price !== undefined ? { price } : {}),
-        ...(capacity !== undefined ? { capacity } : {}),
-        ...(vacancy !== undefined ? { vacancy } : {}),
-      });
-    } else {
-      const inventoryUpdates = buildGeneralAdmissionInventoryUpdates(eventDoc.eventTicketTypes, {
-        price,
-        capacity,
-        vacancy,
-      });
-      await updateDoc(eventDocRef, { ...restUpdatedData, ...inventoryUpdates });
-    }
-
-    eventServiceLogger.info(`Event with Id '${eventId}' updated successfully.`);
+    await updateDoc(await findEventDocRef(eventId), updatedData);
+    eventServiceLogger.info(`Event update succeeded eventId=${eventId}`);
   } catch (error) {
-    eventServiceLogger.error(`updateEventById ${error}`);
+    eventServiceLogger.error(`Event update failed eventId=${eventId} error=${error}`);
     throw error;
   }
 }
@@ -429,30 +397,37 @@ export async function incrementEventAccessCountById(
   }
 }
 
-export async function updateEventFromDocRef(
-  eventRef: DocumentReference<DocumentData, DocumentData>,
-  updatedData: Partial<EventData>
-): Promise<void> {
-  try {
-    const eventDocSnapshot = await getDoc(eventRef);
-    if (!eventDocSnapshot.exists()) {
-      throw new Error(`Event not found at ${eventRef.path}`);
-    }
+export function updateTicketTypeForm(
+  eventId: EventId,
+  ticketTypeId: EventTicketTypeId,
+  formId: FormId | null
+): Promise<EventTicketTypesMap> {
+  return executeGlobalAppControllerFunction(
+    EndpointType.UPDATE_EVENT_TICKET_TYPE,
+    { eventId, ticketTypeId, action: "SET_FORM", formId },
+    { attachAuth: true }
+  );
+}
 
-    const eventDoc = eventDocSnapshot.data() as EventDataWithoutOrganiser;
-    const { price, capacity, vacancy, ...restUpdatedData } = updatedData;
-    const inventoryUpdates = buildGeneralAdmissionInventoryUpdates(eventDoc.eventTicketTypes, {
-      price,
-      capacity,
-      vacancy,
-    });
-
-    await updateDoc(eventRef, { ...restUpdatedData, ...inventoryUpdates });
-    eventServiceLogger.info("Event updated successfully.");
-  } catch (error) {
-    eventServiceLogger.error(`Error updating event from document reference: ${error}`);
-    throw error;
-  }
+export function updateEventTicketType(
+  eventId: EventId,
+  ticketTypeId: EventTicketTypeId,
+  current: EventTicketType | undefined,
+  next: EventTicketType | undefined
+): Promise<EventTicketTypesMap> {
+  const change = next
+    ? {
+        action: current ? "UPDATE" : "ADD",
+        name: next.name,
+        price: next.price,
+        capacity: next.capacity === current?.capacity ? undefined : next.capacity,
+      }
+    : { action: "DELETE" };
+  return executeGlobalAppControllerFunction(
+    EndpointType.UPDATE_EVENT_TICKET_TYPE,
+    { eventId, ticketTypeId, ...change },
+    { attachAuth: true }
+  );
 }
 
 export async function updateEventMetadataFromEventId(eventId: EventId, updatedData: Partial<EventMetadata>) {
@@ -502,35 +477,4 @@ function validatePurchaserDetails(purchaser: Purchaser): void {
     //   throw new Error(`Attendee phone number is invalid - ${attendeeObj.phone}`);
     // }
   }
-}
-
-export async function updateEventCapacityById(eventId: EventId, capacity: number): Promise<boolean> {
-  eventServiceLogger.info(`Updating event capacity for ${eventId} to ${capacity}`);
-  let valid = false;
-  try {
-    await runTransaction(db, async (transaction) => {
-      const eventDocRef = await findEventDocRef(eventId);
-      const eventDoc: EventDataWithoutOrganiser = (
-        await transaction.get(eventDocRef)
-      ).data() as EventDataWithoutOrganiser;
-      const { capacity: currentCapacity, vacancy: currentVacancy } =
-        resolveGeneralAdmissionInventory(eventDoc);
-
-      if (capacity >= currentCapacity - currentVacancy) {
-        const changeAmount = currentCapacity - capacity;
-        const newVacancy = currentVacancy - changeAmount;
-        transaction.update(
-          eventDocRef,
-          buildGeneralAdmissionInventoryUpdates(eventDoc.eventTicketTypes, {
-            capacity,
-            vacancy: newVacancy,
-          })
-        );
-        valid = true;
-      }
-    });
-  } catch (error) {
-    eventServiceLogger.error(`Error updating event capacity for ${eventId}: ${error}`);
-  }
-  return valid;
 }

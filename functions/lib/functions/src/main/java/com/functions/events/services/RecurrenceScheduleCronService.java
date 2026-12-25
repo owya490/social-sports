@@ -436,11 +436,11 @@ public class RecurrenceScheduleCronService {
         return sessions;
     }
 
-    public static Optional<String> resolveLinkTarget(RecurrenceSchedule schedule, Instant now, Transaction transaction)
+    public static Optional<String> resolveLinkTarget(RecurrenceSchedule schedule, Clock clock, Transaction transaction)
             throws Exception {
         Map<String, StoredEvent> storedEvents = EventsRepository.getStoredEventsInTransaction(
                 createdEventIds(schedule), transaction);
-        return RecurrenceCustomLinkResolver.resolveTarget(linkSessions(schedule, storedEvents, null, null), now);
+        return RecurrenceCustomLinkResolver.resolveTarget(linkSessions(schedule, storedEvents, null, null), clock.instant());
     }
 
     /**
