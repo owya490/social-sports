@@ -508,6 +508,15 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void reportsMissingScheduleVersion() {
+        Fixture fixture = new Fixture().scheduled("2026-12-28");
+        fixture.version = null;
+
+        assertEquals(List.of(new Violation(Rule.SCHEDULE_VALID, null, "version is missing")),
+                violations(check(fixture)));
+    }
+
+    @Test
     public void reportsScheduleStartOutsideTheTimestampRange() {
         RecurrenceSnapshot snapshot = new Fixture().snapshot();
         snapshot.series().get(SERIES).get(0).schedule().getDates().put("0000-01-01",
@@ -574,6 +583,7 @@ public class RecurrenceInvariantCheckTest {
         private boolean converted = true;
         private Boolean recurrenceEnabled = true;
         private int createDaysBefore = 6;
+        private Long version = 1L;
         private Integer oldCreateDaysBefore = 6;
         private Duration duration = Duration.ofHours(1);
         private String startTime = "19:00";
@@ -653,7 +663,7 @@ public class RecurrenceInvariantCheckTest {
                     .startTime(startTime)
                     .timeZone(timeZone)
                     .createDaysBefore(createDaysBefore)
-                    .version(1L)
+                    .version(version)
                     .build();
             NewEventData eventData = new NewEventData();
             eventData.setLocation(SYDNEY_LOCATION);
