@@ -16,7 +16,11 @@ describe("teamBoardFromStored", () => {
         ],
         assignments: {
           order1: { a: 2, b: 0, c: 1.9 },
-          order2: "legacy",
+          order2: "b",
+          ticket1: { teamId: "a", label: "Setter" },
+          ticket2: { teamId: null, label: "Goalie" },
+          ticket3: { teamId: "b", label: 7 },
+          invalid: [],
         },
         organiserId: "should-be-ignored",
       })
@@ -26,7 +30,13 @@ describe("teamBoardFromStored", () => {
         { id: "b", name: "Open", targetSize: null },
       ],
       assignments: {
+        ticket1: { teamId: "a", label: "Setter" },
+        ticket2: { teamId: null, label: "Goalie" },
+        ticket3: { teamId: "b", label: "" },
+      },
+      legacyOrders: {
         order1: { a: 2, c: 1 },
+        order2: "b",
       },
     });
   });

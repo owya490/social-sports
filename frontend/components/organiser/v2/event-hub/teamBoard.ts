@@ -1,15 +1,16 @@
-import { EventTeam, OrderId, TeamBoard, TeamTicketSplit } from "@/interfaces/EventTypes";
+import { EventTeam, OrderId, StoredTeamBoard, TeamBoard, TicketId } from "@/interfaces/EventTypes";
 import { Order, OrderAndTicketStatus } from "@/interfaces/OrderTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { ulid } from "ulid";
 
-export type { EventTeam, TeamBoard, TeamTicketSplit };
+export type { StoredTeamBoard, TeamBoard };
 
-export type TeamPerson = {
+export type TeamTicket = {
   orderId: OrderId;
   fullName: string;
   email: string;
-  ticketCount: number;
+  ticketId: TicketId;
+  ticketType: string;
 };
 
 export const EMPTY_TEAM_BOARD: TeamBoard = { teams: [], assignments: {} };
@@ -18,106 +19,75 @@ export const TEAM_CSV_HEADERS = [
   { label: "Team", key: "team" },
   { label: "Name", key: "name" },
   { label: "Email", key: "email" },
-  { label: "Tickets", key: "tickets" },
+  { label: "Ticket ID", key: "ticketId" },
+  { label: "Ticket type", key: "ticketType" },
+  { label: "Label", key: "label" },
 ];
 
 export function newTeamId(): string {
   return `tem_${ulid()}`;
 }
 
-export function peopleFromOrders(orderTicketsMap: Map<Order, Ticket[]>): TeamPerson[] {
-  const people: TeamPerson[] = [];
+export function ticketsFromOrders(orderTicketsMap: Map<Order, Ticket[]>): TeamTicket[] {
+  const approved = new Map<TicketId, TeamTicket>();
   orderTicketsMap.forEach((tickets, order) => {
     if (order.status !== OrderAndTicketStatus.APPROVED) return;
-    const approvedTickets = tickets.filter((ticket) => ticket.status === OrderAndTicketStatus.APPROVED);
-    people.push({
-      orderId: order.orderId,
-      fullName: order.fullName?.trim() || "Attendee",
-      email: order.email?.trim() || "",
-      ticketCount: tickets.length > 0 ? approvedTickets.length : order.tickets?.length ?? 0,
-    });
+    for (const ticket of tickets) {
+      if (!ticket.ticketId || ticket.status !== OrderAndTicketStatus.APPROVED || ticket.orderId !== order.orderId) continue;
+      approved.set(ticket.ticketId, {
+        ticketId: ticket.ticketId,
+        ticketType: ticket.eventTicketTypeName?.trim() || "",
+        orderId: order.orderId,
+        fullName: order.fullName?.trim() || "Attendee",
+        email: order.email?.trim() || "",
+      });
+    }
   });
-  people.sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }));
-  return people;
+  return Array.from(approved.values()).sort((a, b) =>
+    a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }) ||
+    a.ticketId.localeCompare(b.ticketId, "en")
+  );
 }
 
-/** A booking counts as one place per ticket. A person with no ticket detail still counts as one. */
-export function seatsFor(person: TeamPerson): number {
-  return person.ticketCount > 0 ? person.ticketCount : 1;
-}
-
-export function seatsInSplit(split: TeamTicketSplit | undefined): number {
-  if (!split) return 0;
-  return Object.values(split).reduce((sum, count) => sum + count, 0);
-}
-
-export function unassignedSeats(person: TeamPerson, split: TeamTicketSplit | undefined): number {
-  return Math.max(0, seatsFor(person) - seatsInSplit(split));
-}
-
-export function seatsOnTeam(board: TeamBoard, teamId: string): number {
-  return Object.values(board.assignments).reduce((sum, split) => sum + (split[teamId] ?? 0), 0);
-}
-
-/**
- * Older boards stored one team id per order. That meant every ticket on that team.
- * Counts are clamped so a split cannot exceed the booking.
- */
-function normalizeSplit(raw: unknown, seatTotal: number, teamIds: Set<string>): TeamTicketSplit {
-  if (seatTotal <= 0) return {};
-  if (typeof raw === "string") {
-    return teamIds.has(raw) ? { [raw]: seatTotal } : {};
-  }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-
-  const split: TeamTicketSplit = {};
-  let used = 0;
-  for (const [teamId, count] of Object.entries(raw as Record<string, unknown>)) {
-    if (!teamIds.has(teamId) || typeof count !== "number" || !Number.isFinite(count)) continue;
-    const take = Math.min(Math.floor(count), seatTotal - used);
-    if (take <= 0) continue;
-    split[teamId] = take;
-    used += take;
-  }
-  return split;
-}
-
-function sameAssignments(
-  left: Record<string, TeamTicketSplit>,
-  right: Record<string, TeamTicketSplit>
-): boolean {
-  const leftIds = Object.keys(left);
-  if (leftIds.length !== Object.keys(right).length) return false;
-  return leftIds.every((orderId) => {
-    const leftSplit = left[orderId];
-    const rightSplit = right[orderId];
-    if (!rightSplit) return false;
-    const teamIds = Object.keys(leftSplit);
-    if (teamIds.length !== Object.keys(rightSplit).length) return false;
-    return teamIds.every((teamId) => leftSplit[teamId] === rightSplit[teamId]);
-  });
-}
-
-/**
- * Stored seats still match approved orders.
- * A refund from 5 tickets to 4 fails this check until that extra seat is dropped.
- */
-export function boardMatchesOrders(board: TeamBoard, people: TeamPerson[]): boolean {
-  return sameAssignments(board.assignments, visibleBoard(board, people).assignments);
-}
-
-/** Drop orders that are no longer approved, seats on deleted teams, and seats past the current ticket count. */
-export function visibleBoard(board: TeamBoard, people: TeamPerson[]): TeamBoard {
-  const peopleById = new Map(people.map((person) => [person.orderId, person]));
+export function visibleBoard(board: StoredTeamBoard, tickets: TeamTicket[]): TeamBoard {
   const teamIds = new Set(board.teams.map((team) => team.id));
-  const assignments: Record<string, TeamTicketSplit> = {};
-  for (const [orderId, raw] of Object.entries(board.assignments as Record<string, unknown>)) {
-    const person = peopleById.get(orderId as OrderId);
-    if (!person) continue;
-    const split = normalizeSplit(raw, seatsFor(person), teamIds);
-    if (Object.keys(split).length > 0) assignments[orderId] = split;
+  const assignments: TeamBoard["assignments"] = {};
+  for (const { ticketId } of tickets) {
+    const assignment = board.assignments[ticketId];
+    if (!assignment) continue;
+    const { teamId, label } = assignment;
+    if (teamId && teamIds.has(teamId)) assignments[ticketId] = assignment;
+    else if (label) assignments[ticketId] = teamId === null ? assignment : { teamId: null, label };
+  }
+
+  // Old boards only identify orders. Use ticket ID order so all clients select the same tickets.
+  if (board.legacyOrders) {
+    const byOrder = new Map<string, TicketId[]>();
+    for (const { orderId, ticketId } of tickets) {
+      if (board.assignments[ticketId]) continue;
+      const ids = byOrder.get(orderId) ?? [];
+      ids.push(ticketId);
+      byOrder.set(orderId, ids);
+    }
+    for (const [orderId, split] of Object.entries(board.legacyOrders)) {
+      const ids = byOrder.get(orderId) ?? [];
+      const counts = typeof split === "string" ? { [split]: ids.length } : split;
+      let index = 0;
+      for (const [teamId, count] of Object.entries(counts)) {
+        if (!teamIds.has(teamId)) continue;
+        for (let i = 0; i < count && index < ids.length; i++) {
+          assignments[ids[index++]] = { teamId, label: "" };
+        }
+      }
+    }
   }
   return { teams: board.teams, assignments };
+}
+
+export function boardMatchesOrders(board: StoredTeamBoard, tickets: TeamTicket[]): boolean {
+  if (board.legacyOrders) return false;
+  const { assignments } = visibleBoard(board, tickets);
+  return Object.entries(board.assignments).every(([id, assignment]) => assignments[id] === assignment);
 }
 
 export function addTeam(board: TeamBoard, name: string, targetSize: number | null, id: string): TeamBoard {
@@ -150,58 +120,26 @@ export function setTeamTargetSize(board: TeamBoard, teamId: string, targetSize: 
   };
 }
 
-export function removeTeam(board: TeamBoard, teamId: string): TeamBoard {
-  const assignments: Record<string, TeamTicketSplit> = {};
-  for (const [orderId, split] of Object.entries(board.assignments)) {
-    const next = { ...split };
-    delete next[teamId];
-    if (Object.keys(next).length > 0) assignments[orderId] = next;
-  }
-  return {
-    teams: board.teams.filter((team) => team.id !== teamId),
-    assignments,
-  };
-}
-
-/** Put every ticket from one booking on a single team. */
-export function placeAllSeats(board: TeamBoard, orderId: string, teamId: string, seatTotal: number): TeamBoard {
-  if (seatTotal <= 0) return board;
-  return {
-    ...board,
-    assignments: { ...board.assignments, [orderId]: { [teamId]: seatTotal } },
-  };
-}
-
-/** Move tickets from one team, or from the unassigned pool, onto another team or back to unassigned. */
-export function placeSeats(
+export function updateTicket(
   board: TeamBoard,
-  orderId: string,
-  fromTeamId: string | null,
-  toTeamId: string | null,
-  count: number,
-  seatTotal: number
+  ticketId: TicketId,
+  change: Partial<TeamBoard["assignments"][string]>
 ): TeamBoard {
-  if (fromTeamId === toTeamId || count <= 0 || seatTotal <= 0) return board;
-
-  const split = { ...(board.assignments[orderId] ?? {}) };
-  const assigned = seatsInSplit(split);
-  const available = fromTeamId == null ? Math.max(0, seatTotal - assigned) : (split[fromTeamId] ?? 0);
-  const take = Math.min(Math.floor(count), available);
-  if (take <= 0) return board;
-
-  if (fromTeamId) {
-    const left = (split[fromTeamId] ?? 0) - take;
-    if (left <= 0) delete split[fromTeamId];
-    else split[fromTeamId] = left;
-  }
-  if (toTeamId) {
-    split[toTeamId] = (split[toTeamId] ?? 0) + take;
-  }
-
   const assignments = { ...board.assignments };
-  if (Object.keys(split).length === 0) delete assignments[orderId];
-  else assignments[orderId] = split;
+  const assignment = { ...(assignments[ticketId] ?? { teamId: null, label: "" }), ...change };
+  if (assignment.teamId || assignment.label) assignments[ticketId] = assignment;
+  else delete assignments[ticketId];
   return { ...board, assignments };
+}
+
+export function removeTeam(board: TeamBoard, teamId: string): TeamBoard {
+  const assignments = { ...board.assignments };
+  for (const [id, assignment] of Object.entries(assignments)) {
+    if (assignment.teamId !== teamId) continue;
+    if (assignment.label) assignments[id] = { ...assignment, teamId: null };
+    else delete assignments[id];
+  }
+  return { teams: board.teams.filter((team) => team.id !== teamId), assignments };
 }
 
 function shuffle<T>(items: T[], random: () => number): T[] {
@@ -215,73 +153,59 @@ function shuffle<T>(items: T[], random: () => number): T[] {
   return next;
 }
 
-function teamHasRoom(team: EventTeam, count: number): boolean {
-  return team.targetSize == null || count < team.targetSize;
-}
-
-/**
- * Deal tickets onto the teams with the fewest places taken.
- * One booking can land on more than one team. A target size caps this fill.
- * Manual moves can still go past it.
- */
 export function autoFillTeams(
   board: TeamBoard,
-  people: TeamPerson[],
+  tickets: TeamTicket[],
   options: { reshuffle: boolean; random?: () => number }
 ): TeamBoard {
-  if (board.teams.length === 0 || people.length === 0) return board;
+  const assignments = { ...board.assignments };
+  const counts = new Map(board.teams.map((team) => [team.id, 0]));
+  const pool = tickets.filter(({ ticketId }) => {
+    const assignment = assignments[ticketId];
+    if (!assignment?.teamId) return true;
+    if (options.reshuffle) {
+      if (assignment.label) assignments[ticketId] = { ...assignment, teamId: null };
+      else delete assignments[ticketId];
+      return true;
+    }
+    counts.set(assignment.teamId, (counts.get(assignment.teamId) ?? 0) + 1);
+    return false;
+  });
 
-  const random = options.random ?? Math.random;
-  let next = options.reshuffle ? { ...board, assignments: {} } : board;
-  const pool = shuffle(
-    people.flatMap((person) => {
-      const open = options.reshuffle
-        ? seatsFor(person)
-        : unassignedSeats(person, next.assignments[person.orderId]);
-      return Array.from({ length: open }, () => person.orderId);
-    }),
-    random
-  );
-
-  for (const orderId of pool) {
-    const counts = new Map(next.teams.map((team) => [team.id, seatsOnTeam(next, team.id)]));
-    const open = next.teams.filter((team) => teamHasRoom(team, counts.get(team.id) ?? 0));
-    if (open.length === 0) break;
-    open.sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0));
-    const smallest = counts.get(open[0].id) ?? 0;
-    const choice = open.find((team) => (counts.get(team.id) ?? 0) === smallest) ?? open[0];
-    const person = people.find((entry) => entry.orderId === orderId);
-    next = placeSeats(next, orderId, null, choice.id, 1, person ? seatsFor(person) : 1);
+  for (const { ticketId } of shuffle(pool, options.random ?? Math.random)) {
+    let choice: EventTeam | undefined;
+    let smallest = Infinity;
+    for (const team of board.teams) {
+      const count = counts.get(team.id) ?? 0;
+      if (count < smallest && (team.targetSize === null || count < team.targetSize)) {
+        choice = team;
+        smallest = count;
+      }
+    }
+    if (!choice) break;
+    assignments[ticketId] = { teamId: choice.id, label: assignments[ticketId]?.label ?? "" };
+    counts.set(choice.id, smallest + 1);
   }
-
-  return next;
+  return { ...board, assignments };
 }
 
-export function buildTeamCsvRows(board: TeamBoard, people: TeamPerson[]) {
-  const teamName = new Map(board.teams.map((team) => [team.id, team.name]));
-  const rows = people.flatMap((person) => {
-    const split = board.assignments[person.orderId] ?? {};
-    const placed = Object.entries(split).map(([teamId, tickets]) => ({
-      team: teamName.get(teamId) ?? "Unassigned",
-      name: person.fullName,
-      email: person.email,
-      tickets,
-    }));
-    const leftover = unassignedSeats(person, split);
-    if (leftover > 0) {
-      placed.push({
-        team: "Unassigned",
-        name: person.fullName,
-        email: person.email,
-        tickets: leftover,
-      });
-    }
-    return placed;
-  });
+// react-csv encloses each field in quotes but does not escape quotes in object values.
+function csvText(value: string) {
+  const escaped = value.replace(/"/g, '""');
+  return /^\s*[=+@-]/.test(escaped) ? "'" + escaped : escaped;
+}
 
-  return rows.sort((a, b) => {
-    const byTeam = a.team.localeCompare(b.team, undefined, { sensitivity: "base" });
-    if (byTeam !== 0) return byTeam;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-  });
+export function buildTeamCsvRows(board: TeamBoard, tickets: TeamTicket[]) {
+  const teamName = new Map(board.teams.map((team) => [team.id, team.name]));
+  return tickets.map(({ ticketId, fullName, email, ticketType }) => {
+    const assignment = board.assignments[ticketId];
+    return {
+      team: csvText(teamName.get(assignment?.teamId ?? "") ?? "Unassigned"),
+      name: csvText(fullName),
+      email: csvText(email),
+      ticketId: csvText(ticketId),
+      ticketType: csvText(ticketType),
+      label: csvText(assignment?.label ?? ""),
+    };
+  }).sort((a, b) => a.team.localeCompare(b.team, undefined, { sensitivity: "base" }));
 }
