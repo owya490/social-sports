@@ -1,10 +1,13 @@
+import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
-import { archiveAndDeleteEvent } from "@/services/src/events/eventsService";
+import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
+import { archiveAndDeleteEvent, updateEventTicketType, updateTicketTypeForm } from "@/services/src/events/eventsService";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { getPublicUserById } from "@/services/src/users/usersService";
 import { DocumentData, DocumentReference, getDoc, writeBatch } from "firebase/firestore";
 
+jest.mock("@/services/src/functions/functionsUtils", () => ({ executeGlobalAppControllerFunction: jest.fn() }));
 jest.mock("@/services/src/firebase", () => ({ db: {} }));
 jest.mock("@/observability/logger", () => ({
   Logger: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
@@ -27,6 +30,31 @@ jest.mock("firebase/firestore", () => ({
   arrayRemove: (...values: unknown[]) => ({ arrayRemove: values }),
   arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
 }));
+
+it("sends the requested capacity without the browser vacancy", async () => {
+  const eventId = "event-1" as EventId;
+  const id = "general" as EventTicketTypeId;
+  const ticket = { id, name: "General Admission", price: 100, capacity: 10, vacancy: 8 };
+  await updateEventTicketType(eventId, id, ticket, { ...ticket, capacity: 12 });
+
+  expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
+    "UPDATE_EVENT_TICKET_TYPE",
+    { eventId, ticketTypeId: id, action: "UPDATE", name: ticket.name, price: 100, capacity: 12 },
+    { attachAuth: true }
+  );
+});
+
+it("detaches a form through the ticket transaction", async () => {
+  const eventId = "event-1" as EventId;
+  const ticketTypeId = "vip" as EventTicketTypeId;
+  await updateTicketTypeForm(eventId, ticketTypeId, null);
+
+  expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
+    "UPDATE_EVENT_TICKET_TYPE",
+    { eventId, ticketTypeId, action: "SET_FORM", formId: null },
+    { attachAuth: true }
+  );
+});
 
 describe("archiveAndDeleteEvent", () => {
   const eventId = "event-1" as EventId;

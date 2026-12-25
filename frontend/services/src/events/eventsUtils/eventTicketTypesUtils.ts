@@ -353,25 +353,6 @@ export function getAttachedFormIdsForEvent(event: EventWithInventory): FormId[] 
   return ids;
 }
 
-/** Firestore updates: nested when eventTicketTypes exists, otherwise top-level. */
-export function buildGeneralAdmissionInventoryUpdates(
-  eventTicketTypes: EventTicketTypesMap | null | undefined,
-  fields: InventoryFields
-): Record<string, number> {
-  const typeId = findGeneralAdmissionTicketType(eventTicketTypes)?.id ?? null;
-  const updates: Record<string, number> = {};
-
-  for (const key of ["price", "capacity", "vacancy"] as const) {
-    const value = fields[key];
-    if (value === undefined) {
-      continue;
-    }
-    updates[typeId ? `eventTicketTypes.${typeId}.${key}` : key] = value;
-  }
-
-  return updates;
-}
-
 /** In-memory merge for APIs that send full event objects (e.g. recurrence templates). */
 export function mergeInventoryIntoEventData<T extends EventWithInventory>(
   event: T,
