@@ -38,10 +38,10 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
   const [isProcessing, setIsProcessing] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const [imageSrc, setImageSrc] = useState<string>("");
-  const [orientation, setOrientation] = useState<ImageOrientation>(ImageOrientation.LANDSCAPE); // For form images
+  const config = ImageConfig[cropType];
+  const [orientation, setOrientation] = useState<ImageOrientation>(config.allowedOrientations[0]);
   const [isMobile, setIsMobile] = useState(false);
   const [imageSize, setImageSize] = useState<ReturnType<typeof readImageSize>>();
-  const config = ImageConfig[cropType];
   const orientationConfig = config.orientationConfigs[orientation];
   const currentAspectRatio = orientationConfig?.aspectRatio ?? config.defaultAspectRatio;
 
@@ -109,14 +109,14 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
     setCrop(undefined);
     setImageSize(undefined);
     setIsProcessing(false);
-    setOrientation(ImageOrientation.LANDSCAPE);
+    setOrientation(config.allowedOrientations[0]);
     if (!isOpen || !imageFile) return;
 
     const reader = new FileReader();
     reader.onload = () => setImageSrc(reader.result as string);
     reader.readAsDataURL(imageFile);
     return () => reader.abort();
-  }, [imageFile, isOpen, cropType]);
+  }, [imageFile, isOpen, config]);
 
   const getCroppedImg = useCallback(
     (image: HTMLImageElement, selection: PercentCrop): Promise<File> => {
@@ -255,7 +255,7 @@ export const ImageCropModal = ({ isOpen, onClose, onCropComplete, imageFile, cro
             Cancel
           </button>
           <InvertedHighlightButton
-            text={isProcessing ? "Processing..." : "Upload Image"}
+            text={isProcessing ? "Processing..." : cropType === ImageType.PASS ? "Use photo" : "Upload Image"}
             onClick={handleCropAccept}
             disabled={!hasValidCrop || isProcessing}
           />

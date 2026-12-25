@@ -200,6 +200,9 @@ export function calculateRecurrenceDates(newRecurrenceFormData: NewRecurrenceFor
 }
 
 export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate) {
+  if (recurrenceTemplate.recurrenceData.allRecurrences.length === 0) {
+    return true;
+  }
   const lastRecurrence =
     recurrenceTemplate.recurrenceData.allRecurrences[recurrenceTemplate.recurrenceData.allRecurrences.length - 1];
   const lastRecurrenceKey = lastRecurrence.toString();

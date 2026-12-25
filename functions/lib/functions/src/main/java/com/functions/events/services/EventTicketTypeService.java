@@ -1,5 +1,6 @@
 package com.functions.events.services;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,10 +13,13 @@ import org.slf4j.LoggerFactory;
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.ResolvedEventTicketType;
+import com.functions.events.models.requests.UpdateEventTicketTypeRequest;
+import com.functions.events.models.requests.UpdateEventTicketTypeRequest.Action;
 import com.functions.events.repositories.EventTicketTypeRepository;
 import com.functions.stripe.exceptions.CheckoutVacancyException;
 import com.functions.tickets.models.Ticket;
 import com.google.cloud.firestore.DocumentReference;
+import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Transaction;
 
 /**
@@ -27,6 +31,71 @@ public class EventTicketTypeService {
     public static final String GENERAL_TICKET_TYPE_NAME = "General Admission";
 
     private EventTicketTypeService() {
+    }
+
+    public static Map<String, Object> editTicketType(EventData event, UpdateEventTicketTypeRequest request) {
+        String id = request.ticketTypeId();
+        if (event.getEventTicketTypes() == null) {
+            event.setEventTicketTypes(new HashMap<>());
+        }
+        Map<String, EventTicketType> types = event.getEventTicketTypes();
+        EventTicketType current = types.get(id);
+        String path = "eventTicketTypes." + id;
+
+        if (request.action() == Action.ADD) {
+            if (current != null) throw new IllegalArgumentException("Ticket type already exists");
+            EventTicketType ticket = newTicketType(id, request);
+            types.put(id, ticket);
+            return Map.of(path, ticket);
+        }
+
+        if (current == null) throw new IllegalArgumentException("Ticket type no longer exists");
+        if (request.action() == Action.SET_FORM) {
+            current.setFormId(request.formId());
+            Map<String, Object> updates = new HashMap<>();
+            updates.put(path + ".formId", request.formId());
+            if (isGeneralAdmissionName(current.getName())) {
+                updates.put("formId", request.formId());
+            }
+            return updates;
+        }
+        if (request.action() == Action.DELETE) {
+            if (types.size() == 1 || current.getVacancy() < current.getCapacity()) {
+                throw new IllegalArgumentException("Cannot delete the last ticket type or one with bookings");
+            }
+            types.remove(id);
+            return Map.of(path, FieldValue.delete(), "eventPromos." + id, FieldValue.delete());
+        }
+
+        if (request.capacity() != null) {
+            int vacancy = calculateVacancy(current.getCapacity(), current.getVacancy(), request.capacity());
+            current.setCapacity(request.capacity());
+            current.setVacancy(vacancy);
+        }
+        if (request.name() != null) current.setName(request.name());
+        if (request.price() != null) current.setPrice(request.price());
+        return Map.of(path, current);
+    }
+
+    private static EventTicketType newTicketType(String id, UpdateEventTicketTypeRequest request) {
+        if (request.capacity() == null || request.name() == null || request.price() == null) {
+            throw new IllegalArgumentException("Name, price and capacity are required");
+        }
+        EventTicketType ticket = new EventTicketType();
+        ticket.setId(id);
+        ticket.setName(request.name());
+        ticket.setPrice(request.price());
+        ticket.setCapacity(request.capacity());
+        ticket.setVacancy(request.capacity());
+        return ticket;
+    }
+
+    private static int calculateVacancy(int currentCapacity, int currentVacancy, int newCapacity) {
+        int booked = currentCapacity - currentVacancy;
+        if (newCapacity < booked) {
+            throw new IllegalArgumentException("Capacity cannot be lower than tickets already booked (" + booked + ").");
+        }
+        return newCapacity - booked;
     }
 
     /**
@@ -98,14 +167,18 @@ public class EventTicketTypeService {
             return Optional.empty();
         }
         EventTicketType ticketType = event.getEventTicketTypes().get(eventTicketTypeId);
-        // Inventory writes use the stored ID as one segment in a dotted field path.
-        if (ticketType == null || !eventTicketTypeId.equals(ticketType.getId())
-                || eventTicketTypeId.chars().anyMatch(character -> ".~*/[]".indexOf(character) >= 0)
-                || ticketType.getName() == null || ticketType.getName().isBlank()
-                || ticketType.getPrice() == null || ticketType.getPrice() < 0 || ticketType.getVacancy() == null) {
+        if (!hasPublicSaleFields(eventTicketTypeId, ticketType)) {
             return Optional.empty();
         }
         return Optional.of(toResolved(ticketType, false));
+    }
+
+    static boolean hasPublicSaleFields(String eventTicketTypeId, EventTicketType ticketType) {
+        // Inventory writes use the stored ID as one segment in a dotted field path.
+        return ticketType != null && eventTicketTypeId.equals(ticketType.getId())
+                && eventTicketTypeId.chars().noneMatch(character -> ".~*/[]".indexOf(character) >= 0)
+                && ticketType.getName() != null && !ticketType.getName().isBlank()
+                && ticketType.getPrice() != null && ticketType.getPrice() >= 0 && ticketType.getVacancy() != null;
     }
 
     /**

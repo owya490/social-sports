@@ -275,11 +275,11 @@ public class EventsRepositoryTest {
         when(snapshot.exists()).thenReturn(true);
         when(snapshot.getId()).thenReturn("event-1");
         when(snapshot.getReference()).thenReturn(eventRef);
-        when(snapshot.getTimestamp("startDate")).thenReturn(activeStart);
+        when(snapshot.get("startDate")).thenReturn(activeStart);
         when(inactiveSnapshot.exists()).thenReturn(true);
         when(inactiveSnapshot.getId()).thenReturn("event-1");
         when(inactiveSnapshot.getReference()).thenReturn(inactiveRef);
-        when(inactiveSnapshot.getTimestamp("startDate")).thenReturn(inactiveStart);
+        when(inactiveSnapshot.get("startDate")).thenReturn(inactiveStart);
         when(deletedSnapshot.exists()).thenReturn(true);
         when(deletedSnapshot.getId()).thenReturn("event-1");
         when(deletedSnapshot.getReference()).thenReturn(deletedRef);

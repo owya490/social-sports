@@ -1,5 +1,7 @@
 package com.functions.global.models;
 
+import java.util.Map;
+
 import com.functions.attendee.models.requests.AddAttendeeRequest;
 import com.functions.attendee.models.requests.GetEventAttendeeNamesRequest;
 import com.functions.attendee.models.requests.SetAttendeeTicketsRequest;
@@ -8,6 +10,7 @@ import com.functions.attendee.models.responses.GetEventAttendeeNamesResponse;
 import com.functions.attendee.models.responses.SetAttendeeTicketsResponse;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.requests.GetEventByIdRequest;
+import com.functions.events.models.requests.UpdateEventTicketTypeRequest;
 import com.functions.events.models.requests.GetPartnerEventCollectionRequest;
 import com.functions.events.models.requests.GetPartnerEventRequest;
 import com.functions.events.models.requests.GetPartnerEventsRequest;
@@ -85,6 +88,7 @@ public enum EndpointType {
     // TODO: introduce a per-session SESSION tier for that group as a follow-up, so a
     // fulfilment session can only be advanced by the guest who owns it.
     SAVE_TEMP_FORM_RESPONSE(SaveTempFormResponseRequest.class, SaveTempFormResponseResponse.class, AuthLevel.PUBLIC),
+    UPDATE_EVENT_TICKET_TYPE(UpdateEventTicketTypeRequest.class, Map.class, AuthLevel.AUTHENTICATED),
     CREATE_EVENT(NewEventData.class, CreateEventResponse.class, AuthLevel.AUTHENTICATED),
     CREATE_RECURRENCE_TEMPLATE(CreateRecurrenceTemplateRequest.class, CreateRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),

@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import java.util.concurrent.ExecutionException;
 
 import javax.annotation.Nullable;
 
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
@@ -30,6 +32,7 @@ import com.functions.firebase.services.FirebaseService;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldMask;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
@@ -128,7 +131,58 @@ public final class RecurrenceSeriesRepository {
      */
     public static List<SeriesCopy> readAllCopies(String seriesId, Transaction transaction)
             throws ExecutionException, InterruptedException {
-        return toCopies(seriesId, transaction.getAll(allRefs(seriesId)).get());
+        return toCopies(seriesId, readSnapshots(seriesId, transaction));
+    }
+
+    public static List<SeriesCopy> readForCreate(String seriesId, Transaction transaction)
+            throws ExecutionException, InterruptedException {
+        return copiesOrConflict(seriesId, readSnapshots(seriesId, transaction));
+    }
+
+    public static List<DocumentSnapshot> readSessionCandidates(String uid, Set<String> hints,
+            Transaction transaction) throws ExecutionException, InterruptedException {
+        // Old sessions lack backlinks and the organiser list can omit a series. Read membership
+        // separately so unrelated event data cannot prevent deletion.
+        String[] membership = {"schedule.dates", "recurrenceData.pastRecurrences"};
+        List<DocumentSnapshot> candidates = new ArrayList<>();
+        Set<String> missing = new HashSet<>(hints);
+        for (boolean active : BOTH) {
+            for (boolean privateSeries : BOTH) {
+                var owned = getRecurrenceTemplateCollectionRef(active, privateSeries)
+                        .whereEqualTo("eventData.organiserId", uid).select(membership);
+                candidates.addAll(transaction.get(owned).get().getDocuments());
+            }
+        }
+        candidates.forEach(doc -> missing.remove(doc.getId()));
+        if (!missing.isEmpty()) {
+            List<DocumentReference> refs = new ArrayList<>();
+            for (String id : missing) {
+                Collections.addAll(refs, allRefs(id));
+            }
+            transaction.getAll(refs.toArray(DocumentReference[]::new), FieldMask.of(membership))
+                    .get().stream().filter(DocumentSnapshot::exists).forEach(candidates::add);
+        }
+        return candidates;
+    }
+
+    public static List<SeriesCopy> readAllCopies(String seriesId) throws ExecutionException, InterruptedException {
+        List<DocumentSnapshot> snapshots = FirebaseService.getFirestore()
+                .runTransaction(transaction -> readSnapshots(seriesId, transaction),
+                        TransactionOptions.createReadOnlyOptionsBuilder().build()).get();
+        return copiesOrConflict(seriesId, snapshots);
+    }
+
+    private static List<SeriesCopy> copiesOrConflict(String seriesId, List<DocumentSnapshot> snapshots) {
+        try {
+            return toCopies(seriesId, snapshots);
+        } catch (RuntimeException e) {
+            throw new RecurrenceTemplateConflictException(seriesId, "Unable to read the stored recurrence series", e);
+        }
+    }
+
+    private static List<DocumentSnapshot> readSnapshots(String seriesId, Transaction transaction)
+            throws ExecutionException, InterruptedException {
+        return transaction.getAll(allRefs(seriesId)).get();
     }
 
     /**
@@ -174,12 +228,23 @@ public final class RecurrenceSeriesRepository {
         if (write.eventDataFields().containsKey("isActive") || write.eventDataFields().containsKey("isPrivate")) {
             throw new IllegalArgumentException("Move the series to change isActive or isPrivate");
         }
-        Map<String, Object> eventData = eventDataUpdates(copy, write);
+        Map<String, Object> eventData = eventDataUpdates((Map<?, ?>) copy.data().get("eventData"), write);
         Map<String, Object> updates = new HashMap<>();
         updates.put(SCHEDULE, write.schedule());
         eventData.forEach((key, value) -> updates.put("eventData." + key, value));
         recurrenceDataUpdates(write, eventData).forEach((key, value) -> updates.put("recurrenceData." + key, value));
         transaction.update(copy.ref(), updates);
+    }
+
+    public static void create(String id, boolean isPrivate, Map<String, Object> baseEventData, SeriesWrite write,
+            String createRequestHash, Transaction transaction) {
+        Map<String, Object> eventData = new HashMap<>(baseEventData);
+        eventData.putAll(eventDataUpdates(baseEventData, write));
+        eventData.put("isActive", true);
+        eventData.put("isPrivate", isPrivate);
+        transaction.create(getRecurrenceTemplateDocRef(id, true, isPrivate), Map.of(
+                "eventData", eventData, "recurrenceData", recurrenceDataUpdates(write, eventData),
+                SCHEDULE, write.schedule(), "createRequestHash", createRequestHash));
     }
 
     /**
@@ -193,8 +258,8 @@ public final class RecurrenceSeriesRepository {
         if (copy.isActive() == isActive && copy.isPrivate() == isPrivate) {
             throw new IllegalArgumentException("Series " + copy.seriesId() + " is already at this path");
         }
-        Map<String, Object> eventUpdates = eventDataUpdates(copy, write);
         Map<String, Object> eventData = copyChildren(copy.data(), "eventData");
+        Map<String, Object> eventUpdates = eventDataUpdates(eventData, write);
         eventData.putAll(eventUpdates);
         eventData.put("isActive", isActive);
         eventData.put("isPrivate", isPrivate);
@@ -208,9 +273,8 @@ public final class RecurrenceSeriesRepository {
         transaction.delete(copy.ref());
     }
 
-    private static Map<String, Object> eventDataUpdates(SeriesCopy copy, SeriesWrite write) {
+    private static Map<String, Object> eventDataUpdates(Map<?, ?> stored, SeriesWrite write) {
         Map<String, Object> updates = new HashMap<>(write.eventDataFields());
-        Map<?, ?> stored = (Map<?, ?>) copy.data().get("eventData");
         // The old cron copies the base event's duration and deadline offset to each session. The base
         // start follows the schedule; a stored end or deadline moves with it, and a caller value is final.
         Instant start = baseEventTime(stored, "startDate");

@@ -1,8 +1,12 @@
 package com.functions.emails;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
@@ -21,10 +25,17 @@ import com.functions.utils.JavaUtils;
 public class EmailClient {
     private static final Logger logger = LoggerFactory.getLogger(EmailClient.class);
     
-    private static final String LOOPS_API_KEY = Global.getEnv("LOOPS_API_KEY");
     private static final String LOOPS_TRANSACTIONAL_URL = "https://app.loops.so/api/v1/transactional";  
 
     private static final int MAX_RETRIES = 3;
+    private static final RequestConfig DELETE_EMAIL_TIMEOUTS = RequestConfig.custom()
+            .setConnectTimeout(3_000)
+            .setConnectionRequestTimeout(3_000)
+            .setSocketTimeout(5_000)
+            .build();
+    static final long DELETE_EMAIL_REQUEST_NANOS = TimeUnit.MILLISECONDS.toNanos(
+            DELETE_EMAIL_TIMEOUTS.getConnectionRequestTimeout() + DELETE_EMAIL_TIMEOUTS.getConnectTimeout()
+                    + DELETE_EMAIL_TIMEOUTS.getSocketTimeout());
 
     /**
      * Sends an email with retry logic (recommended for production use).
@@ -101,32 +112,60 @@ public class EmailClient {
      * @param variables      The email template variables
      * @throws IOException if the email fails to send
      */
-    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email, 
-                                         Map<String, String> variables) throws IOException {
-        if (LOOPS_API_KEY == null) {
-            throw new IOException("LOOPS_API_KEY is not set.");
-        }
-
+    private static HttpResponseResult sendEmailWithLoops(String transactionalId, String email,
+            Map<String, String> variables) throws IOException {
         LoopsRequest request = LoopsRequest.builder()
                 .transactionalId(transactionalId)
                 .email(email)
                 .dataVariables(variables)
                 .build();
-        
+
         String jsonBody = JavaUtils.objectMapper.writeValueAsString(request);
-        
+        HttpPost post = createLoopsPost(new StringEntity(jsonBody));
+
         try (CloseableHttpClient client = HttpClients.createDefault()) {
-            return sendLoopsRequest(client, jsonBody);
+            return sendLoopsRequest(client, post);
         }
     }
-    
-    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, String jsonBody) throws IOException {
-        HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
-        post.setHeader("Authorization", "Bearer " + LOOPS_API_KEY);
-        post.setHeader("Content-Type", "application/json");
-        post.setEntity(new StringEntity(jsonBody));
 
-        
+    static CloseableHttpClient deleteEmailClient() {
+        return HttpClients.custom()
+                .setDefaultRequestConfig(DELETE_EMAIL_TIMEOUTS)
+                .disableAutomaticRetries()
+                .disableRedirectHandling()
+                .build();
+    }
+
+    static int sendDeleteEmailWithLoops(CloseableHttpClient client, String transactionalId, String email,
+            Map<String, ?> variables, List<Map<String, String>> attachments, String key) throws IOException {
+        LoopsRequest request = LoopsRequest.builder()
+                .transactionalId(transactionalId)
+                .email(email)
+                .dataVariables(variables)
+                .attachments(attachments)
+                .build();
+        HttpPost post = createLoopsPost(new StringEntity(
+                JavaUtils.objectMapper.writeValueAsString(request), StandardCharsets.UTF_8));
+        post.setHeader("Idempotency-Key", key);
+        try (CloseableHttpResponse response = client.execute(post)) {
+            // The status is enough. A slow response body must not hold up the next recipient.
+            return response.getStatusLine().getStatusCode();
+        }
+    }
+
+    private static HttpPost createLoopsPost(StringEntity body) throws IOException {
+        String apiKey = Global.getEnv("LOOPS_API_KEY");
+        if (apiKey == null) {
+            throw new IOException("LOOPS_API_KEY is not set.");
+        }
+        HttpPost post = new HttpPost(LOOPS_TRANSACTIONAL_URL);
+        post.setHeader("Authorization", "Bearer " + apiKey);
+        post.setHeader("Content-Type", "application/json");
+        post.setEntity(body);
+        return post;
+    }
+
+    private static HttpResponseResult sendLoopsRequest(CloseableHttpClient client, HttpPost post) throws IOException {
         try (CloseableHttpResponse response = client.execute(post)) {
             HttpResponseResult result = new HttpResponseResult(
                 response.getStatusLine().getStatusCode(),
