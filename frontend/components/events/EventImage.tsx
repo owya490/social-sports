@@ -16,8 +16,7 @@ export default function EventImage(props: EventImageProps) {
       alt="Event Image"
       width={0}
       height={0}
-      // Follows .screen-width-primary, the event page banner container.
-      sizes="(max-width: 639px) 100vw, (max-width: 767px) 500px, (max-width: 1023px) 700px, (max-width: 1535px) 1000px, 1200px"
+      sizes="(max-width: 767px) 100vw, (max-width: 1199px) 55vw, 640px"
       className="object-cover h-auto w-full aspect-video"
     />
   );
