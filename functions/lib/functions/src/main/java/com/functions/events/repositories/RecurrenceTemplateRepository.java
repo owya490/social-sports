@@ -7,7 +7,6 @@ import com.google.cloud.firestore.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -65,18 +64,6 @@ public class RecurrenceTemplateRepository {
             }
         }
         return Optional.empty();
-    }
-
-    public static List<DocumentSnapshot> getRecurrenceTemplateSnapshots(String recurrenceTemplateId,
-            Transaction transaction) throws Exception {
-        List<DocumentSnapshot> snapshots = new ArrayList<>();
-        for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {
-            DocumentSnapshot snapshot = transaction.get(ref).get();
-            if (snapshot.exists()) {
-                snapshots.add(snapshot);
-            }
-        }
-        return snapshots;
     }
 
     public static String createRecurrenceTemplate(boolean isActive, boolean isPrivate, RecurrenceTemplate recurrenceTemplate) throws ExecutionException, InterruptedException {
