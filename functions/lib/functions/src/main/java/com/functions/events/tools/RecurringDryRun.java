@@ -251,6 +251,8 @@ public final class RecurringDryRun {
         var snapshot = loaded.snapshot();
         var converted = RecurrenceInvariantCheck.convertedAsTheCronWould(snapshot, now, cutoverDate);
         var invariant = RecurrenceInvariantCheck.check(converted, RecurrenceInvariantCheck.Context.anyTime(now, cutoverDate));
+        Instant cutoverStart = cutoverDate.atStartOfDay(SYDNEY).toInstant();
+        Instant firstRunAt = now.isBefore(cutoverStart) ? cutoverStart : now;
         Map<String, Set<String>> unreadablePaths = new TreeMap<>();
         List<Map<String, String>> unreadable = new ArrayList<>();
         new TreeMap<>(loaded.unreadable()).forEach((path, error) -> {
@@ -339,7 +341,7 @@ public final class RecurringDryRun {
             if (state == State.CONVERTED_IN_MEMORY
                     && seriesViolations.stream().noneMatch(violation -> violation.rule() == Rule.SCHEDULE_VALID)) {
                 boolean active = original.path() == StoragePath.ACTIVE_PUBLIC || original.path() == StoragePath.ACTIVE_PRIVATE;
-                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), now, active,
+                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), firstRunAt, active,
                         problem != null);
                 for (DateDiff diff : comparison.diffs()) {
                     for (DiffType type : diff.types()) {
@@ -385,6 +387,7 @@ public final class RecurringDryRun {
         Map<String, Object> aggregate = Map.ofEntries(
                 Map.entry("project", project), Map.entry("generatedAt", Instant.now().toString()),
                 Map.entry("now", now.toString()), Map.entry("cutoverDate", cutoverDate.toString()),
+                Map.entry("firstRunAt", firstRunAt.toString()),
                 Map.entry("seriesTotal", series.size()),
                 Map.entry("seriesPerPath", paths), Map.entry("seriesWithMoreThanOneCopy", duplicateSeries),
                 Map.entry("states", states), Map.entry("holdReasons", holds),

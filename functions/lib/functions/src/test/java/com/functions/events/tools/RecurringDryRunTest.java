@@ -134,7 +134,8 @@ public class RecurringDryRunTest {
         event.setEndDate(Timestamp.parseTimestamp("2026-12-21T09:00:00Z"));
         event.setRegistrationDeadline(start);
         RecurrenceData recurrence = RecurrenceData.builder().createDaysBefore(2).recurrenceEnabled(true)
-                .frequency(RecurrenceData.Frequency.WEEKLY).allRecurrences(List.of(start)).build();
+                .frequency(RecurrenceData.Frequency.WEEKLY)
+                .allRecurrences(List.of(start, Timestamp.parseTimestamp("2026-12-28T08:00:00Z"))).build();
         Document document = mock(Document.class);
         when(document.id()).thenReturn("series");
         when(document.template()).thenReturn(RecurrenceTemplate.builder()
@@ -160,8 +161,19 @@ public class RecurringDryRunTest {
                     new ProdReadOnlyGuard(), connect));
             assertEquals("2026-12-17", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
             JsonNode series = mapper.readTree(dir.resolve("series.json").toFile());
-            assertEquals(1, series.at("/series/dateCounts/SCHEDULED").asInt(-1));
+            assertEquals(2, series.at("/series/dateCounts/SCHEDULED").asInt(-1));
             assertEquals("2026-12-21", series.at("/series/opensAtFirstRun/0").asText());
+
+            var future = new ArrayList<>(args);
+            future.addAll(List.of("--cutover-date", "2026-12-26"));
+            assertEquals(0, RecurringDryRun.run(future.toArray(String[]::new), env, output, output,
+                    new ProdReadOnlyGuard(), connect));
+            JsonNode forecast = mapper.readTree(aggregate.toFile());
+            assertEquals(1, forecast.path("opensAtFirstRun").asInt(-1));
+            assertEquals("2026-12-19T13:00:00Z", forecast.path("now").asText());
+            assertEquals("2026-12-25T13:00:00Z", forecast.path("firstRunAt").asText());
+            JsonNode futureSeries = mapper.readTree(dir.resolve("series.json").toFile());
+            assertEquals("2026-12-28", futureSeries.at("/series/opensAtFirstRun/0").asText());
         }
     }
 
