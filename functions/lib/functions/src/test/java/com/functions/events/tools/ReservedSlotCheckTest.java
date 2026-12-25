@@ -39,7 +39,7 @@ public class ReservedSlotCheckTest {
 
     @Test
     public void ignoresInvalidSlots() throws IOException {
-        assertNull(reportedProblem(Map.of("first", ticketType("First", 2)),
+        assertNull(reportedProblem(Map.of("first", ticketType("first", "First", 2)),
                 Arrays.asList(null, new ReservedSlot(" ", "Guest", 1),
                 new ReservedSlot("guest@example.com", " ", 1), new ReservedSlot("guest@example.com", "Guest", 0))));
     }
@@ -49,14 +49,14 @@ public class ReservedSlotCheckTest {
         assertEquals("NO_TICKET_TYPE", reportedProblem(null, List.of(VALID)));
         assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(VALID)));
         assertNull(reportedProblem(Map.of(), List.of(new ReservedSlot(" ", "Guest", 1))));
-        assertEquals("NO_VACANCY", reportedProblem(Map.of("first", ticketType("First", null)), List.of(VALID)));
+        assertEquals("NO_VACANCY", reportedProblem(Map.of("first", ticketType("first", "First", null)), List.of(VALID)));
     }
 
     @Test
     public void prefersGeneralAdmissionAndAddsValidSlots() throws IOException {
         Map<String, EventTicketType> types = new LinkedHashMap<>();
-        types.put("first", ticketType("First", 20));
-        types.put("general", ticketType("General Admission", 3));
+        types.put("first", ticketType("first", "First", 20));
+        types.put("general", ticketType("general", "General Admission", 3));
         assertEquals("EXCEEDS_VACANCY", reportedProblem(types, List.of(VALID, VALID)));
         assertNull(reportedProblem(types, List.of(VALID)));
         types.remove("general");
@@ -66,15 +66,25 @@ public class ReservedSlotCheckTest {
     @Test
     public void reportsAmbiguousReservationTicketTypes() throws IOException {
         assertEquals("AMBIGUOUS_TICKET_TYPE", reportedProblem(
-                Map.of("a", ticketType("First", 5), "b", ticketType("Second", 5)), List.of(VALID)));
+                Map.of("a", ticketType("a", "First", 5), "b", ticketType("b", "Second", 5)), List.of(VALID)));
         assertEquals("AMBIGUOUS_TICKET_TYPE", reportedProblem(Map.of(
-                "a", ticketType("General Admission", 5), "b", ticketType("General Admission", 5)), List.of(VALID)));
+                "a", ticketType("a", "General Admission", 5), "b", ticketType("b", "General Admission", 5)), List.of(VALID)));
+    }
+
+    @Test
+    public void reportsInvalidReservationTicketIds() throws IOException {
+        var types = Map.of("ga", ticketType("vip", "General Admission", 5), "vip", ticketType("vip", "VIP", 5));
+        assertEquals("INVALID_TICKET_TYPE_ID", reportedProblem(types, List.of(VALID)));
+        assertEquals("INVALID_TICKET_TYPE_ID", reportedProblem(
+                Map.of("a", ticketType(null, "First", 5)), List.of(VALID)));
+        assertEquals("INVALID_TICKET_TYPE_ID", reportedProblem(
+                Map.of("a.b", ticketType("a.b", "First", 5)), List.of(VALID)));
     }
 
     @Test
     public void reportsInvalidCapacityForTheSelectedTicket() throws IOException {
-        EventTicketType ticket = ticketType("General Admission", 5);
-        Map<String, EventTicketType> types = Map.of("a", ticketType("First", 10), "b", ticket);
+        EventTicketType ticket = ticketType("b", "General Admission", 5);
+        Map<String, EventTicketType> types = Map.of("a", ticketType("a", "First", 10), "b", ticket);
         ticket.setCapacity(null);
         assertEquals("INVALID_CAPACITY", reportedProblem(types, List.of(VALID)));
         ticket.setCapacity(4);
@@ -83,14 +93,15 @@ public class ReservedSlotCheckTest {
 
     @Test
     public void usesScheduleReservationsForConvertedSeries() throws IOException {
-        var types = Map.of("a", ticketType("First", 1));
+        var types = Map.of("a", ticketType("a", "First", 1));
         var schedule = RecurrenceSchedule.builder().reservedSlots(List.of(VALID)).build();
         assertEquals("EXCEEDS_VACANCY", reportedProblem(types, List.of(), schedule));
         assertNull(reportedProblem(types, List.of(VALID), schedule.toBuilder().reservedSlots(List.of()).build()));
     }
 
-    private static EventTicketType ticketType(String name, Integer vacancy) {
+    private static EventTicketType ticketType(String id, String name, Integer vacancy) {
         EventTicketType type = new EventTicketType();
+        type.setId(id);
         type.setName(name);
         type.setVacancy(vacancy);
         type.setCapacity(vacancy);

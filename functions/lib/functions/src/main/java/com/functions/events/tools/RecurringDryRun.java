@@ -73,7 +73,7 @@ public final class RecurringDryRun {
     }
 
     private enum ReservedSlotProblem {
-        NO_TICKET_TYPE, AMBIGUOUS_TICKET_TYPE, NO_VACANCY, INVALID_CAPACITY, EXCEEDS_VACANCY
+        NO_TICKET_TYPE, AMBIGUOUS_TICKET_TYPE, NO_VACANCY, INVALID_TICKET_TYPE_ID, INVALID_CAPACITY, EXCEEDS_VACANCY
     }
 
     private record Options(String project, Path out, Instant now, LocalDate cutoverDate) {
@@ -438,6 +438,11 @@ public final class RecurringDryRun {
         }
         if (ticket == null || ticket.getVacancy() == null) {
             return ReservedSlotProblem.NO_VACANCY;
+        }
+        String id = ticket.getId();
+        if (id == null || id.isBlank() || ticketTypes.get(id) != ticket
+                || id.chars().anyMatch(character -> ".~*/[]".indexOf(character) >= 0)) {
+            return ReservedSlotProblem.INVALID_TICKET_TYPE_ID;
         }
         if (ticket.getCapacity() == null || ticket.getVacancy() > ticket.getCapacity()) {
             return ReservedSlotProblem.INVALID_CAPACITY;
