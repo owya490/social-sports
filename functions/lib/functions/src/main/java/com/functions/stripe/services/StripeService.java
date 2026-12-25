@@ -10,16 +10,20 @@ import com.functions.fulfilment.exceptions.FulfilmentSnapshotChangedException;
 import com.functions.fulfilment.models.FulfilmentInitialisationScope;
 import com.functions.global.exceptions.NotFoundException;
 import com.functions.stripe.exceptions.CheckoutVacancyException;
+import com.functions.stripe.models.PaymentIntentStatus;
 import com.functions.stripe.models.requests.CreateStripeCheckoutSessionRequest;
 import com.functions.stripe.models.responses.CreateStripeCheckoutSessionResponse;
 import com.functions.utils.UrlUtils;
 import com.google.cloud.Timestamp;
+import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.Refund;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCancelParams;
 import com.stripe.param.PaymentIntentCaptureParams;
+import com.stripe.param.RefundCreateParams;
 import com.stripe.param.checkout.SessionCreateParams.PaymentIntentData.CaptureMethod;
 
 /**
@@ -297,6 +301,48 @@ public class StripeService {
                 canceledPaymentIntent.getId(), canceledPaymentIntent.getStatus());
 
         return canceledPaymentIntent;
+    }
+
+    /**
+     * Gives the buyer their money back: releases a card hold, or refunds a captured payment in full.
+     * Does nothing when the money was already returned.
+     *
+     * @throws StripeException if Stripe did not accept the cancellation or refund
+     */
+    public static void returnPayment(String paymentIntentId, String stripeAccountId) throws StripeException {
+        PaymentIntent paymentIntent = retrievePaymentIntent(paymentIntentId, stripeAccountId);
+        if (PaymentIntentStatus.CANCELED.matches(paymentIntent.getStatus())) {
+            return;
+        }
+        if (PaymentIntentStatus.REQUIRES_CAPTURE.matches(paymentIntent.getStatus())) {
+            cancelPaymentIntent(paymentIntentId, stripeAccountId);
+            return;
+        }
+
+        RefundCreateParams.Builder params = RefundCreateParams.builder().setPaymentIntent(paymentIntentId);
+        // Stripe rejects refund_application_fee on a payment that has no application fee.
+        Long applicationFee = paymentIntent.getApplicationFeeAmount();
+        if (applicationFee != null && applicationFee > 0) {
+            params.setRefundApplicationFee(true);
+        }
+        try {
+            Refund refund = Refund.create(params.build(),
+                    RequestOptions.builder().setStripeAccount(stripeAccountId).build());
+            logger.info("Refunded PaymentIntent: {}, refund: {}, status: {}",
+                    paymentIntentId, refund.getId(), refund.getStatus());
+            if ("failed".equals(refund.getStatus()) || "canceled".equals(refund.getStatus())) {
+                throw new IllegalStateException("Refund " + refund.getId() + " has status " + refund.getStatus());
+            }
+            if ("pending".equals(refund.getStatus())) {
+                // Stripe holds a refund as pending while the organiser's balance is too low, and it can fail later.
+                logger.error("Refund {} for PaymentIntent {} is pending. Check that it completes. account={}",
+                        refund.getId(), paymentIntentId, stripeAccountId);
+            }
+        } catch (InvalidRequestException e) {
+            if (!"charge_already_refunded".equals(e.getCode())) {
+                throw e;
+            }
+        }
     }
 
     private static boolean isSessionExpired(Session session) {
