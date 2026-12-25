@@ -30,10 +30,9 @@ const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md" }: Edita
   }, [value]);
 
   const handleBlur = () => {
-    const parsed = parseInt(localValue);
-    if (isNaN(parsed) || parsed < min) {
-      setLocalValue(String(min));
-      onChange(min);
+    const parsed = Number(localValue);
+    if (!Number.isSafeInteger(parsed) || parsed < min) {
+      setLocalValue(String(value));
     } else if (max !== undefined && parsed > max) {
       setLocalValue(String(max));
       onChange(max);
@@ -68,6 +67,8 @@ export const ReservedSlotsForm = ({
   const [emailError, setEmailError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
 
+  const slotsValue = Number(newSlots);
+  const invalidSlots = !Number.isSafeInteger(slotsValue) || slotsValue < 1;
   const totalReservedSlots = reservedSlots.reduce((sum, slot) => sum + slot.slots, 0);
 
   const handleAddSlot = () => {
@@ -76,7 +77,6 @@ export const ReservedSlotsForm = ({
 
     const trimmedEmail = newEmail.trim().toLowerCase();
     const trimmedName = newName.trim();
-    const slotsValue = parseInt(newSlots) || 1;
 
     if (!trimmedEmail) {
       setEmailError("Email is required");
@@ -92,6 +92,8 @@ export const ReservedSlotsForm = ({
       setNameError("Name is required");
       return;
     }
+
+    if (invalidSlots) return;
 
     // Check for duplicate email and name combination
     if (
@@ -199,6 +201,7 @@ export const ReservedSlotsForm = ({
             type="number"
             value={newSlots}
             onChange={(e) => setNewSlots(e.target.value)}
+            error={invalidSlots}
             onKeyDown={handleKeyPress}
             min={1}
             className="rounded-md focus:ring-0"
@@ -217,6 +220,7 @@ export const ReservedSlotsForm = ({
       {/* Error messages */}
       {emailError && <div className="text-red-600 text-sm mb-3">{emailError}</div>}
       {nameError && <div className="text-red-600 text-sm mb-3">{nameError}</div>}
+      {invalidSlots && <div className="text-red-600 text-sm mb-3">Enter a whole number of slots greater than zero.</div>}
 
       {/* Reserved slots list */}
       {reservedSlots.length > 0 && (

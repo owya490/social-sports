@@ -49,10 +49,10 @@ export type UpdateRecurrenceTemplateData = {
 export async function createRecurrenceTemplate(
   recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
-  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData
+  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData,
+  startTime: string
 ): Promise<SavedRecurrenceTemplate> {
   recurringEventsServiceLogger.info(`Creating recurrence template ${recurrenceTemplateId}`);
-  // The form fields are wall-clock values in the browser time zone, so the series keeps that zone.
   const start = eventData.startDate.toDate();
   const pattern = newSeriesPattern(frequency, formatDateInLocalYmd(start), recurrenceAmount);
   const content = {
@@ -64,7 +64,8 @@ export async function createRecurrenceTemplate(
       registrationDeadline: eventData.registrationDeadline.toDate(),
     },
     dates: generatePatternDates(pattern),
-    startTime: `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`,
+    // Daylight saving can move the first start past the time entered for the series.
+    startTime,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     createDaysBefore,
     recurrenceEnabled,

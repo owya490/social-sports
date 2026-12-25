@@ -170,7 +170,12 @@ describe("recurringEventsService GAC calls", () => {
     executeGac.mockResolvedValue(response);
 
     await expect(
-      createRecurrenceTemplate(id, { ...eventData, startDate }, { ...recurrenceData, frequency: Frequency.MONTHLY })
+      createRecurrenceTemplate(
+        id,
+        { ...eventData, startDate },
+        { ...recurrenceData, frequency: Frequency.MONTHLY },
+        "09:05"
+      )
     ).resolves.toEqual(response);
     expect(executeGac).toHaveBeenCalledWith(
       EndpointType.CREATE_RECURRENCE_TEMPLATE,
@@ -194,12 +199,24 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
+  it("keeps the entered time for later weeks when daylight saving moves the first start forward", async () => {
+    const startDate = Timestamp.fromDate(new Date(2027, 9, 3, 3, 30));
+    const id = "template-1" as RecurrenceTemplateId;
+    await createRecurrenceTemplate(id, { ...eventData, startDate }, recurrenceData, "02:30");
+
+    expect(executeGac.mock.calls[0][1]).toMatchObject({
+      startTime: "02:30",
+      dates: ["2027-10-03", "2027-10-10", "2027-10-17"],
+      eventData: { startDate: startDate.toDate() },
+    });
+  });
+
   it("repeats the same create once after a lost response and keeps the publication warning", async () => {
     const id = "template-1" as RecurrenceTemplateId;
     const response = { recurrenceTemplateId: id, schedule: { dates: {}, version: 2 }, warning: "PUBLICATION_INCOMPLETE" };
     executeGac.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(response);
 
-    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).resolves.toEqual(response);
+    await expect(createRecurrenceTemplate(id, eventData, recurrenceData, "10:00")).resolves.toEqual(response);
     expect(executeGac).toHaveBeenCalledTimes(2);
     expect(executeGac.mock.calls[1]).toEqual(executeGac.mock.calls[0]);
     expect(findTemplate).not.toHaveBeenCalled();
@@ -210,7 +227,7 @@ describe("recurringEventsService GAC calls", () => {
     const error = new ConflictError("This series already exists.");
     executeGac.mockRejectedValue(error);
 
-    await expect(createRecurrenceTemplate(id, eventData, recurrenceData)).rejects.toBe(error);
+    await expect(createRecurrenceTemplate(id, eventData, recurrenceData, "10:00")).rejects.toBe(error);
     expect(executeGac).toHaveBeenCalledTimes(1);
     expect(findTemplate).not.toHaveBeenCalled();
   });
@@ -219,7 +236,7 @@ describe("recurringEventsService GAC calls", () => {
     const error = new TypeError("Failed to fetch");
     executeGac.mockRejectedValue(error);
 
-    await expect(createRecurrenceTemplate("template-1" as RecurrenceTemplateId, eventData, recurrenceData))
+    await expect(createRecurrenceTemplate("template-1" as RecurrenceTemplateId, eventData, recurrenceData, "10:00"))
       .rejects.toBe(error);
     expect(executeGac).toHaveBeenCalledTimes(2);
   });

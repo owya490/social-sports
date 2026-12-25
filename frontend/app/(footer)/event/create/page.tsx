@@ -129,7 +129,12 @@ export default function CreateEvent() {
     let schedule: RecurrenceSchedule;
     let warning: string | undefined;
     try {
-      ({ schedule, warning } = await createRecurrenceTemplate(id, newEventData, formData.newRecurrenceData));
+      ({ schedule, warning } = await createRecurrenceTemplate(
+        id,
+        newEventData,
+        formData.newRecurrenceData,
+        formData.startTime
+      ));
     } catch (error) {
       createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
       onSubmitFailure(
