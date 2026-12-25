@@ -420,6 +420,13 @@ public final class RecurrenceInvariantCheck {
         if (eventData != null && eventData.getEndDate() == null) {
             problems.add("eventData.endDate is missing");
         }
+        // RecurrenceSeriesRepository rejects a write that breaks this order, so the cron could never convert the series.
+        if (eventData != null && eventData.getStartDate() != null && eventData.getEndDate() != null
+                && eventData.getRegistrationDeadline() != null
+                && (eventData.getEndDate().compareTo(eventData.getStartDate()) < 0
+                        || eventData.getRegistrationDeadline().compareTo(eventData.getEndDate()) > 0)) {
+            problems.add("eventData needs startDate <= endDate and registrationDeadline <= endDate");
+        }
         if (template.getRecurrenceData() == null) {
             problems.add("recurrenceData is missing");
         }

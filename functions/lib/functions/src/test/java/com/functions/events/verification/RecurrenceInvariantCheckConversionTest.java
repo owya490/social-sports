@@ -170,6 +170,32 @@ public class RecurrenceInvariantCheckConversionTest {
                 report.series().get("weekly").violations());
     }
 
+    @Test
+    public void reportsBaseEventTimesThatTheCronCannotWrite() {
+        Timestamp start = Timestamp.parseTimestamp("2026-12-21T08:00:00Z");
+        Timestamp before = Timestamp.parseTimestamp("2026-12-21T07:59:59Z");
+        Timestamp after = Timestamp.parseTimestamp("2026-12-21T10:00:00Z");
+        SeriesCopy lateDeadline = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        lateDeadline.template().getEventData().setRegistrationDeadline(after);
+        SeriesCopy earlyEnd = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        earlyEnd.template().getEventData().setEndDate(before);
+        earlyEnd.template().getEventData().setRegistrationDeadline(before);
+        SeriesCopy zeroLength = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        zeroLength.template().getEventData().setEndDate(start);
+        RecurrenceSnapshot legacy = new RecurrenceSnapshot(Map.of("late-deadline", List.of(lateDeadline),
+                "early-end", List.of(earlyEnd), "zero-length", List.of(zeroLength)), Map.of(), Set.of(), Set.of(),
+                List.of());
+
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(legacy, CRON_RUN, CUTOVER_DATE);
+        Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN, CUTOVER_DATE));
+
+        List<Violation> badTimes = List.of(new Violation(Rule.SCHEDULE_VALID, null,
+                "eventData needs startDate <= endDate and registrationDeadline <= endDate"));
+        assertEquals(badTimes, report.series().get("late-deadline").violations());
+        assertEquals(badTimes, report.series().get("early-end").violations());
+        assertEquals(List.of(), report.series().get("zero-length").violations());
+    }
+
     private static RecurrenceSchedule schedule(RecurrenceSnapshot snapshot, String seriesId) {
         return snapshot.series().get(seriesId).get(0).schedule();
     }
