@@ -503,6 +503,10 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         db.document(seriesPath(SERIES_ID, true, true)).update("eventData.eventTicketTypes.ga.capacity", 2,
                 "eventData.eventTicketTypes.ga.vacancy", 4).get();
         assertReservationsHeld();
+
+        db.document(seriesPath(SERIES_ID, true, true)).update("eventData.eventTicketTypes.ga.capacity", 4,
+                "eventData.eventTicketTypes.ga.id", "vip").get();
+        assertReservationsHeld();
     }
 
     private void assertReservationsHeld() throws Exception {
@@ -573,6 +577,22 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         cron(LocalDate.of(2026, 8, 27)).runAll();
         assertEquals(List.of(), logs(Level.SEVERE));
         assertEquals(List.of(SERIES_ID), collectionIds("RecurringEvents/Active/Public"));
+    }
+
+    @Test
+    public void heldReservationsDoNotHideAMissedDate() throws Exception {
+        seedOrganiser();
+        seedConvertedSeries(true, 0, Map.of(FIRST_DATE, scheduled(), "2026-08-26", scheduled()),
+                LocalDate.of(2026, 8, 20));
+        var slots = List.of(new ReservedSlot("a@example.com", "A", 1));
+        db.document(seriesPath(SERIES_ID, true, false)).update("schedule.reservedSlots", slots,
+                "recurrenceData.reservedSlots", slots, "eventData.eventTicketTypes.ga.vacancy", 0).get();
+
+        RunResult result = cron(LocalDate.of(2026, 8, 26)).runAll();
+
+        assertEquals(List.of(SERIES_ID), result.heldSeriesIds());
+        assertEquals(1, logs(Level.SEVERE).stream()
+                .filter(log -> log.contains("date " + FIRST_DATE + " was not created")).count());
     }
 
     @Test

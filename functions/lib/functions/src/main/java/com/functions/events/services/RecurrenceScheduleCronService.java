@@ -157,6 +157,7 @@ public class RecurrenceScheduleCronService {
                 case HELD -> {
                     logger.error("Series {} publication is held: {} ({})", seriesId, attempt.holdReason(),
                             attempt.holdDetail());
+                    logDone(seriesId, attempt);
                     return attempt;
                 }
                 case CONVERTED -> {
