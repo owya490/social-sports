@@ -131,6 +131,8 @@ export function reservedSlotLimit(ticketTypes?: EventTicketTypesMap | null): num
   const eligible = tickets.length === 1 ? tickets : tickets.filter((t) => t?.name === GENERAL_TICKET_TYPE_NAME);
   const ticket = eligible.length === 1 ? eligible[0] : null;
   if (!ticket || !Number.isInteger(ticket.vacancy) || !Number.isInteger(ticket.capacity)) return 0;
+  const { id } = ticket;
+  if (typeof id !== "string" || !id.trim() || ticketTypes?.[id] !== ticket || /[.~*/[\]]/.test(id)) return 0;
   return ticket.vacancy > 0 && ticket.vacancy <= ticket.capacity ? ticket.vacancy : 0;
 }
 

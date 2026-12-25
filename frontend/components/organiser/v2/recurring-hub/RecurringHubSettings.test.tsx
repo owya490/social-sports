@@ -4,7 +4,11 @@ import OrganiserRecurringHubV2Page from "@/app/(no-footer)/organiser/v2/event/re
 import { EmptyEventData, EventId } from "@/interfaces/EventTypes";
 import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EMPTY_RECURRENCE_TEMPLATE, RecurrenceDateStatus, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
-import { bustOrganiserEventsCache, getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
+import {
+  bustOrganiserEventsCache,
+  getOrganiserEvents,
+  tryGetOrganiserEventsFromCache,
+} from "@/services/src/organiser/organiserEventsService";
 import { getRecurrenceTemplate, updateRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
 import { EventHubListing } from "../event-hub/EventHubListing";
 import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHubStage";
@@ -18,7 +22,7 @@ let mockIsSaving = false;
 const mockRun = jest.fn<Promise<void>, [SettingsAutosaveOperation]>();
 
 jest.mock("@/components/utility/UserContext", () => ({
-  useUser: () => ({ user: { stripeAccountActive: mockStripeReady } }),
+  useUser: () => ({ user: { userId: "organiser", stripeAccountActive: mockStripeReady } }),
 }));
 
 jest.mock("next/navigation", () => ({
@@ -35,6 +39,7 @@ jest.mock("@/observability/logger", () => ({ Logger: jest.fn(() => ({ warn: jest
 jest.mock("@/services/src/organiser/organiserEventsService", () => ({
   bustOrganiserEventsCache: jest.fn(),
   getOrganiserEvents: jest.fn(),
+  tryGetOrganiserEventsFromCache: jest.fn(),
 }));
 jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
   getRecurrenceTemplate: jest.fn(),
@@ -95,17 +100,50 @@ describe("Recurring series saves", () => {
     jest.clearAllMocks();
     const react = jest.requireActual<typeof import("react")>("react");
     const { useState } = react;
+    const effect = jest.spyOn(react, "useEffect");
     const setState = jest.fn();
     const state = jest.spyOn(react, "useState").mockImplementation((initial?: unknown) =>
       [useState<unknown>(initial === undefined ? template : initial === "" ? blocked : initial)[0], setState]
     );
     try {
-      renderToStaticMarkup(<OrganiserRecurringHubV2Page />);
+      const markup = renderToStaticMarkup(<OrganiserRecurringHubV2Page />);
+      return { markup, load: effect.mock.calls[0][0], setState, ...jest.mocked(EventHubListing).mock.calls[0][0] };
     } finally {
+      effect.mockRestore();
       state.mockRestore();
     }
-    return { setState, ...jest.mocked(EventHubListing).mock.calls[0][0] };
   }
+
+  it("waits for missing sessions in the organiser cache before enabling edits", async () => {
+    const { load, setState } = renderSeries();
+    const events = [{ ...EmptyEventData, eventId: "old-session" as EventId }];
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(template);
+    jest.mocked(tryGetOrganiserEventsFromCache).mockReturnValueOnce([]);
+    jest.mocked(getOrganiserEvents).mockResolvedValueOnce(events);
+
+    load();
+    await Promise.resolve();
+    expect(setState).not.toHaveBeenCalledWith(template);
+    await new Promise(setImmediate);
+    expect(getOrganiserEvents).toHaveBeenCalledTimes(1);
+    expect(getOrganiserEvents).toHaveBeenCalledWith("organiser", { bypassCache: true });
+    expect(setState).toHaveBeenCalledWith(events);
+    expect(setState).toHaveBeenCalledWith(template);
+  });
+
+  it("warns about missing session times without blocking edits when the read fails", async () => {
+    const { load, setState, markup, saveBlocked } = renderSeries();
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(template);
+    jest.mocked(tryGetOrganiserEventsFromCache).mockReturnValueOnce(null);
+    jest.mocked(getOrganiserEvents).mockRejectedValueOnce(new Error("Session read failed"));
+
+    load();
+    await new Promise(setImmediate);
+    expect(getOrganiserEvents).toHaveBeenCalledWith("organiser", { bypassCache: false });
+    expect(setState).toHaveBeenCalledWith(template);
+    expect(markup).toContain("Some session times are unavailable");
+    expect(saveBlocked).toBe(false);
+  });
 
   it.each([
     ["creates a session", true],

@@ -48,6 +48,11 @@ it("limits reservations to the available tickets of one unambiguous type", () =>
   expect(reservedSlotLimit(tickets)).toBe(10);
   expect(reservedSlotLimit({ [vipTypeId]: tickets[vipTypeId] })).toBe(2);
   expect(reservedSlotLimit({ ...tickets, [vipTypeId]: tickets[gaTypeId] })).toBe(0);
+  expect(reservedSlotLimit({ [vipTypeId]: tickets[gaTypeId] })).toBe(0);
+  for (const value of ["", "  ", "a.b", "a~b", "a*b", "a/b", "a[b", "a]b"]) {
+    const id = value as EventTicketTypeId;
+    expect(reservedSlotLimit({ [id]: { ...tickets[gaTypeId], id } })).toBe(0);
+  }
   expect(reservedSlotLimit({ [gaTypeId]: { ...tickets[gaTypeId], capacity: 2 } })).toBe(0);
   expect(reservedSlotLimit({})).toBe(0);
 });

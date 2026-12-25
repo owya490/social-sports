@@ -39,7 +39,11 @@ import {
   syncEventAggregatesFromTicketTypes,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
-import { bustOrganiserEventsCache, getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
+import {
+  bustOrganiserEventsCache,
+  getOrganiserEvents,
+  tryGetOrganiserEventsFromCache,
+} from "@/services/src/organiser/organiserEventsService";
 import {
   getRecurrenceOverview,
   getRecurrenceTemplate,
@@ -60,6 +64,12 @@ const SAVE_WARNINGS = {
   // The page reloads the series after each save and asks for a refresh when that fails.
   REFRESH_REQUIRED: "",
 };
+
+function createdSessionIds(schedule: RecurrenceTemplate["schedule"]) {
+  return new Set(Object.values(schedule?.dates ?? {}).flatMap(({ status, eventId }) =>
+    status === RecurrenceDateStatus.CREATED && eventId ? [eventId] : []
+  ));
+}
 
 export default function OrganiserRecurringHubV2Page() {
   const params = useParams<{ id: string }>();
@@ -96,14 +106,16 @@ export default function OrganiserRecurringHubV2Page() {
         const template = await getRecurrenceTemplate(recurrenceTemplateId);
         if (!isActive) return;
 
+        const missing = createdSessionIds(template.schedule);
+        const cached = missing.size ? tryGetOrganiserEventsFromCache(user.userId) : null;
+        cached?.forEach(({ eventId }) => missing.delete(eventId));
+        const sessions = missing.size ? await loadSessions(Boolean(cached)) : cached;
+        if (!isActive) return;
+
+        setEvents(sessions ?? cached ?? []);
         setTemplate(template);
         setSaveBlocked("");
         setSaveWarning("");
-        setEvents([]);
-        if (template.schedule) {
-          const sessions = await loadSessions();
-          if (isActive) setEvents(sessions ?? []);
-        }
       } catch (error) {
         if (!isActive) return;
         logger.error(`Failed to load recurrence template ${recurrenceTemplateId}: ${error}`);
@@ -132,9 +144,7 @@ export default function OrganiserRecurringHubV2Page() {
   const eventData = template?.eventData ?? EmptyEventData;
   const inventory = resolveEventInventory(eventData);
   const readOnly = !schedule || Boolean(saveBlocked);
-  const createdIds = new Set(Object.values(schedule?.dates ?? {}).flatMap(({ status, eventId }) =>
-    status === RecurrenceDateStatus.CREATED && eventId ? [eventId] : []
-  ));
+  const createdIds = createdSessionIds(schedule);
   const sessions: SeriesSession[] = events.filter((event) => createdIds.has(event.eventId))
     .map((event) => ({ eventId: event.eventId, name: event.name, start: event.startDate.toDate() }));
   const sessionStarts = new Map(sessions.map((session) => [session.eventId, session.start]));
@@ -223,6 +233,11 @@ export default function OrganiserRecurringHubV2Page() {
         {!loading && template && !schedule && (
           <div className="mb-4">
             <SeriesReadOnlyNotice onRefresh={() => window.location.reload()} />
+          </div>
+        )}
+        {!saveBlocked && sessionStarts.size < createdIds.size && (
+          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            Some session times are unavailable. Check for moved sessions before you add dates.
           </div>
         )}
         {saveBlocked && (
