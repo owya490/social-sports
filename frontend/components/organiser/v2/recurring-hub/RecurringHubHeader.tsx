@@ -24,6 +24,7 @@ function nextOccurrenceLabel(date: Date): string {
 
 type RecurringHubHeaderProps = {
   loading: boolean;
+  saveBlocked?: boolean;
   template?: RecurrenceTemplate;
   recurrenceTemplateId: RecurrenceTemplateId;
   sessionStarts?: ReadonlyMap<EventId, Date>;
@@ -31,6 +32,7 @@ type RecurringHubHeaderProps = {
 
 export function RecurringHubHeader({
   loading,
+  saveBlocked = false,
   template,
   recurrenceTemplateId,
   sessionStarts,
@@ -69,7 +71,7 @@ export function RecurringHubHeader({
           <RecurringTemplateDeleteButton
             recurrenceTemplateId={recurrenceTemplateId}
             templateName={name}
-            disabled={loading || !schedule}
+            disabled={loading || !schedule || saveBlocked}
           />
         </div>
       </div>

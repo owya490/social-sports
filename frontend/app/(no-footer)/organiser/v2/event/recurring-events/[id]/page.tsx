@@ -36,6 +36,7 @@ import {
   GENERAL_TICKET_TYPE_NAME,
   reservedSlotLimit,
   resolveEventInventory,
+  syncEventAggregatesFromTicketTypes,
 } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { bustOrganiserEventsCache, getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
@@ -153,26 +154,27 @@ export default function OrganiserRecurringHubV2Page() {
       }
       let savedSchedule = result.schedule;
       // Without a schedule the new sessions are unknown, so assume there are some.
-      const hasNewSessions = () => !savedSchedule || Object.values(savedSchedule.dates).some(({ status, eventId }) =>
-        status === RecurrenceDateStatus.CREATED && eventId && !createdIds.has(eventId)
-      );
+      const needsSessionReload = (loadedIds?: Set<EventId>) => !savedSchedule ||
+        Object.values(savedSchedule.dates).some(({ status, eventId }) =>
+          status === RecurrenceDateStatus.CREATED && eventId && !createdIds.has(eventId) && !loadedIds?.has(eventId)
+        );
       try {
         const refreshed = await getRecurrenceTemplate(recurrenceTemplateId);
-        if (!refreshed.schedule || (result.version !== null && refreshed.schedule.version < result.version)) {
+        if (!refreshed.schedule || refreshed.schedule.version < (result.version ?? version + 1)) {
           throw new Error("The saved version is not available yet.");
         }
         if (currentSeries.current !== recurrenceTemplateId) return;
         savedSchedule = refreshed.schedule;
-        if (hasNewSessions()) {
+        if (needsSessionReload()) {
           const refreshedEvents = await loadSessions(true);
-          if (!refreshedEvents) {
+          if (!refreshedEvents || needsSessionReload(new Set(refreshedEvents.map((event) => event.eventId)))) {
             throw new Error("The saved sessions are not available yet.");
           }
           if (currentSeries.current === recurrenceTemplateId) setEvents(refreshedEvents);
         }
         if (currentSeries.current === recurrenceTemplateId) setTemplate(refreshed);
       } catch (error) {
-        if (hasNewSessions()) bustOrganiserEventsCache();
+        if (needsSessionReload()) bustOrganiserEventsCache();
         logger.warn(`Failed to reload saved series ${recurrenceTemplateId}: ${error}`);
         if (currentSeries.current === recurrenceTemplateId) {
           setTemplate((current) => current ? { ...current, schedule: result.schedule ?? current.schedule } : current);
@@ -205,6 +207,7 @@ export default function OrganiserRecurringHubV2Page() {
       <div className="bg-background border-b border-border">
         <RecurringHubHeader
           loading={loading}
+          saveBlocked={Boolean(saveBlocked)}
           template={template}
           recurrenceTemplateId={recurrenceTemplateId}
           sessionStarts={sessionStarts}
@@ -264,6 +267,7 @@ export default function OrganiserRecurringHubV2Page() {
               const general = findGeneralAdmissionTicketType(eventTicketTypes);
               return saveEventData({
                 eventTicketTypes,
+                ...syncEventAggregatesFromTicketTypes(eventTicketTypes),
                 ...(general?.name === GENERAL_TICKET_TYPE_NAME ? { formId: general.formId ?? null } : {}),
                 ...(eventPromos === undefined ? {} : { eventPromos }),
               });
