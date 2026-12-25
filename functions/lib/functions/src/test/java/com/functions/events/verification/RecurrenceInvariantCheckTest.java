@@ -1,7 +1,6 @@
 package com.functions.events.verification;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.time.Duration;
@@ -357,6 +356,23 @@ public class RecurrenceInvariantCheckTest {
     }
 
     @Test
+    public void breaksTiesBetweenMovedSessionsByTheirScheduleDates() {
+        Fixture fixture = new Fixture()
+                .created("2026-12-21", "event-z")
+                .created("2026-12-28", "event-a")
+                .live("event-z", "2026-12-21T08:00:00Z")
+                .live("event-a", "2026-12-21T08:00:00Z")
+                .link("link-1", "event-z");
+
+        assertTrue(check(fixture).isClean());
+        fixture.links.clear();
+        fixture.link("link-1", "event-a");
+        assertEquals(Map.of(Rule.CUSTOM_LINK_TARGET, 1), check(fixture).violationCounts());
+        Instant nextDay = Instant.parse("2026-12-22T08:00:00Z");
+        assertTrue(RecurrenceInvariantCheck.check(fixture.snapshot(), Context.anyTime(nextDay, CUTOVER_DATE)).isClean());
+    }
+
+    @Test
     public void reportsLinkInAnotherOrganisersCollection() {
         Fixture fixture = new Fixture()
                 .created("2026-12-21", "event-1")
@@ -417,13 +433,17 @@ public class RecurrenceInvariantCheckTest {
 
     @Test
     public void linkRuleFallsBackToTheLatestSessionThenToNoTarget() {
-        LiveEvent first = new LiveEvent("event-1", StoragePath.ACTIVE_PUBLIC, Instant.parse("2026-12-14T08:00:00Z"),
-                null, null);
-        LiveEvent second = new LiveEvent("event-2", StoragePath.ACTIVE_PUBLIC, Instant.parse("2026-12-07T08:00:00Z"),
-                null, null);
+        Fixture fixture = new Fixture()
+                .created("2026-12-14", "event-1")
+                .created("2026-12-07", "event-2")
+                .live("event-1", "2026-12-14T08:00:00Z")
+                .live("event-2", "2026-12-07T08:00:00Z")
+                .link("link-1", "event-1");
 
-        assertEquals("event-1", RecurrenceInvariantCheck.linkTarget(List.of(first, second), NOW));
-        assertNull(RecurrenceInvariantCheck.linkTarget(List.of(), NOW));
+        assertTrue(check(fixture).isClean());
+        assertTrue(check(new Fixture().link("link-1", null)).isClean());
+        assertEquals(Map.of(Rule.CUSTOM_LINK_TARGET, 1),
+                check(new Fixture().link("link-1", "event-1")).violationCounts());
     }
 
     @Test

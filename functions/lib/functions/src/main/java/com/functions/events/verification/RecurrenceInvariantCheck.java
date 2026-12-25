@@ -12,7 +12,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +34,8 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.services.OldFieldProjection;
+import com.functions.events.services.RecurrenceCustomLinkResolver;
+import com.functions.events.services.RecurrenceCustomLinkResolver.Session;
 import com.functions.events.services.RecurrenceScheduleConversion;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleConversion.SessionLocation;
@@ -231,8 +232,7 @@ public final class RecurrenceInvariantCheck {
             List<RecurrenceTemplate> templates = copies.stream().map(SeriesCopy::template).toList();
             RecurrenceScheduleConversion.Result result;
             try {
-                result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates),
-                        cutoverDate);
+                result = previewConversion(snapshot, templates, cutoverDate);
             } catch (RuntimeException e) {
                 // The check runs the conversion again and reports the failure.
                 continue;
@@ -247,13 +247,23 @@ public final class RecurrenceInvariantCheck {
                 snapshot.eventsMetadataIds(), snapshot.customLinks());
     }
 
+    private static RecurrenceScheduleConversion.Result previewConversion(RecurrenceSnapshot snapshot,
+            List<RecurrenceTemplate> templates, LocalDate cutoverDate) {
+        // The cron checks the base event before conversion, but a duplicate series takes priority.
+        if (templates.size() == 1) {
+            NewEventData event = templates.get(0).getEventData();
+            if (event == null || event.getStartDate() == null || event.getEndDate() == null
+                    || event.getRegistrationDeadline() == null || templates.get(0).getRecurrenceData() == null) {
+                return new RecurrenceScheduleConversion.Result(null, HoldReason.INVALID_DATA,
+                        "eventData, its startDate, endDate or registrationDeadline, or recurrenceData is missing");
+            }
+        }
+        return RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates), cutoverDate);
+    }
+
     private static RecurrenceTemplate withProjectedOldFields(RecurrenceTemplate template, RecurrenceSchedule schedule,
             Instant cronRun) {
         NewEventData eventData = template.getEventData();
-        if (eventData.getEndDate() == null || eventData.getRegistrationDeadline() == null) {
-            // The check reports incomplete base events before it compares the old fields.
-            return template;
-        }
         Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(), eventData.getEndDate());
         OldFieldProjection.OldFields oldFields = OldFieldProjection.project(schedule, duration, cronRun);
         return template.toBuilder()
@@ -320,8 +330,7 @@ public final class RecurrenceInvariantCheck {
         List<RecurrenceTemplate> templates = input.copies().stream().map(SeriesCopy::template).toList();
         RecurrenceScheduleConversion.Result result;
         try {
-            result = RecurrenceScheduleConversion.convert(templates, sessionLocations(snapshot, templates),
-                    context.cutoverDate());
+            result = previewConversion(snapshot, templates, context.cutoverDate());
         } catch (RuntimeException e) {
             return new SeriesResult(input.seriesId(), paths, SeriesState.NOT_CONVERTED, null, null,
                     List.of(new Violation(Rule.SCHEDULE_VALID, null,
@@ -681,7 +690,8 @@ public final class RecurrenceInvariantCheck {
 
     private static void checkCustomLinks(RecurrenceSnapshot snapshot, Context context, SeriesInput input,
             RecurrenceSchedule schedule, List<Violation> violations) {
-        List<LiveEvent> sessions = new ArrayList<>();
+        List<Session> sessions = new ArrayList<>();
+        Set<String> liveIds = new LinkedHashSet<>();
         boolean missingStart = false;
         for (Map.Entry<String, RecurrenceDate> entry : new TreeMap<>(schedule.getDates()).entrySet()) {
             RecurrenceDate recurrenceDate = entry.getValue();
@@ -690,23 +700,20 @@ public final class RecurrenceInvariantCheck {
                 if (event == null) {
                     continue;
                 }
-                sessions.add(event);
+                liveIds.add(event.eventId());
                 if (event.startDate() == null) {
-                    violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, entry.getKey(), "session start is missing"));
                     missingStart = true;
+                    violations.add(new Violation(Rule.CUSTOM_LINK_TARGET, entry.getKey(), "session start is missing"));
+                } else {
+                    sessions.add(new Session(entry.getKey(), event.eventId(), event.startDate()));
                 }
             }
         }
         if (input.links().isEmpty()) {
             return;
         }
-        Set<String> acceptable;
-        if (missingStart) {
-            acceptable = new LinkedHashSet<>();
-            sessions.forEach(session -> acceptable.add(session.eventId()));
-        } else {
-            acceptable = acceptableLinkTargets(sessions, context.lastCronRun(), context.now());
-        }
+        Set<String> acceptable = missingStart ? liveIds
+                : acceptableLinkTargets(sessions, context.lastCronRun(), context.now());
         for (CustomLink link : input.links()) {
             String target = link.eventReference() == null || link.eventReference().isEmpty()
                     ? null : link.eventReference();
@@ -722,30 +729,15 @@ public final class RecurrenceInvariantCheck {
      * only when a session starts, so it is enough to evaluate it at {@code from} and at each
      * start after {@code from} through {@code to}.
      */
-    static Set<String> acceptableLinkTargets(List<LiveEvent> sessions, Instant from, Instant to) {
+    private static Set<String> acceptableLinkTargets(List<Session> sessions, Instant from, Instant to) {
         Set<String> targets = new LinkedHashSet<>();
-        targets.add(linkTarget(sessions, from));
-        for (LiveEvent session : sessions) {
-            if (session.startDate().isAfter(from) && !session.startDate().isAfter(to)) {
-                targets.add(linkTarget(sessions, session.startDate()));
+        targets.add(RecurrenceCustomLinkResolver.resolveTarget(sessions, from).orElse(null));
+        for (Session session : sessions) {
+            if (session.start().isAfter(from) && !session.start().isAfter(to)) {
+                targets.add(RecurrenceCustomLinkResolver.resolveTarget(sessions, session.start()).orElse(null));
             }
         }
         return targets;
-    }
-
-    /**
-     * The next created session that has not started at {@code at}; else the latest created session;
-     * else no target (null).
-     */
-    @Nullable
-    static String linkTarget(List<LiveEvent> sessions, Instant at) {
-        Comparator<LiveEvent> byStart = Comparator.comparing(LiveEvent::startDate).thenComparing(LiveEvent::eventId);
-        return sessions.stream()
-                .filter(session -> session.startDate().isAfter(at))
-                .min(byStart)
-                .or(() -> sessions.stream().max(byStart))
-                .map(LiveEvent::eventId)
-                .orElse(null);
     }
 
     @Nullable
