@@ -85,6 +85,8 @@ public class RecurringDryRunEmulatorTest {
         assertEquals(0, aggregate.at("/unreadableSeries/count").asInt(-1));
         assertTrue(aggregate.path("violations").toString(), aggregate.path("clean").asBoolean());
         assertEquals(1, aggregate.path("movedSessions").asInt(-1));
+        assertEquals(0, aggregate.path("opensAtFirstRun").asInt(-1));
+        assertEquals(1, aggregate.at("/diffTypes/RESERVATION_HOLD").asInt(-1));
         assertEquals(6, aggregate.at("/diffTypes/DST_TIME_CHANGE").asInt(-1));
         assertEquals(3, aggregate.at("/diffTypes/MONTHLY_29_31").asInt(-1));
         assertEquals(2, aggregate.at("/diffTypes/GENERATION_OFF").asInt(-1));
@@ -97,6 +99,9 @@ public class RecurringDryRunEmulatorTest {
         assertEquals(7, series.size());
         assertEquals(2, series.at("/S01/diffs").size());
         assertEquals(ACTIVE_PRIVATE.name(), series.at("/S04/paths/0").asText());
+        assertEquals("NO_TICKET_TYPE", series.at("/S04/reservedSlotProblem").asText());
+        assertTrue(series.at("/S04/opensAtFirstRun").isEmpty());
+        assertEquals("RESERVATION_HOLD", series.at("/S04/diffs/0/types/0").asText());
         assertEquals("2026-12-22", series.at("/S06/movedSessions/0/date").asText());
         assertEquals("2026-12-23T08:00:00Z", series.at("/S06/movedSessions/0/start").asText());
         assertEquals(1, series.at("/S07/dateCounts/CANCELLED").asInt(-1));
@@ -120,7 +125,7 @@ public class RecurringDryRunEmulatorTest {
                 "2027-01-30T23:00:00Z", "2027-02-28T23:00:00Z", "2027-03-30T23:00:00Z",
                 "2027-04-30T23:00:00Z", "2027-05-30T23:00:00Z", "2027-06-30T23:00:00Z", "2027-07-30T23:00:00Z");
         seedSeries(db, batch, ACTIVE_PRIVATE, "S04", "WEEKLY", true, Map.of(),
-                "2027-01-05T08:00:00Z", "2027-01-12T08:00:00Z");
+                "2026-12-21T08:00:00Z", "2026-12-28T08:00:00Z");
         seedSeries(db, batch, ACTIVE_PUBLIC, "S06", "WEEKLY", true, Map.of("2026-12-22 19:00:00 GMT+11", "moved"),
                 "2026-12-22T08:00:00Z", "2026-12-29T08:00:00Z");
         seedSeries(db, batch, ACTIVE_PUBLIC, "S07", "WEEKLY", true, Map.of("2026-12-22 19:00:00 GMT+11", "deleted"),

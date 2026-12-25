@@ -161,6 +161,7 @@ public class RecurringDryRunTest {
             assertEquals("2026-12-17", mapper.readTree(aggregate.toFile()).path("cutoverDate").asText());
             JsonNode series = mapper.readTree(dir.resolve("series.json").toFile());
             assertEquals(1, series.at("/series/dateCounts/SCHEDULED").asInt(-1));
+            assertEquals("2026-12-21", series.at("/series/opensAtFirstRun/0").asText());
         }
     }
 

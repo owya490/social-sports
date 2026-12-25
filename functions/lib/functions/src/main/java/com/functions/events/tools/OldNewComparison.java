@@ -51,6 +51,8 @@ public final class OldNewComparison {
         MISSED_TO_CANCELLED,
         /** The date's create day is today and the old cron did not create it; the first new run does. */
         OPENS_AT_FIRST_RUN,
+        /** The date is due on the first run but the cron cannot reserve the requested places. */
+        RESERVATION_HOLD,
         /** The old cron would create it, but it has ended by the start of its create day. */
         EXPIRED_NOT_CREATED,
         /** The old cron would create a second session for a date that already has one. */
@@ -87,9 +89,10 @@ public final class OldNewComparison {
      * @param schedule the converted date map
      * @param now      the instant of the run
      * @param active   whether the series is in an Active path
+     * @param reservationBlocked whether the current inventory prevents publication
      */
     static Comparison compare(RecurrenceTemplate legacy, RecurrenceSchedule schedule,
-            Map<String, LiveEvent> liveEvents, Instant now, boolean active) {
+            Map<String, LiveEvent> liveEvents, Instant now, boolean active, boolean reservationBlocked) {
         // The old cron has already run today.
         LocalDate today = now.atZone(SYDNEY).toLocalDate();
         RecurrenceData recurrenceData = legacy.getRecurrenceData();
@@ -133,14 +136,14 @@ public final class OldNewComparison {
             Set<DiffType> types = EnumSet.noneOf(DiffType.class);
             RecurrenceDateStatus status = schedule.getDates().get(date).getStatus();
             if (newCreates) {
-                boolean opensAtFirstRun = !RecurringEventsCronRules.createDate(schedule, newDate).isAfter(today);
-                if (!newDate.equals(oldDate) || (!oldCreates && !opensAtFirstRun)) {
+                boolean dueAtFirstRun = !RecurringEventsCronRules.createDate(schedule, newDate).isAfter(today);
+                if (!newDate.equals(oldDate) || (!oldCreates && !dueAtFirstRun)) {
                     types.add(DiffType.DATE_CHANGE);
                 } else if (!newStart.truncatedTo(ChronoUnit.SECONDS).equals(oldStart.truncatedTo(ChronoUnit.SECONDS))) {
                     types.add(DiffType.DST_TIME_CHANGE);
                 }
-                if (opensAtFirstRun) {
-                    types.add(DiffType.OPENS_AT_FIRST_RUN);
+                if (dueAtFirstRun) {
+                    types.add(reservationBlocked ? DiffType.RESERVATION_HOLD : DiffType.OPENS_AT_FIRST_RUN);
                 }
                 if (types.isEmpty()) {
                     types.add(DiffType.SAME);

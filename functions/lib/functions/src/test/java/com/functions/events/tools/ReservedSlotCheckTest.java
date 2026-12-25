@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.tools.RecurrenceSnapshotLoader.Loaded;
@@ -47,7 +48,7 @@ public class ReservedSlotCheckTest {
     public void reportsAbsentTicketTypesAndVacancy() throws IOException {
         assertEquals("NO_TICKET_TYPE", reportedProblem(null, List.of(VALID)));
         assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(VALID)));
-        assertEquals("NO_TICKET_TYPE", reportedProblem(Map.of(), List.of(new ReservedSlot(" ", "Guest", 1))));
+        assertNull(reportedProblem(Map.of(), List.of(new ReservedSlot(" ", "Guest", 1))));
         assertEquals("NO_VACANCY", reportedProblem(Map.of("first", ticketType("First", null)), List.of(VALID)));
     }
 
@@ -62,20 +63,52 @@ public class ReservedSlotCheckTest {
         assertNull(reportedProblem(types, List.of(VALID, VALID)));
     }
 
+    @Test
+    public void reportsAmbiguousReservationTicketTypes() throws IOException {
+        assertEquals("AMBIGUOUS_TICKET_TYPE", reportedProblem(
+                Map.of("a", ticketType("First", 5), "b", ticketType("Second", 5)), List.of(VALID)));
+        assertEquals("AMBIGUOUS_TICKET_TYPE", reportedProblem(Map.of(
+                "a", ticketType("General Admission", 5), "b", ticketType("General Admission", 5)), List.of(VALID)));
+    }
+
+    @Test
+    public void reportsInvalidCapacityForTheSelectedTicket() throws IOException {
+        EventTicketType ticket = ticketType("General Admission", 5);
+        Map<String, EventTicketType> types = Map.of("a", ticketType("First", 10), "b", ticket);
+        ticket.setCapacity(null);
+        assertEquals("INVALID_CAPACITY", reportedProblem(types, List.of(VALID)));
+        ticket.setCapacity(4);
+        assertEquals("INVALID_CAPACITY", reportedProblem(types, List.of(VALID)));
+    }
+
+    @Test
+    public void usesScheduleReservationsForConvertedSeries() throws IOException {
+        var types = Map.of("a", ticketType("First", 1));
+        var schedule = RecurrenceSchedule.builder().reservedSlots(List.of(VALID)).build();
+        assertEquals("EXCEEDS_VACANCY", reportedProblem(types, List.of(), schedule));
+        assertNull(reportedProblem(types, List.of(VALID), schedule.toBuilder().reservedSlots(List.of()).build()));
+    }
+
     private static EventTicketType ticketType(String name, Integer vacancy) {
         EventTicketType type = new EventTicketType();
         type.setName(name);
         type.setVacancy(vacancy);
+        type.setCapacity(vacancy);
         return type;
     }
 
     private String reportedProblem(Map<String, EventTicketType> types, List<ReservedSlot> slots) throws IOException {
+        return reportedProblem(types, slots, null);
+    }
+
+    private String reportedProblem(Map<String, EventTicketType> types, List<ReservedSlot> slots,
+            RecurrenceSchedule schedule) throws IOException {
         NewEventData event = new NewEventData();
         event.setEventTicketTypes(types);
         RecurrenceTemplate template = RecurrenceTemplate.builder().eventData(event)
                 .recurrenceData(RecurrenceData.builder().reservedSlots(slots).build())
                 .build();
-        var copy = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, template, null);
+        var copy = new SeriesCopy(StoragePath.ACTIVE_PUBLIC, template, schedule);
         var snapshot = new RecurrenceSnapshot(Map.of("series", List.of(copy)), Map.of(), Set.of(), Set.of(), List.of());
         Path dir = temp.newFolder().toPath();
         try (PrintStream stdout = new PrintStream(new ByteArrayOutputStream())) {

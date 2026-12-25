@@ -73,7 +73,7 @@ public final class RecurringDryRun {
     }
 
     private enum ReservedSlotProblem {
-        NO_TICKET_TYPE, NO_VACANCY, EXCEEDS_VACANCY
+        NO_TICKET_TYPE, AMBIGUOUS_TICKET_TYPE, NO_VACANCY, INVALID_CAPACITY, EXCEEDS_VACANCY
     }
 
     private record Options(String project, Path out, Instant now, LocalDate cutoverDate) {
@@ -324,6 +324,13 @@ public final class RecurringDryRun {
                 });
             }
 
+            List<ReservedSlot> slots = schedule != null ? schedule.getReservedSlots()
+                    : recurrence == null ? null : recurrence.getReservedSlots();
+            ReservedSlotProblem problem = reservedSlotProblem(template, slots);
+            if (problem != null) {
+                problems.merge(problem.name(), 1, Integer::sum);
+            }
+
             List<DiffReport> diffs = new ArrayList<>();
             List<String> opens = new ArrayList<>();
             List<MovedReport> moved = new ArrayList<>();
@@ -332,7 +339,8 @@ public final class RecurringDryRun {
             if (state == State.CONVERTED_IN_MEMORY
                     && seriesViolations.stream().noneMatch(violation -> violation.rule() == Rule.SCHEDULE_VALID)) {
                 boolean active = original.path() == StoragePath.ACTIVE_PUBLIC || original.path() == StoragePath.ACTIVE_PRIVATE;
-                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), now, active);
+                var comparison = OldNewComparison.compare(template, schedule, snapshot.liveEvents(), now, active,
+                        problem != null);
                 for (DateDiff diff : comparison.diffs()) {
                     for (DiffType type : diff.types()) {
                         diffTypes.merge(type.name(), 1, Integer::sum);
@@ -360,10 +368,6 @@ public final class RecurringDryRun {
             }
             movedSessions += moved.size();
             opensAtFirstRun += opens.size();
-            ReservedSlotProblem problem = reservedSlotProblem(template);
-            if (problem != null) {
-                problems.merge(problem.name(), 1, Integer::sum);
-            }
             SeriesReport report = new SeriesReport(List.copyOf(seriesPaths), state, reason, detail,
                     recurrence == null ? null : recurrence.getFrequency(),
                     recurrence == null ? null : recurrence.getRecurrenceEnabled(),
@@ -402,28 +406,9 @@ public final class RecurringDryRun {
                 states.get(State.UNREADABLE.name()), violations.values().stream().mapToInt(Integer::intValue).sum());
     }
 
-    private static ReservedSlotProblem reservedSlotProblem(RecurrenceTemplate template) {
-        List<ReservedSlot> slots = template == null || template.getRecurrenceData() == null
-                ? null : template.getRecurrenceData().getReservedSlots();
+    private static ReservedSlotProblem reservedSlotProblem(RecurrenceTemplate template, List<ReservedSlot> slots) {
         if (slots == null || slots.isEmpty()) {
             return null;
-        }
-
-        Map<String, EventTicketType> ticketTypes = template.getEventData() == null
-                ? null : template.getEventData().getEventTicketTypes();
-        if (ticketTypes == null || ticketTypes.isEmpty()) {
-            return ReservedSlotProblem.NO_TICKET_TYPE;
-        }
-        EventTicketType ticketType = ticketTypes.values().stream()
-                .filter(type -> type != null
-                        && EventTicketTypeService.GENERAL_TICKET_TYPE_NAME.equals(type.getName()))
-                .findFirst().orElseGet(() -> ticketTypes.values().iterator().next());
-        if (ticketType == null) {
-            return ReservedSlotProblem.NO_TICKET_TYPE;
-        }
-        Integer vacancy = ticketType.getVacancy();
-        if (vacancy == null) {
-            return ReservedSlotProblem.NO_VACANCY;
         }
         long total = slots.stream()
                 .filter(slot -> slot != null && slot.getSlots() != null && slot.getSlots() > 0)
@@ -431,7 +416,33 @@ public final class RecurringDryRun {
                 .filter(slot -> slot.getName() != null && !slot.getName().trim().isEmpty())
                 .mapToLong(ReservedSlot::getSlots)
                 .sum();
-        return total > 0 && total > vacancy ? ReservedSlotProblem.EXCEEDS_VACANCY : null;
+        if (total == 0) {
+            return null;
+        }
+        Map<String, EventTicketType> ticketTypes = template.getEventData() == null
+                ? null : template.getEventData().getEventTicketTypes();
+        if (ticketTypes == null || ticketTypes.isEmpty()) {
+            return ReservedSlotProblem.NO_TICKET_TYPE;
+        }
+        EventTicketType ticket;
+        if (ticketTypes.size() == 1) {
+            ticket = ticketTypes.values().iterator().next();
+        } else {
+            List<EventTicketType> general = ticketTypes.values().stream()
+                    .filter(type -> type != null && EventTicketTypeService.isGeneralAdmissionName(type.getName()))
+                    .toList();
+            if (general.size() != 1) {
+                return ReservedSlotProblem.AMBIGUOUS_TICKET_TYPE;
+            }
+            ticket = general.get(0);
+        }
+        if (ticket == null || ticket.getVacancy() == null) {
+            return ReservedSlotProblem.NO_VACANCY;
+        }
+        if (ticket.getCapacity() == null || ticket.getVacancy() > ticket.getCapacity()) {
+            return ReservedSlotProblem.INVALID_CAPACITY;
+        }
+        return total > ticket.getVacancy() ? ReservedSlotProblem.EXCEEDS_VACANCY : null;
     }
 
     private static String safeHoldDetail(HoldReason reason, String detail, RecurrenceTemplate template) {

@@ -114,7 +114,7 @@ public class OldNewComparisonTest {
                 .dates(Map.of("2027-03-29", RecurrenceDate.builder().status(RecurrenceDateStatus.SCHEDULED).build()))
                 .build();
 
-        Comparison result = OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true);
+        Comparison result = OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true, false);
 
         assertFalse(diff(result, "2027-03-29", DiffType.DATE_CHANGE).types().contains(DiffType.MONTHLY_29_31));
     }
@@ -124,7 +124,7 @@ public class OldNewComparisonTest {
         var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
         var schedule = scheduleWithStatus(RecurrenceDateStatus.CREATED);
 
-        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true),
+        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true, false),
                 "2027-03-29", DiffType.DUPLICATE_PREVENTED);
     }
 
@@ -133,7 +133,7 @@ public class OldNewComparisonTest {
         var series = series(Frequency.WEEKLY, true, Map.of(), "2027-03-29T08:00:00Z");
         var schedule = scheduleWithStatus(RecurrenceDateStatus.CANCELLED);
 
-        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true),
+        diff(OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, true, false),
                 "2027-03-29", DiffType.CANCELLED_NOT_CREATED);
     }
 
@@ -164,7 +164,7 @@ public class OldNewComparisonTest {
         LocalDate today = MARCH_25.atZone(SYDNEY).toLocalDate();
         var schedule = RecurrenceScheduleConversion.convert(List.of(series), Map.of(), today).schedule();
 
-        Comparison result = OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, false);
+        Comparison result = OldNewComparison.compare(series, schedule, Map.of(), MARCH_25, false, false);
 
         diff(result, "2027-04-05", DiffType.GENERATION_OFF);
         assertFalse(result.diffs().stream().anyMatch(date -> date.types().contains(DiffType.DST_TIME_CHANGE)));
@@ -199,6 +199,6 @@ public class OldNewComparisonTest {
         var result = RecurrenceScheduleConversion.convert(List.of(series),
                 events.isEmpty() ? Map.of() : Map.of("moved", SessionLocation.LIVE), today);
         assertFalse(result.holdDetail(), result.isHeld());
-        return OldNewComparison.compare(series, result.schedule(), events, now, true);
+        return OldNewComparison.compare(series, result.schedule(), events, now, true, false);
     }
 }
