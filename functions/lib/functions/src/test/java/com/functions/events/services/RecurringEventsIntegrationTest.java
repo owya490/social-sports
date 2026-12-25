@@ -5,7 +5,15 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.net.URI;
@@ -25,6 +33,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.events.models.AbstractEventData.AttendeesMetadata;
 import com.functions.events.models.AbstractEventData.LocationLatLng;
 import com.functions.events.models.EventPromo;
@@ -35,10 +44,17 @@ import com.functions.events.models.PaymentProvider;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.controllers.GlobalAppController;
+import com.functions.global.models.AuthContext;
+import com.functions.global.models.EndpointType;
+import com.functions.global.services.AuthService;
+import com.functions.stripe.config.StripeConfig;
+import com.functions.utils.JavaUtils;
 import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -79,7 +95,7 @@ public class RecurringEventsIntegrationTest {
         if (db == null) {
             db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
         }
-        clearEmulator(emulator);
+        clearEmulator(emulator, PROJECT_ID);
         // Firestore runs transaction callbacks on its own threads, where a thread-local
         // Mockito static mock is not active, so each static handle is set directly.
         for (Class<?> holder : HANDLE_HOLDERS) {
@@ -257,6 +273,28 @@ public class RecurringEventsIntegrationTest {
     }
 
     @Test
+    public void cronKeepsScheduleWhenItMovesAConvertedSeriesToInactive() throws Exception {
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        String activePath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String inactivePath = "RecurringEvents/InActive/Private/" + TEMPLATE_ID;
+        var schedule = Map.of("version", 1L, "dates", Map.of("2026-09-01", Map.of("status", "CANCELLED")));
+        db.document(activePath).update("schedule", schedule).get();
+
+        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
+                SECOND_CREATION_DAY.plusDays(1)));
+
+        Map<String, Object> moved = doc(inactivePath);
+        assertEquals(schedule, moved.get("schedule"));
+        assertFalse(db.document(activePath).get().get().exists());
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(moved, doc(inactivePath));
+        assertFalse(db.document(activePath).get().get().exists());
+    }
+
+    @Test
     public void reservedSlotsAreCappedToGeneralAdmissionVacancy() throws Exception {
         seedOrganiser();
         NewEventData eventData = eventData(true);
@@ -351,8 +389,9 @@ public class RecurringEventsIntegrationTest {
         changed.setName("Renamed Social");
         NewRecurrenceData changedRecurrence = newRecurrenceData(true, 3);
 
-        assertEquals(TEMPLATE_ID, RecurringEventsService.updateRecurrenceTemplate(TEMPLATE_ID, current, changed,
-                changedRecurrence).orElseThrow());
+        var request = new UpdateRecurrenceTemplateRequest(TEMPLATE_ID, changed, changedRecurrence);
+        assertEquals(TEMPLATE_ID, new UpdateRecurrenceTemplateHandler()
+                .handle(request, AuthContext.authenticated(ORGANISER_ID)).recurrenceTemplateId());
 
         RecurrenceTemplate stored = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
         assertEquals("Renamed Social", stored.getEventData().getName());
@@ -363,6 +402,64 @@ public class RecurringEventsIntegrationTest {
         assertEquals(List.of(TEMPLATE_ID), collectionIds("RecurringEvents/Active/Private"));
         assertTrue(collectionIds("RecurringEvents/InActive/Private").isEmpty());
         assertTrue(collectionIds("Events/Active/Private").isEmpty());
+    }
+
+    @Test
+    public void updateConvertedSeriesReturnsConflictWithoutWriting() throws Exception {
+        RecurrenceTemplate current = template(eventData(true), recurrenceData(Map.of(), List.of()));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, current);
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        db.document(path).update("schedule", Map.of("version", 1)).get();
+        Map<String, Object> before = doc(path);
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(before, doc(path));
+    }
+
+    @Test
+    public void updateLegacySeriesWithConvertedCopyReturnsConflictWithoutWriting() throws Exception {
+        RecurrenceTemplate legacy = template(eventData(true), recurrenceData(Map.of(), List.of()));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, legacy);
+        NewEventData inactive = eventData(false);
+        inactive.setIsActive(false);
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, false, false,
+                template(inactive, recurrenceData(Map.of(), List.of())));
+        String legacyPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String convertedPath = "RecurringEvents/InActive/Public/" + TEMPLATE_ID;
+        db.document(convertedPath).update("schedule", (Object) null).get();
+        Map<String, Object> legacyBefore = doc(legacyPath);
+        Map<String, Object> convertedBefore = doc(convertedPath);
+
+        assertUpdateReturnsRefreshConflict();
+
+        assertEquals(legacyBefore, doc(legacyPath));
+        assertEquals(convertedBefore, doc(convertedPath));
+    }
+
+    private static void assertUpdateReturnsRefreshConflict() throws Exception {
+        var request = mock(com.google.cloud.functions.HttpRequest.class);
+        var response = mock(com.google.cloud.functions.HttpResponse.class);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getReader()).thenReturn(new BufferedReader(new StringReader("""
+                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
+                """)));
+        StringWriter body = new StringWriter();
+        BufferedWriter writer = new BufferedWriter(body);
+        when(response.getWriter()).thenReturn(writer);
+
+        try (var stripe = mockStatic(StripeConfig.class);
+                var auth = mockStatic(AuthService.class)) {
+            auth.when(() -> AuthService.verify(request, EndpointType.UPDATE_RECURRENCE_TEMPLATE.getAuthLevel()))
+                    .thenReturn(AuthContext.authenticated(ORGANISER_ID));
+            new GlobalAppController().service(request, response);
+        }
+
+        verify(response).setStatusCode(409);
+        writer.flush();
+        assertEquals("This series is being updated. Refresh the page and try again.",
+                JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
     }
 
     @Test
@@ -413,7 +510,7 @@ public class RecurringEventsIntegrationTest {
     }
 
     // Every field is set, so a field that the copy drops or changes makes the event comparison fail.
-    private static NewEventData eventData(boolean isPrivate) {
+    static NewEventData eventData(boolean isPrivate) {
         NewEventData data = new NewEventData();
         data.setStartDate(FIRST);
         data.setEndDate(timestamp("2026-08-25T11:00:00Z"));
@@ -511,7 +608,7 @@ public class RecurringEventsIntegrationTest {
         return db.collection(path).get().get().getDocuments().stream().map(DocumentSnapshot::getId).toList();
     }
 
-    private static Field staticDbField(Class<?> holder) throws Exception {
+    static Field staticDbField(Class<?> holder) throws Exception {
         Field field = holder.getDeclaredField("db");
         field.setAccessible(true);
         return field;
@@ -520,7 +617,7 @@ public class RecurringEventsIntegrationTest {
     // Returns the previous handle. The repositories copy the handle into a static final field
     // when their class first loads, and another test in the same JVM may load them first.
     // Reflection cannot write a static final field, so this uses Unsafe.
-    private static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
+    static Object setStaticDb(Class<?> holder, Object handle) throws Exception {
         Field field = staticDbField(holder);
         // Reading the field loads the class first, so its initializer cannot overwrite the write.
         Object previous = field.get(null);
@@ -556,9 +653,9 @@ public class RecurringEventsIntegrationTest {
         return TimeUtils.getTimestampStringFromTimezone(timestamp, ZoneId.of("Australia/Sydney"));
     }
 
-    private static void clearEmulator(String emulator) throws Exception {
+    static void clearEmulator(String emulator, String projectId) throws Exception {
         HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(
-                "http://" + emulator + "/emulator/v1/projects/" + PROJECT_ID + "/databases/(default)/documents"))
+                "http://" + emulator + "/emulator/v1/projects/" + projectId + "/databases/(default)/documents"))
                 .DELETE().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode());
     }

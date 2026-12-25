@@ -82,7 +82,7 @@ jobs:
           APPLE_WALLET_CERT_P12_BASE64="${{ secrets.APPLE_WALLET_CERT_P12_BASE64 }}"
           APPLE_WALLET_CERT_PASSWORD="${{ secrets.APPLE_WALLET_CERT_PASSWORD }}"
           WALLET_LINK_SIGNING_SECRET="${{ secrets[matrix.env == 'prod' && 'WALLET_LINK_PROD_SIGNING_SECRET' || 'WALLET_LINK_DEV_SIGNING_SECRET'] }}"
-          GOOGLE_WALLET_ISSUER_ID="${{ vars[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}"
+          GOOGLE_WALLET_ISSUER_ID="${{ secrets[matrix.env == 'prod' && 'GOOGLE_WALLET_PROD_ISSUER_ID' || 'GOOGLE_WALLET_DEV_ISSUER_ID'] }}"
           WALLET_SETTINGS
 
       - name: Create process fulfilment session topic

@@ -2,18 +2,19 @@ package com.functions.events.services;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.functions.events.models.AbstractEventData;
 import com.functions.events.models.EventData;
+import com.functions.events.models.EventTicketType;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.ResolvedEventTicketType;
 import com.functions.events.repositories.EventTicketTypeRepository;
 import com.functions.events.repositories.EventsRepository;
-import com.functions.events.services.EventTicketTypeService;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.OrderAndTicketType;
@@ -53,13 +54,7 @@ public class ReservedSlotService {
         }
         int currentVacancy = ticketType.getVacancy();
 
-        // Validate and normalize reserved slots
-        List<ReservedSlot> reservedSlots = rawReservedSlots.stream()
-                .filter(slot -> slot != null)
-                .filter(slot -> slot.getSlots() != null && slot.getSlots() > 0)
-                .filter(slot -> slot.getEmail() != null && !slot.getEmail().trim().isEmpty())
-                .filter(slot -> slot.getName() != null && !slot.getName().trim().isEmpty())
-                .collect(Collectors.toList());
+        List<ReservedSlot> reservedSlots = validReservedSlots(rawReservedSlots);
 
         if (reservedSlots.isEmpty()) {
             return;
@@ -88,43 +83,11 @@ public class ReservedSlotService {
         DocumentReference metadataRef = EventsRepository.getEventMetadataDocumentReference(eventId);
 
         for (ReservedSlot reservedSlot : reservedSlots) {
-            String email = reservedSlot.getEmail().toLowerCase().trim();
-            String name = reservedSlot.getName().trim();
             int slots = reservedSlot.getSlots();
-
-            String orderId = OrdersRepository.generateOrderId();
-
-            Order order = new Order();
-            order.setEmail(email);
-            order.setFullName(name);
-            order.setPhone("");
-            order.setStripePaymentIntentId("");
-            order.setDatePurchased(now);
-            order.setApplicationFees(0);
-            order.setDiscounts(0);
-            order.setStatus(OrderAndTicketStatus.APPROVED);
-            order.setType(OrderAndTicketType.MANUAL);
-
-            List<String> ticketIds = new ArrayList<>();
-            for (int i = 0; i < slots; i++) {
-                Ticket ticket = new Ticket();
-                ticket.setEventId(eventId);
-                ticket.setOrderId(orderId);
-                ticket.setPrice(0);
-                ticket.setPurchaseDate(now);
-                ticket.setStatus(OrderAndTicketStatus.APPROVED);
-                ticket.setType(OrderAndTicketType.MANUAL);
-                EventTicketTypeService.stampTicket(ticket, ticketType);
-
-                String ticketId = TicketsRepository.createTicket(ticket, transaction);
-                ticketIds.add(ticketId);
-            }
-
-            order.setTickets(ticketIds);
-            OrdersRepository.createOrder(order, eventId, orderId, transaction);
-
+            Order order = writeReservedSlotOrder(eventId, reservedSlot, ticketType, now, transaction);
             totalTicketsAdded += slots;
-            logger.info("Created order {} with {} tickets for reserved slot: email={}, name={}", orderId, slots, email, name);
+            logger.info("Created order {} with {} tickets for reserved slot: email={}, name={}",
+                    order.getOrderId(), slots, order.getEmail(), order.getFullName());
         }
 
         // Increment completeTicketCount
@@ -132,6 +95,126 @@ public class ReservedSlotService {
 
         logger.info("Successfully processed {} reserved slots ({} tickets) for event {}",
                 reservedSlots.size(), totalTicketsAdded, eventId);
+    }
+
+    static void validateReservedCapacity(List<ReservedSlot> slots, Map<String, EventTicketType> ticketTypes) {
+        long reserved = validReservedSlots(slots).stream().mapToLong(ReservedSlot::getSlots).sum();
+        if (reserved == 0) {
+            return;
+        }
+        if (ticketTypes == null || ticketTypes.isEmpty()) {
+            throw new IllegalArgumentException("Add a ticket type before reserving places");
+        }
+        // Firestore can return tickets in a different order when the session is published.
+        if (ticketTypes.size() > 1 && ticketTypes.values().stream()
+                .filter(type -> type != null && EventTicketTypeService.isGeneralAdmissionName(type.getName()))
+                .count() != 1) {
+            throw new IllegalArgumentException("To reserve places, name exactly one ticket type General Admission");
+        }
+        EventTicketType ticket = EventTicketTypeService.findReservedSlotTicketType(ticketTypes, "(new event)");
+        if (ticket == null || ticket.getVacancy() == null) {
+            throw new IllegalArgumentException("Set the available ticket quantity before reserving places");
+        }
+        if (reserved > ticket.getVacancy()) {
+            throw new IllegalArgumentException("Reserved places (" + reserved + ") exceed available "
+                    + ticket.getName() + " tickets (" + ticket.getVacancy() + ")");
+        }
+    }
+
+    private static List<ReservedSlot> validReservedSlots(List<ReservedSlot> rawReservedSlots) {
+        return rawReservedSlots == null ? List.of() : rawReservedSlots.stream()
+                .filter(slot -> slot != null)
+                .filter(slot -> slot.getSlots() != null && slot.getSlots() > 0)
+                .filter(slot -> slot.getEmail() != null && !slot.getEmail().trim().isEmpty())
+                .filter(slot -> slot.getName() != null && !slot.getName().trim().isEmpty())
+                .toList();
+    }
+
+    /**
+     * Reserved slots booked on a new event that is not written yet.
+     *
+     * @param ticketType the ticket type the slots take, as it was before the booking
+     * @param slots      the slots after filtering and capping, in order
+     */
+    public record NewEventBooking(ResolvedEventTicketType ticketType, List<ReservedSlot> slots) {
+        public int ticketCount() {
+            return slots.stream().mapToInt(ReservedSlot::getSlots).sum();
+        }
+    }
+
+    /**
+     * Books reserved slots on a new event before it is written: lowers the vacancy of the reserved-slot
+     * ticket type on {@code event} itself, so the event is never visible with the reserved places free.
+     * Write the event in the same transaction, then call {@link #writeNewEventBooking}.
+     *
+     * @throws IllegalStateException when the event has no ticket types, or the ticket type has no vacancy
+     */
+    public static NewEventBooking bookReservedSlotsOnNewEvent(AbstractEventData event,
+            List<ReservedSlot> rawReservedSlots) {
+        List<ReservedSlot> reservedSlots = validReservedSlots(rawReservedSlots);
+        if (reservedSlots.isEmpty()) {
+            return new NewEventBooking(null, List.of());
+        }
+
+        EventTicketType ticketType = EventTicketTypeService.findReservedSlotTicketType(
+                event.getEventTicketTypes(), "(new event)");
+        ResolvedEventTicketType resolved = EventTicketTypeService.toResolved(ticketType, false);
+        if (resolved.getVacancy() == null) {
+            throw new IllegalStateException("Ticket type " + resolved.getId() + " is missing vacancy");
+        }
+        int currentVacancy = resolved.getVacancy();
+        NewEventBooking booking = new NewEventBooking(resolved,
+                List.copyOf(capReservedSlotsToCapacity(reservedSlots, currentVacancy)));
+        ticketType.setVacancy(currentVacancy - booking.ticketCount());
+        return booking;
+    }
+
+    /**
+     * Writes the orders and tickets of a booking from {@link #bookReservedSlotsOnNewEvent}, and adds them
+     * to the event metadata. Call it after the event and its metadata are written in this transaction.
+     */
+    public static void writeNewEventBooking(String eventId, NewEventBooking booking, Timestamp purchaseDate,
+            Transaction transaction) {
+        if (booking.slots().isEmpty()) {
+            return;
+        }
+        for (ReservedSlot reservedSlot : booking.slots()) {
+            writeReservedSlotOrder(eventId, reservedSlot, booking.ticketType(), purchaseDate, transaction);
+        }
+        transaction.update(EventsRepository.getEventMetadataDocumentReference(eventId),
+                "completeTicketCount", FieldValue.increment(booking.ticketCount()));
+    }
+
+    private static Order writeReservedSlotOrder(String eventId, ReservedSlot reservedSlot,
+            ResolvedEventTicketType ticketType, Timestamp purchaseDate, Transaction transaction) {
+        String orderId = OrdersRepository.generateOrderId();
+        Order order = new Order();
+        order.setEmail(reservedSlot.getEmail().toLowerCase().trim());
+        order.setFullName(reservedSlot.getName().trim());
+        order.setPhone("");
+        order.setStripePaymentIntentId("");
+        order.setDatePurchased(purchaseDate);
+        order.setApplicationFees(0);
+        order.setDiscounts(0);
+        order.setStatus(OrderAndTicketStatus.APPROVED);
+        order.setType(OrderAndTicketType.MANUAL);
+
+        int slots = reservedSlot.getSlots();
+        List<String> ticketIds = new ArrayList<>();
+        for (int i = 0; i < slots; i++) {
+            Ticket ticket = new Ticket();
+            ticket.setEventId(eventId);
+            ticket.setOrderId(orderId);
+            ticket.setPrice(0);
+            ticket.setPurchaseDate(purchaseDate);
+            ticket.setStatus(OrderAndTicketStatus.APPROVED);
+            ticket.setType(OrderAndTicketType.MANUAL);
+            EventTicketTypeService.stampTicket(ticket, ticketType);
+            ticketIds.add(TicketsRepository.createTicket(ticket, transaction));
+        }
+        order.setTickets(ticketIds);
+        OrdersRepository.createOrder(order, eventId, orderId, transaction);
+        return order;
     }
 
     /**

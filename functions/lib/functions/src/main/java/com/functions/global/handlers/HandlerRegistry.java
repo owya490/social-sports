@@ -10,6 +10,7 @@ import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.handlers.CreateRecurrenceTemplateHandler;
 import com.functions.events.handlers.DeleteRecurrenceTemplateHandler;
 import com.functions.events.handlers.GetEventByIdHandler;
+import com.functions.events.handlers.UpdateEventTicketTypeHandler;
 import com.functions.events.handlers.GetPartnerEventCollectionHandler;
 import com.functions.events.handlers.GetPartnerEventHandler;
 import com.functions.events.handlers.GetPartnerEventsHandler;
@@ -78,6 +79,7 @@ public class HandlerRegistry {
         handlers.put(EndpointType.GET_PARTNER_EVENT, new GetPartnerEventHandler());
         handlers.put(EndpointType.GET_PARTNER_EVENT_COLLECTION, new GetPartnerEventCollectionHandler());
         handlers.put(EndpointType.GET_PARTNER_USER, new GetPartnerUserHandler());
+        handlers.put(EndpointType.UPDATE_EVENT_TICKET_TYPE, new UpdateEventTicketTypeHandler());
         handlers.put(EndpointType.GET_EVENT_BY_ID, new GetEventByIdHandler());
         handlers.put(EndpointType.GET_ORDER, new GetOrderHandler());
         handlers.put(EndpointType.GET_TICKET, new GetTicketHandler());
