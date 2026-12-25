@@ -393,6 +393,9 @@ public final class RecurrenceInvariantCheck {
         if (schedule.getCreateDaysBefore() == null || schedule.getCreateDaysBefore() < 0) {
             problems.add("createDaysBefore is missing or negative: " + schedule.getCreateDaysBefore());
         }
+        if (schedule.getVersion() == null) {
+            problems.add("version is missing");
+        }
         if (schedule.getDates() == null) {
             problems.add("dates is missing");
         } else {
