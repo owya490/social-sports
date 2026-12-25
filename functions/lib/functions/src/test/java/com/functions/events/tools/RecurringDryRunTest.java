@@ -256,7 +256,7 @@ public class RecurringDryRunTest {
         String sharedDate = "2027-01-18";
         String sharedId = "private-shared@example.com";
         RecurrenceDate shared = RecurrenceDate.builder().status(RecurrenceDateStatus.CREATED).eventId(sharedId).build();
-        RecurrenceSchedule schedule = RecurrenceSchedule.builder()
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder().version(1L)
                 .startTime("19:00").timeZone("Australia/Sydney").createDaysBefore(2)
                 .dates(Map.of(date, RecurrenceDate.builder()
                         .status(RecurrenceDateStatus.CREATED).eventId(invalidId).build(), sharedDate, shared))
