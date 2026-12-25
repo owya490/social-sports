@@ -139,13 +139,30 @@ public class RecurrenceInvariantCheckConversionTest {
     }
 
     @Test
+    public void holdsLegacySeriesWithIncompleteBaseTimes() {
+        SeriesCopy noEnd = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        noEnd.template().getEventData().setEndDate(null);
+        SeriesCopy noDeadline = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
+        noDeadline.template().getEventData().setRegistrationDeadline(null);
+        RecurrenceSnapshot legacy = new RecurrenceSnapshot(Map.of("end", List.of(noEnd), "deadline", List.of(noDeadline)),
+                Map.of(), Set.of(), Set.of(), List.of());
+
+        RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(legacy, CRON_RUN, CUTOVER_DATE);
+        assertEquals(legacy, converted);
+        Report report = RecurrenceInvariantCheck.check(converted, Context.afterCronRun(CRON_RUN, CUTOVER_DATE, List.of()));
+
+        assertEquals(2, report.holdList().size());
+        report.holdList().forEach(result -> assertEquals(HoldReason.INVALID_DATA, result.holdReason()));
+    }
+
+    @Test
     public void reportsMissingEndDateAfterConversion() {
         SeriesCopy copy = copy(StoragePath.ACTIVE_PUBLIC, weekly("2026-12-21T08:00:00Z", 3), Map.of());
-        copy.template().getEventData().setEndDate(null);
         RecurrenceSnapshot legacy = new RecurrenceSnapshot(Map.of("weekly", List.of(copy)), Map.of(),
                 Set.of(), Set.of(), List.of());
 
         RecurrenceSnapshot converted = RecurrenceInvariantCheck.convertedAsTheCronWould(legacy, CRON_RUN, CUTOVER_DATE);
+        converted.series().get("weekly").get(0).template().getEventData().setEndDate(null);
         Report report = RecurrenceInvariantCheck.check(converted, Context.anyTime(CRON_RUN, CUTOVER_DATE));
 
         assertEquals(SeriesState.CONVERTED, report.series().get("weekly").state());

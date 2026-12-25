@@ -1,5 +1,6 @@
 "use client";
 
+import { PassEditor } from "./PassEditor";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
 import { PlusIcon } from "@heroicons/react/24/outline";
@@ -88,7 +89,6 @@ type GallerySectionProps = {
   onInvalidFile: (message: string) => void;
   gridCols: string;
   uploading: boolean;
-  emptyHint?: string;
 };
 
 function GallerySection({
@@ -98,7 +98,6 @@ function GallerySection({
   onInvalidFile,
   gridCols,
   uploading,
-  emptyHint,
 }: GallerySectionProps) {
   const config = ImageConfig[type];
 
@@ -130,14 +129,12 @@ function GallerySection({
           </div>
         ))}
       </div>
-      {emptyHint && imageUrls.length === 0 ? (
-        <p className="text-xs text-foreground-muted font-sans">{emptyHint}</p>
-      ) : null}
     </section>
   );
 }
 
 type GalleryPanelProps = {
+  userId: string;
   thumbnailUrls: string[];
   imageUrls: string[];
   loading: boolean;
@@ -146,6 +143,7 @@ type GalleryPanelProps = {
 };
 
 export function GalleryPanel({
+  userId,
   thumbnailUrls,
   imageUrls,
   loading,
@@ -153,7 +151,7 @@ export function GalleryPanel({
   onUpload,
 }: GalleryPanelProps) {
   const [fileError, setFileError] = useState<string | null>(null);
-  const isEmpty = thumbnailUrls.length === 0 && imageUrls.length === 0;
+  const [tab, setTab] = useState(ImageType.THUMBNAIL);
 
   return (
     <section aria-label="Image gallery" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10 space-y-4">
@@ -175,52 +173,30 @@ export function GalleryPanel({
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-border bg-background p-4 sm:p-5 space-y-8">
-        {loading ? (
-          <>
-            {[0, 1].map((section) => (
-              <div key={section} className="space-y-3">
-                <Skeleton height={14} width={140} />
-                <Skeleton height={12} width={220} />
-                <div
-                  className={`grid ${
-                    section === 0 ? "grid-cols-2 md:grid-cols-4" : "grid-cols-1 md:grid-cols-3"
-                  } gap-3`}
-                >
-                  {Array.from({ length: 4 }, (_, index) => (
-                    <Skeleton key={index} className="!rounded-xl !leading-none aspect-square" />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </>
+      <nav aria-label="Gallery" className="flex gap-4 border-b border-border text-sm font-semibold sm:gap-6">
+        {[ImageType.THUMBNAIL, ImageType.IMAGE, ImageType.PASS].map((type) => (
+          <button key={type} type="button" aria-pressed={tab === type}
+            onClick={() => { setFileError(null); setTab(type); }}
+            className={`border-b-2 pb-3 ${tab === type ? "border-foreground text-foreground" : "border-transparent text-foreground-muted hover:text-foreground"}`}>
+            {ImageConfig[type].title}
+          </button>
+        ))}
+      </nav>
+      <div className="rounded-xl border border-border bg-background p-4 sm:p-5">
+        {loading ? <Skeleton height={220} /> : tab === ImageType.PASS ? (
+          <PassEditor key={userId} userId={userId} />
         ) : (
-          <>
-            <GallerySection
-              type={ImageType.THUMBNAIL}
-              imageUrls={thumbnailUrls}
-              onImageUploaded={(file) => {
-                setFileError(null);
-                onUpload(file, "thumbnail");
-              }}
-              onInvalidFile={setFileError}
-              gridCols="grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-              uploading={uploading}
-              emptyHint={isEmpty ? "No thumbnails yet — add a square crop for event cards." : undefined}
-            />
-            <GallerySection
-              type={ImageType.IMAGE}
-              imageUrls={imageUrls}
-              onImageUploaded={(file) => {
-                setFileError(null);
-                onUpload(file, "image");
-              }}
-              onInvalidFile={setFileError}
-              gridCols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
-              uploading={uploading}
-              emptyHint={isEmpty ? "No event images yet — add a 16:9 crop for event pages." : undefined}
-            />
-          </>
+          <GallerySection
+            type={tab}
+            imageUrls={tab === ImageType.THUMBNAIL ? thumbnailUrls : imageUrls}
+            onImageUploaded={(file) => {
+              setFileError(null);
+              onUpload(file, tab === ImageType.THUMBNAIL ? "thumbnail" : "image");
+            }}
+            onInvalidFile={setFileError}
+            gridCols={tab === ImageType.THUMBNAIL ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}
+            uploading={uploading}
+          />
         )}
       </div>
     </section>
