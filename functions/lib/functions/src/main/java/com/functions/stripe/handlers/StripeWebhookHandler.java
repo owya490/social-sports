@@ -4,26 +4,22 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.functions.fulfilment.services.StripeCheckoutCompletion;
 import com.functions.global.handlers.Global;
 import com.functions.stripe.config.StripeConfig;
-import com.functions.stripe.config.StripeCustomFieldKeys;
-import com.functions.stripe.models.SessionMetadata;
+import com.functions.stripe.services.StripeService;
 import com.functions.stripe.services.WebhookService;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
-import com.stripe.model.LineItem;
-import com.stripe.model.LineItemCollection;
-import com.stripe.model.PaymentIntent;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.Webhook;
 
@@ -127,10 +123,8 @@ public class StripeWebhookHandler {
         
         switch (eventType) {
             case "checkout.session.completed":
-                success = handleCheckoutSessionCompleted(uuid, event);
-                break;
             case "checkout.session.expired":
-                success = handleCheckoutSessionExpired(uuid, event);
+                success = handleCheckout(uuid, event);
                 break;
             case "payment_intent.canceled":
                 success = handlePaymentIntentCanceled(uuid, event);
@@ -151,285 +145,21 @@ public class StripeWebhookHandler {
         }
     }
     
-    /**
-     * Handles checkout.session.completed webhook event.
-     */
-    private static boolean handleCheckoutSessionCompleted(String uuid, Event event) {
-        logger.info("[Webhook-{}] Processing checkout.session.completed for event {}", uuid, event.getId());
-        
-        try {
-            String checkoutSessionId = extractObjectIdFromEvent(event, uuid);
-            if (checkoutSessionId == null || checkoutSessionId.isBlank()) {
-                logger.error("[Webhook-{}] Unable to retrieve checkout session ID from event {}", uuid, event.getId());
-                return false;
-            }
-            String stripeAccount = event.getAccount();
-
-            if (stripeAccount == null || stripeAccount.isEmpty()) {
-                logger.error("[Webhook-{}] Stripe account is null or empty for session {}", uuid, checkoutSessionId);
-                return false;
-            }
-            
-            // Stripe omits line items by default, so we explicitly expand them here.
-            Session fullSession = Session.retrieve(
-                checkoutSessionId,
-                com.stripe.param.checkout.SessionRetrieveParams.builder()
-                    .addExpand("line_items")
-                    .build(),
-                com.stripe.net.RequestOptions.builder()
-                    .setStripeAccount(stripeAccount)
-                    .build()
-            );
-            
-            if (fullSession == null) {
-                logger.error("[Webhook-{}] Unable to retrieve stripe checkout session from webhook event", uuid);
-                return false;
-            }
-
-            if (shouldIgnoreNonSportsHubCheckoutEvent(uuid, event, fullSession)) {
-                return true;
-            }
-            
-            // Parse session metadata
-            if (fullSession.getMetadata() == null) {
-                logger.error("[Webhook-{}] Unable to retrieve session metadata, returned null. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            SessionMetadata sessionMetadata;
-            try {
-                sessionMetadata = SessionMetadata.fromStripeMetadata(fullSession.getMetadata());
-                logger.info("[Webhook-{}] Completed session_metadata for event id {} fulfilment session {}: {}",
-                           uuid, sessionMetadata.getEventId(), sessionMetadata.getFulfilmentSessionId(), sessionMetadata);
-            } catch (Exception e) {
-                logger.error("[Webhook-{}] Session Metadata validation failed: {}", uuid, e.getMessage(), e);
-                return false;
-            }
-            
-            // Parse custom fields for full name and phone number
-            if (fullSession.getCustomFields() == null || fullSession.getCustomFields().isEmpty()) {
-                logger.error("[Webhook-{}] Unable to retrieve custom fields from session. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            String fullName = null;
-            String phoneNumber = null;
-            
-            for (Session.CustomField field : fullSession.getCustomFields()) {
-                String key = field.getKey();
-                if (StripeCustomFieldKeys.ATTENDEE_FULL_NAME.equals(key)) {
-                    if (field.getText() != null && field.getText().getValue() != null) {
-                        fullName = field.getText().getValue();
-                        if (fullName.trim().isEmpty()) {
-                            logger.error("[Webhook-{}] Invalid or empty attendeeFullName", uuid);
-                            return false;
-                        }
-                    } else {
-                        logger.error("[Webhook-{}] attendeeFullName field text or value is null", uuid);
-                        return false;
-                    }
-                } else if (StripeCustomFieldKeys.ATTENDEE_PHONE.equals(key)) {
-                    if (field.getText() != null && field.getText().getValue() != null) {
-                        phoneNumber = field.getText().getValue();
-                        if (phoneNumber.trim().isEmpty()) {
-                            logger.error("[Webhook-{}] Invalid or empty attendeePhone", uuid);
-                            return false;
-                        }
-                    } else {
-                        logger.error("[Webhook-{}] attendeePhone field text or value is null", uuid);
-                        return false;
-                    }
-                } else {
-                    logger.warn("[Webhook-{}] Ignoring unexpected custom field: {}", uuid, key);
-                }
-            }
-            
-            if (fullName == null || phoneNumber == null) {
-                logger.error("[Webhook-{}] Required fields missing. fullName present: {}, phoneNumber present: {}", 
-                            uuid, fullName != null, phoneNumber != null);
-                return false;
-            }
-            
-            // Get line items
-            LineItemCollection lineItemCollection = fullSession.getLineItems();
-            if (lineItemCollection == null || lineItemCollection.getData() == null) {
-                logger.error("[Webhook-{}] Unable to obtain line_items from session. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            List<LineItem> lineItems = lineItemCollection.getData();
-            
-            // Get customer details
-            Session.CustomerDetails customerDetails = fullSession.getCustomerDetails();
-            if (customerDetails == null || customerDetails.getEmail() == null) {
-                logger.error("[Webhook-{}] Unable to obtain customer details from session. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            String customerEmail = normalizeCustomerEmail(customerDetails.getEmail());
-
-            if (customerEmail == null) {
-                logger.error("[Webhook-{}] Invalid customer email address for session {}", uuid, checkoutSessionId);
-                return false;
-            }
-            
-            String paymentIntentId;
-            String captureMethod;
-            if (isFreeCheckoutSession(fullSession.getAmountTotal())) {
-                // Stripe no-cost checkout sessions can complete without a PaymentIntent:
-                // https://docs.stripe.com/payments/checkout/no-cost-orders
-                logger.info("[Webhook-{}] Free checkout session detected for session {}. amountTotal={}. Skipping payment intent lookup.",
-                        uuid, checkoutSessionId, fullSession.getAmountTotal());
-                paymentIntentId = null;
-                captureMethod = null;
-            } else {
-                // Retrieve payment intent and capture method for paid checkouts.
-                paymentIntentId = fullSession.getPaymentIntent();
-                if (paymentIntentId == null || paymentIntentId.isBlank()) {
-                    logger.error("[Webhook-{}] Payment intent ID is null or empty for session {}", uuid, checkoutSessionId);
-                    return false;
-                }
-                
-                try {
-                    PaymentIntent paymentIntent = PaymentIntent.retrieve(
-                        paymentIntentId,
-                        com.stripe.net.RequestOptions.builder()
-                            .setStripeAccount(stripeAccount)
-                            .build()
-                    );
-                    
-                    if (paymentIntent == null || paymentIntent.getCaptureMethod() == null) {
-                        logger.error("[Webhook-{}] Unable to retrieve payment intent or capture method. paymentIntentId={}", 
-                                    uuid, paymentIntentId);
-                        return false;
-                    }
-                    
-                    captureMethod = paymentIntent.getCaptureMethod();
-                    logger.info("[Webhook-{}] Retrieved capture method: {} for payment intent: {}", 
-                               uuid, captureMethod, paymentIntentId);
-                    
-                } catch (Exception e) {
-                    logger.error("[Webhook-{}] Failed to retrieve payment intent: {}", uuid, e.getMessage(), e);
-                    return false;
-                }
-            }
-            
-            logger.info("[Webhook-{}] Attempting to fulfill completed event ticket purchase. session={}, eventId={}, " +
-                       "customer={}, paymentIntentId={}, captureMethod={}", 
-                       uuid, checkoutSessionId, sessionMetadata.getEventId(),
-                       customerEmail, paymentIntentId, captureMethod);
-            
-            // Execute the fulfillment workflow
-            boolean success = WebhookService.fulfilmentWorkflowOnTicketPurchase(
-                checkoutSessionId,
-                sessionMetadata.getEventId(),
-                sessionMetadata.getIsPrivate(),
-                lineItems,
-                customerEmail,
-                fullSession,
-                fullName,
-                phoneNumber,
-                sessionMetadata.getFulfilmentSessionId(),
-                sessionMetadata.getEndFulfilmentEntityId(),
-                paymentIntentId,
-                captureMethod,
-                sessionMetadata.getEventTicketTypeId()
-            );
-            
-            return success;
-            
-        } catch (Exception e) {
-            logger.error("[Webhook-{}] Error handling checkout.session.completed: {}", uuid, e.getMessage(), e);
+    static boolean handleCheckout(String uuid, Event event) {
+        String id = extractObjectIdFromEvent(event, uuid);
+        String account = event.getAccount();
+        if (id == null || account == null || account.isBlank()) {
+            logger.error("[Webhook-{}] Missing checkout ID or account for event {}", uuid, event.getId());
             return false;
         }
-    }
-    
-    /**
-     * Handles checkout.session.expired webhook event.
-     */
-    private static boolean handleCheckoutSessionExpired(String uuid, Event event) {
-        logger.info("[Webhook-{}] Processing checkout.session.expired for event {}", uuid, event.getId());
-        
         try {
-            String checkoutSessionId = extractObjectIdFromEvent(event, uuid);
-            if (checkoutSessionId == null || checkoutSessionId.isEmpty()) {
-                logger.error("[Webhook-{}] Checkout session ID is null or empty", uuid);
-                return false;
+            Session checkout = StripeService.retrieveCheckout(id, account);
+            if (!shouldIgnoreNonSportsHubCheckoutEvent(uuid, event, checkout)) {
+                StripeCheckoutCompletion.settle(checkout, account);
             }
-            
-            String stripeAccount = event.getAccount();
-            if (stripeAccount == null || stripeAccount.isEmpty()) {
-                logger.error("[Webhook-{}] Stripe account is null or empty for session {}", uuid, checkoutSessionId);
-                return false;
-            }
-            
-            // Stripe omits line items by default, so we explicitly expand them here.
-            Session fullSession = Session.retrieve(
-                checkoutSessionId,
-                com.stripe.param.checkout.SessionRetrieveParams.builder()
-                    .addExpand("line_items")
-                    .build(),
-                com.stripe.net.RequestOptions.builder()
-                    .setStripeAccount(stripeAccount)
-                    .build()
-            );
-            
-            if (fullSession == null) {
-                logger.error("[Webhook-{}] Unable to retrieve stripe checkout session from webhook event", uuid);
-                return false;
-            }
-
-            if (shouldIgnoreNonSportsHubCheckoutEvent(uuid, event, fullSession)) {
-                return true;
-            }
-            
-            // Parse session metadata
-            if (fullSession.getMetadata() == null) {
-                logger.error("[Webhook-{}] Unable to retrieve session metadata, returned null. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            SessionMetadata sessionMetadata;
-            try {
-                sessionMetadata = SessionMetadata.fromStripeMetadata(fullSession.getMetadata());
-                logger.info("[Webhook-{}] Expired session metadata for event id {} fulfilment session {}: {}",
-                           uuid, sessionMetadata.getEventId(), sessionMetadata.getFulfilmentSessionId(), sessionMetadata);
-            } catch (Exception e) {
-                logger.error("[Webhook-{}] Session Metadata validation failed: {}", uuid, e.getMessage(), e);
-                return false;
-            }
-            
-            // Get line items
-            LineItemCollection lineItemCollection = fullSession.getLineItems();
-            if (lineItemCollection == null || lineItemCollection.getData() == null) {
-                logger.error("[Webhook-{}] Unable to obtain line_items from session. session={}", 
-                            uuid, checkoutSessionId);
-                return false;
-            }
-            
-            List<LineItem> lineItems = lineItemCollection.getData();
-            
-            logger.info("[Webhook-{}] Attempting to restock tickets for expired session. session={}, eventId={}", 
-                       uuid, checkoutSessionId, sessionMetadata.getEventId());
-            
-            // Execute the expired session workflow
-            boolean success = WebhookService.fulfilmentWorkflowOnExpiredSession(
-                checkoutSessionId,
-                sessionMetadata.getEventId(),
-                sessionMetadata.getIsPrivate(),
-                lineItems,
-                sessionMetadata.getEventTicketTypeId()
-            );
-            
-            return success;
-            
+            return true;
         } catch (Exception e) {
-            logger.error("[Webhook-{}] Error handling checkout.session.expired: {}", uuid, e.getMessage(), e);
+            logger.error("[Webhook-{}] Failed to settle checkout {}", uuid, id, e);
             return false;
         }
     }
@@ -446,12 +176,14 @@ public class StripeWebhookHandler {
             return false;
         }
 
-        boolean success = WebhookService.fulfilmentWorkflowOnPaymentIntentCanceled(paymentIntentId);
-        if (!success) {
-            logger.error("[Webhook-{}] Failed to process payment_intent.canceled for paymentIntentId={}",
-                    uuid, paymentIntentId);
+        try {
+            String sessionId = JavaUtils.objectMapper.readTree(event.getDataObjectDeserializer().getRawJson())
+                    .path("metadata").path("fulfilmentSessionId").asText(null);
+            return WebhookService.fulfilmentWorkflowOnPaymentIntentCanceled(paymentIntentId, sessionId);
+        } catch (Exception e) {
+            logger.error("[Webhook-{}] Failed to read cancellation {}", uuid, paymentIntentId, e);
+            return false;
         }
-        return success;
     }
 
     /**
@@ -492,10 +224,6 @@ public class StripeWebhookHandler {
         return false;
     }
 
-    static boolean isFreeCheckoutSession(Long amountTotal) {
-        return amountTotal != null && amountTotal == 0L;
-    }
-
     static String readPayload(InputStream inputStream, long contentLength)
             throws IOException, PayloadTooLargeException {
         if (contentLength > MAX_PAYLOAD_SIZE) {
@@ -516,19 +244,6 @@ public class StripeWebhookHandler {
         }
 
         return outputStream.toString(StandardCharsets.UTF_8);
-    }
-
-    private static String normalizeCustomerEmail(String email) {
-        if (email == null) {
-            return null;
-        }
-
-        String normalizedEmail = email.trim();
-        if (normalizedEmail.isEmpty()) {
-            return null;
-        }
-
-        return normalizedEmail;
     }
 
     static final class PayloadTooLargeException extends IOException {

@@ -25,7 +25,6 @@ import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.fulfilment.models.fulfilmentEntities.StripeFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.pricing.models.PriceQuote;
-import com.functions.pricing.services.PricingService;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.exceptions.CheckoutVacancyException;
 import com.functions.stripe.services.StripeService;
@@ -45,27 +44,27 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
         try {
             Timestamp sessionStartTime = Timestamp.now();
             ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, eventTicketTypeId);
-            List<SimpleEntry<String, FulfilmentEntity>> fulfilmentEntities = constructCheckoutFulfilmentEntities(
+            StripeCheckoutDetails checkout = constructCheckoutFulfilmentEntities(
                     eventId,
                     eventData, numTickets,
                     fulfilmentSessionId, eventTicketTypeId, scope, sessionStartTime);
             logger.info(
                     "Constructed checkout fulfilment entities for event ID: {}, numTickets: {}, fulfilmentSessionId: {}, entityTypes: {}",
                     eventId, numTickets, fulfilmentSessionId,
-                    fulfilmentEntities.stream()
+                    checkout.entities().stream()
                             .map(e -> e.getValue().getType())
                             .collect(Collectors.toList()));
             logger.debug("Constructed fulfilment entities (full): {}",
-                    fulfilmentEntities.stream()
+                    checkout.entities().stream()
                             .map(SimpleEntry::getValue)
                             .collect(Collectors.toList()));
 
             SimpleEntry<Map<String, FulfilmentEntity>, List<String>> orderedFulfilmentEntities = FulfilmentSessionService
-                    .getOrderedFulfilmentEntities(fulfilmentEntities);
+                    .getOrderedFulfilmentEntities(checkout.entities());
             Map<String, FulfilmentEntity> entityMap = orderedFulfilmentEntities.getKey();
             List<String> entityOrder = orderedFulfilmentEntities.getValue();
 
-            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, sessionStartTime, null);
+            PriceQuote priceQuote = checkout.priceQuote();
             CheckoutFulfilmentSession session = CheckoutFulfilmentSession.builder()
                     .fulfilmentSessionStartTime(sessionStartTime)
                     .eventData(eventData)
@@ -73,7 +72,7 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
                     .numTickets(numTickets)
                     .eventTicketTypeId(ticketType.getId())
                     .eventTicketTypeName(ticketType.getName())
-                    .price(ticketType.getPrice())
+                    .price(priceQuote.unitPriceCents())
                     .discount(priceQuote.discountCents())
                     .build();
 
@@ -94,7 +93,7 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
         }
     }
 
-    private static List<SimpleEntry<String, FulfilmentEntity>> constructCheckoutFulfilmentEntities(
+    private static StripeCheckoutDetails constructCheckoutFulfilmentEntities(
             String eventId, EventData eventData, Integer numTickets, String fulfilmentSessionId,
             String eventTicketTypeId, FulfilmentInitialisationScope scope, Timestamp sessionStartTime) {
         // Pair of FulfilmentEntityId and FulfilmentEntity
@@ -131,6 +130,7 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
                 .type(FulfilmentEntityType.END).build());
 
         List<String> entityIds = new ArrayList<>();
+        PriceQuote priceQuote = null;
         for (int i = 0; i < tempEntities.size(); i++) {
             entityIds.add(UUID.randomUUID().toString());
         }
@@ -159,6 +159,7 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
 
                 logger.info("Created Stripe checkout link for event ID {}", eventId);
                 logger.debug("Stripe checkout link: {}", stripeCheckout.url());
+                priceQuote = stripeCheckout.priceQuote();
                 entity = StripeFulfilmentEntity.builder().url(stripeCheckout.url())
                         .stripeCheckoutSessionId(stripeCheckout.stripeCheckoutSessionId())
                         .stripeAccountId(stripeCheckout.stripeAccountId())
@@ -169,7 +170,10 @@ public class CheckoutFulfilmentService implements FulfilmentSessionService<Check
             }
         }
 
-        return fulfilmentEntities;
+        if (priceQuote == null) {
+            throw new IllegalStateException("Missing Stripe quote for session " + fulfilmentSessionId);
+        }
+        return new StripeCheckoutDetails(fulfilmentEntities, priceQuote);
     }
 
 }
