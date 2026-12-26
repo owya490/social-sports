@@ -17,7 +17,6 @@ import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
 import com.functions.global.services.EventAuthorizationService;
 import com.functions.utils.JavaUtils;
-import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 
 public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink, CustomEventLink> {
@@ -67,9 +66,7 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
                 throw new IllegalStateException("Series is being updated");
             }
 
-            DocumentReference linkRef = FirebaseService.getFirestore().collection("CustomLinks").document("Events")
-                    .collection(uid).document(slug);
-            DocumentSnapshot existingLink = transaction.get(linkRef).get();
+            DocumentSnapshot existingLink = CustomEventLinksRepository.getCustomEventLink(uid, slug, transaction);
             if (existingLink.exists() && !id.equals(existingLink.get("id"))) {
                 throw new IllegalArgumentException("This link name is already used");
             }
@@ -77,7 +74,7 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
                     .orElse(null);
             CustomEventLink savedLink = new CustomEventLink(slug, request.getCustomEventLinkName(), id,
                     target, seriesId, request.getReferenceName(), request.getType());
-            CustomEventLinksRepository.saveCustomEventLink(linkRef, savedLink, transaction);
+            CustomEventLinksRepository.saveCustomEventLink(existingLink.getReference(), savedLink, transaction);
             return savedLink;
         });
     }
