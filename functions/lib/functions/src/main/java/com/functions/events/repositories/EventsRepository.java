@@ -285,6 +285,35 @@ public class EventsRepository {
         return snapshot.exists();
     }
 
+    /**
+     * @return the DeletedEvents copy, or empty while a live copy of the event also exists
+     */
+    public static Optional<DocumentSnapshot> getDeletedEvent(String eventId, Optional<Transaction> transaction)
+            throws ExecutionException, InterruptedException {
+        DocumentReference[] refs = eventRefs(List.of(eventId), true);
+        ApiFuture<List<DocumentSnapshot>> snapshots = transaction.isPresent()
+                ? transaction.get().getAll(refs)
+                : FirebaseService.getFirestore().getAll(refs);
+        List<DocumentSnapshot> copies = snapshots.get().stream().filter(DocumentSnapshot::exists).toList();
+        boolean deleted = copies.size() == 1 && FirebaseService.CollectionPaths.DELETED_EVENTS
+                .equals(copies.get(0).getReference().getParent().getId());
+        return deleted ? Optional.of(copies.get(0)) : Optional.empty();
+    }
+
+    /**
+     * Gets an event that an organiser may have deleted while a booking for it was still open.
+     */
+    public static Optional<EventData> getEventOrDeletedEventById(String eventId)
+            throws ExecutionException, InterruptedException {
+        Optional<EventData> deletedEvent = getDeletedEvent(eventId, Optional.empty())
+                .map(snapshot -> snapshot.toObject(EventData.class));
+        if (deletedEvent.isEmpty()) {
+            return getEventById(eventId);
+        }
+        deletedEvent.get().setEventId(eventId);
+        return deletedEvent;
+    }
+
     private static DocumentReference findEventDocumentReference(String eventId, Transaction transaction) throws Exception {
         Firestore db = FirebaseService.getFirestore();
         for (String path : FirebaseService.CollectionPaths.EVENT_PATHS) {

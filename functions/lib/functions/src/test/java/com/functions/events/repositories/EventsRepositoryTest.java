@@ -308,4 +308,32 @@ public class EventsRepositoryTest {
         verify(archiveCheck).getAll(eq(liveRefs), any(FieldMask.class));
         verifyNoMoreInteractions(archiveCheck);
     }
+
+    @Test
+    public void deletedEventIsFoundOnlyWhenNoLiveCopyExists() throws Exception {
+        Transaction transaction = mock(Transaction.class);
+        CollectionReference deletedEvents = mock(CollectionReference.class);
+        DocumentReference deletedRef = mock(DocumentReference.class);
+        DocumentSnapshot deletedSnapshot = mock(DocumentSnapshot.class);
+        when(db.collection("DeletedEvents")).thenReturn(deletedEvents);
+        when(deletedEvents.document("event-1")).thenReturn(deletedRef);
+        when(deletedRef.getParent()).thenReturn(deletedEvents);
+        when(deletedEvents.getId()).thenReturn("DeletedEvents");
+        when(deletedSnapshot.exists()).thenReturn(true);
+        when(deletedSnapshot.getReference()).thenReturn(deletedRef);
+        when(eventRef.getParent()).thenReturn(publicEvents);
+        when(publicEvents.getId()).thenReturn("Public");
+        when(snapshot.exists()).thenReturn(true);
+        when(snapshot.getReference()).thenReturn(eventRef);
+        when(transaction.getAll(any(DocumentReference[].class)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(deletedSnapshot)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(snapshot, deletedSnapshot)))
+                .thenReturn(ApiFutures.immediateFuture(List.of(snapshot)))
+                .thenReturn(ApiFutures.immediateFuture(List.of()));
+
+        assertSame(deletedSnapshot, EventsRepository.getDeletedEvent("event-1", Optional.of(transaction)).get());
+        for (int liveOrMissing = 0; liveOrMissing < 3; liveOrMissing++) {
+            assertFalse(EventsRepository.getDeletedEvent("event-1", Optional.of(transaction)).isPresent());
+        }
+    }
 }
