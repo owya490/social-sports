@@ -39,6 +39,57 @@ export interface RecurrenceTemplate {
 
 export interface NewRecurrenceData extends RecurrenceData {}
 
+export enum RecurrenceDateStatus {
+  SCHEDULED = "SCHEDULED",
+  CREATED = "CREATED",
+  CANCELLED = "CANCELLED",
+}
+
+/**
+ * A local date in the series time zone, formatted as YYYY-MM-DD.
+ */
+export type RecurrenceDateKey = string;
+
+export interface RecurrenceDate {
+  status: RecurrenceDateStatus;
+  /**
+   * Set for a created date. A cancelled date keeps the event ID of its deleted session, if it had one.
+   */
+  eventId?: EventId | null;
+}
+
+/**
+ * The pattern the organiser last used to fill in dates. Only the editor reads it; the backend never
+ * creates dates from it.
+ */
+export interface RecurrencePattern {
+  frequency: Frequency;
+  startDate: RecurrenceDateKey;
+  endDate: RecurrenceDateKey;
+}
+
+/**
+ * The dates of a series. Each session starts at `startTime` on its date in `timeZone`.
+ */
+export interface RecurrenceSchedule {
+  dates: Record<RecurrenceDateKey, RecurrenceDate>;
+  /**
+   * Local time, formatted as HH:mm.
+   */
+  startTime: string;
+  /**
+   * IANA time zone ID, for example Australia/Sydney.
+   */
+  timeZone: string;
+  createDaysBefore: number;
+  reservedSlots: ReservedSlot[];
+  /**
+   * Increases on every write, so a save based on an older read can be rejected.
+   */
+  version: number;
+  lastPattern?: RecurrencePattern | null;
+}
+
 export interface RecurringEventsData {
   eventDataTemplate: NewEventData;
   recurrenceData: NewRecurrenceData;
