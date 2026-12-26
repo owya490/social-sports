@@ -12,7 +12,8 @@ export function SeriesReadOnlyNotice({ onRefresh }: { onRefresh: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-foreground">This series is being updated</p>
         <p className="mt-0.5 text-sm text-foreground-secondary">
-          You cannot change its dates yet. Refresh the page in a few minutes.
+          You cannot change its dates yet. Refresh the page in a few minutes. If you still see
+          this message, contact support.
         </p>
       </div>
       <button

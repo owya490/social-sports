@@ -59,11 +59,11 @@ function sessionHref(eventId: EventId): string {
 }
 
 function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: string }) {
-  const className = `flex min-w-0 items-center rounded-sm px-1 py-0.5 text-xs font-medium leading-tight ${CHIP_STYLES[entry.kind]}`;
+  const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
     return (
       <Link href={sessionHref(entry.eventId)} className={`${className} ${FOCUS_RING}`}>
-        <span className={entry.sessionDate ? "min-w-0 break-words" : "truncate"}>
+        <span className={entry.sessionDate ? "min-w-0 break-words" : "min-w-0 break-words sm:truncate"}>
           {entry.sessionDate
             ? `Moved to ${formatSeriesDate(entry.sessionDate, "short")}`
             : entry.session
@@ -75,7 +75,7 @@ function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: strin
   }
   return (
     <span className={className}>
-      <span className="truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
+      <span className="min-w-0 break-words sm:truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
     </span>
   );
 }
@@ -214,7 +214,7 @@ export function SeriesScheduleCalendar({
         </div>
 
         <div role="grid" aria-label={`Series dates for ${title}`}>
-          <div role="row" className="grid grid-cols-7 border-b border-border bg-surface/40">
+          <div role="row" className="grid grid-cols-7 border-b border-border bg-surface">
             {WEEKDAY_LABELS.map((label) => (
               <div
                 key={label}
@@ -243,9 +243,9 @@ export function SeriesScheduleCalendar({
                     role="gridcell"
                     aria-label={`${formatSeriesDate(date, "long")}${status}${moved}`}
                     data-date={date}
-                    className={`flex min-h-[4.5rem] min-w-0 flex-col gap-1 border-b border-e border-border p-1 sm:min-h-[5.5rem] ${
-                      outside ? "bg-surface/60" : "bg-background"
-                    } ${isToday ? "border-b-2 border-b-accent/50" : ""}`}
+                    className={`flex min-h-[4.5rem] min-w-0 flex-col gap-1 border-b border-e border-border py-0.5 sm:min-h-[5.5rem] sm:p-1 ${
+                      outside ? "bg-surface" : "bg-background"
+                    } ${isToday ? "border-b-2 border-b-accent" : ""}`}
                   >
                     <span
                       aria-hidden

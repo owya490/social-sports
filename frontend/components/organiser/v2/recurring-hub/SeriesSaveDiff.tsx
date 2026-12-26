@@ -20,7 +20,7 @@ export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
 
 function CreatedImmediatelyLabel({ text }: { text: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-foreground font-sans">
+    <span className="inline-flex shrink-0 items-center rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-foreground font-sans">
       {text}
     </span>
   );
@@ -59,6 +59,8 @@ export function SeriesSaveDiff({
 
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
   const { createDaysBefore } = input.after;
+  const reservedSlotsChanged =
+    JSON.stringify(input.before.reservedSlots) !== JSON.stringify(input.after.reservedSlots);
 
   return (
     <div className="space-y-6">
@@ -76,6 +78,18 @@ export function SeriesSaveDiff({
         >
           This change would increase the number of scheduled dates to {diff.scheduledCount}, above the limit of{" "}
           {MAX_SCHEDULED_DATES}. Remove dates or choose an earlier end date.
+        </p>
+      ) : null}
+
+      {!input.recurrenceEnabled ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          Session creation is off. Scheduled dates do not become sessions until you turn it on.
+        </p>
+      ) : null}
+
+      {reservedSlotsChanged ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          Reserved slots change for new sessions. Published sessions keep theirs.
         </p>
       ) : null}
 

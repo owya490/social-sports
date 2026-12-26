@@ -137,7 +137,7 @@ describe("SeriesReadOnlyNotice", () => {
     const markup = renderToStaticMarkup(<SeriesReadOnlyNotice onRefresh={onRefresh} />);
 
     expect(markup).toContain('role="status"');
-    expect(markup).toContain("Refresh the page in a few minutes.");
+    expect(markup).toContain("Refresh the page in a few minutes. If you still see this message, contact support.");
     SeriesReadOnlyNotice({ onRefresh }).props.children[2].props.onClick();
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });

@@ -98,6 +98,9 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(markup, "2027-03-03")).not.toContain(opensImmediately);
     if (recurrenceEnabled) {
       expect(dateRow(markup, "2027-03-03")).toContain("Created immediately, registration closed");
+      expect(markup).not.toContain("Session creation is off.");
+    } else {
+      expect(markup).toContain("Session creation is off. Scheduled dates do not become sessions until you turn it on.");
     }
   });
 
@@ -121,6 +124,17 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(alsoCreated, "2027-03-15")).toContain("Created immediately, bookings paused");
     expect(dateRow(markup, "2027-03-09")).toContain("Created immediately, bookings paused");
     expect(markup).not.toContain(opensImmediately);
+  });
+
+  it("says when the reserved slots change", () => {
+    const slot = { email: "player@example.com", name: "Player", slots: 2 };
+    const before = { ...schedule, reservedSlots: [slot] };
+    const message = "Reserved slots change for new sessions. Published sessions keep theirs.";
+
+    const changed = { ...before, reservedSlots: [{ ...slot, slots: 5 }] };
+    expect(renderToStaticMarkup(<SeriesSaveDiff {...props} before={before} after={changed} />)).toContain(message);
+    const unchanged = { ...before, reservedSlots: [{ ...slot }] };
+    expect(renderToStaticMarkup(<SeriesSaveDiff {...props} before={before} after={unchanged} />)).not.toContain(message);
   });
 
   it("uses singular day when the new lead time is one day", () => {
