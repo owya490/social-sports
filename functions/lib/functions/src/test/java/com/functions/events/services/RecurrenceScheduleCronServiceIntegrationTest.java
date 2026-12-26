@@ -56,7 +56,6 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse;
-import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
@@ -95,7 +94,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     private static final String SECOND_DATE = "2026-09-01";
 
     private static final List<Class<?>> HANDLE_HOLDERS = List.of(FirebaseService.class,
-            CustomEventLinksRepository.class, EventCollectionsRepository.class);
+            EventCollectionsRepository.class);
     // JUL keeps loggers by weak reference, so the handler is lost if its logger is collected
     // before the cron class first loads.
     private static final Logger CRON_LOGGER = Logger.getLogger(RecurrenceScheduleCronService.class.getName());

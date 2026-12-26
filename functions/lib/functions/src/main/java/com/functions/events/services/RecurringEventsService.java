@@ -19,6 +19,7 @@ import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
+import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.EventsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -387,7 +388,7 @@ public class RecurringEventsService {
         }
         if (seriesWrite != null) {
             RecurrenceSeriesRepository.update(copy, seriesWrite, transaction);
-            RecurrenceCustomLinkResolver.pointLinks(links, linkTarget, transaction);
+            CustomEventLinksRepository.pointLinks(links, linkTarget, transaction);
         }
         return DeleteRecurrenceSessionResponse.DELETED;
     }

@@ -39,7 +39,6 @@ import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
 import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
-import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
@@ -81,8 +80,7 @@ public class RecurrenceSeriesCreateIntegrationTest {
             db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
         }
         clearEmulator(emulator, PROJECT_ID);
-        for (Class<?> holder : List.of(FirebaseService.class, CustomEventLinksRepository.class,
-                EventCollectionsRepository.class)) {
+        for (Class<?> holder : List.of(FirebaseService.class, EventCollectionsRepository.class)) {
             previousHandles.put(holder, setStaticDb(holder, db));
         }
     }
