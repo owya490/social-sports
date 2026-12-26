@@ -39,7 +39,6 @@ import com.functions.emails.EmailService;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
 import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
-import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
 import com.functions.global.exceptions.NotFoundException;
@@ -90,9 +89,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
             db = FirestoreOptions.newBuilder().setProjectId(PROJECT_ID).build().getService();
         }
         clearEmulator(emulator, PROJECT_ID);
-        for (Class<?> holder : List.of(FirebaseService.class, CustomEventLinksRepository.class)) {
-            previousHandles.put(holder, setStaticDb(holder, db));
-        }
+        previousHandles.put(FirebaseService.class, setStaticDb(FirebaseService.class, db));
         authFactory = mockStatic(FirebaseAuth.class);
         FirebaseAuth auth = mock(FirebaseAuth.class);
         UserRecord user = mock(UserRecord.class);
