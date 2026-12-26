@@ -45,7 +45,6 @@ import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
-import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.firebase.services.FirebaseService;
@@ -81,7 +80,7 @@ public class RecurringEventsIntegrationTest {
     private static final LocalDate SECOND_CREATION_DAY = LocalDate.of(2026, 8, 30);
 
     private static final List<Class<?>> HANDLE_HOLDERS = List.of(FirebaseService.class,
-            CustomEventLinksRepository.class, EventCollectionsRepository.class);
+            EventCollectionsRepository.class);
     private static Firestore db;
     private final Map<Class<?>, Object> previousHandles = new HashMap<>();
 

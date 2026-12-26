@@ -1,21 +1,21 @@
 package com.functions.events.services;
 
 import static org.junit.Assert.assertEquals;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.Test;
 
+import com.functions.events.models.RecurrenceDate;
+import com.functions.events.models.RecurrenceDateStatus;
+import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.repositories.EventsRepository.StoredEvent;
 import com.functions.events.services.RecurrenceCustomLinkResolver.Session;
-import com.google.cloud.firestore.DocumentReference;
-import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.Transaction;
+import com.google.cloud.Timestamp;
 
 public class RecurrenceCustomLinkResolverTest {
     private static final Instant NOW = Instant.parse("2027-02-22T13:00:00Z");
@@ -63,38 +63,30 @@ public class RecurrenceCustomLinkResolverTest {
     }
 
     @Test
-    public void pointLinksWritesOnlyTheLinksWhoseTargetChanges() {
-        Transaction transaction = mock(Transaction.class);
-        DocumentSnapshot current = link("link-current", "event-1");
-        DocumentSnapshot stale = link("link-stale", "event-0");
+    public void linkSessionsUseTheActualStartOfLiveEventsAndTheNewSessionFromMemory() {
+        RecurrenceSchedule schedule = RecurrenceSchedule.builder().dates(Map.of(
+                "2027-04-05", created("moved"),
+                "2027-04-12", created("new"),
+                "2027-04-19", created("deleted"),
+                "2027-04-26", RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("old").build())).build();
+        Timestamp moved = Timestamp.parseTimestamp("2027-04-07T09:00:00Z");
+        Map<String, StoredEvent> stored = Map.of(
+                "moved", new StoredEvent(moved, true, false),
+                "deleted", new StoredEvent(null, false, true));
+        Timestamp newStart = Timestamp.parseTimestamp("2027-04-12T09:00:00Z");
 
-        List<String> changed = RecurrenceCustomLinkResolver.pointLinks(List.of(current, stale), Optional.of("event-1"),
-                transaction);
+        List<Session> sessions = RecurrenceCustomLinkResolver.linkSessions(
+                schedule, stored, LocalDate.of(2027, 4, 12), newStart);
 
-        assertEquals(List.of("link-stale"), changed);
-        verify(transaction).update(stale.getReference(), "eventReference", "event-1");
-        verifyNoMoreInteractions(transaction);
+        assertEquals(Map.of("moved", Instant.parse("2027-04-07T09:00:00Z"), "new", Instant.parse("2027-04-12T09:00:00Z")),
+                sessions.stream().collect(java.util.stream.Collectors.toMap(Session::eventId, Session::start)));
     }
 
-    @Test
-    public void pointLinksClearsTheTargetWhenThereIsNone() {
-        Transaction transaction = mock(Transaction.class);
-        DocumentSnapshot link = link("link-1", "event-1");
-
-        assertEquals(List.of("link-1"), RecurrenceCustomLinkResolver.pointLinks(List.of(link), Optional.empty(),
-                transaction));
-        verify(transaction).update(link.getReference(), "eventReference", null);
+    private static RecurrenceDate created(String eventId) {
+        return RecurrenceDate.builder().status(RecurrenceDateStatus.CREATED).eventId(eventId).build();
     }
 
     private static Session session(String date, String eventId, String start) {
         return new Session(date, eventId, Instant.parse(start));
-    }
-
-    private static DocumentSnapshot link(String id, String eventReference) {
-        DocumentSnapshot link = mock(DocumentSnapshot.class);
-        when(link.getId()).thenReturn(id);
-        when(link.getString("eventReference")).thenReturn(eventReference);
-        when(link.getReference()).thenReturn(mock(DocumentReference.class));
-        return link;
     }
 }

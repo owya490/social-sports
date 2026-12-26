@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +18,6 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceSessionEventData;
 import com.functions.events.repositories.EventsRepository.StoredEvent;
-import com.functions.events.services.RecurrenceCustomLinkResolver.Session;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 
@@ -92,25 +90,6 @@ public class RecurrenceScheduleCronServiceTest {
         assertEquals(created("missing"), reconciled.getDates().get("2027-04-26"));
         assertEquals(scheduled(), reconciled.getDates().get("2027-05-03"));
         assertEquals(schedule.getVersion(), reconciled.getVersion());
-    }
-
-    @Test
-    public void linkSessionsUseTheActualStartOfLiveEventsAndTheNewSessionFromMemory() {
-        RecurrenceSchedule schedule = schedule(Map.of(
-                "2027-04-05", created("moved"),
-                "2027-04-12", created("new"),
-                "2027-04-19", created("deleted"),
-                "2027-04-26", RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("old").build()));
-        Timestamp moved = Timestamp.parseTimestamp("2027-04-07T09:00:00Z");
-        Map<String, StoredEvent> stored = Map.of(
-                "moved", new StoredEvent(moved, true, false),
-                "deleted", new StoredEvent(null, false, true));
-        Timestamp newStart = Timestamp.parseTimestamp("2027-04-12T09:00:00Z");
-
-        List<Session> sessions = RecurrenceScheduleCronService.linkSessions(schedule, stored, DATE, newStart);
-
-        assertEquals(Map.of("moved", Instant.parse("2027-04-07T09:00:00Z"), "new", Instant.parse("2027-04-12T09:00:00Z")),
-                sessions.stream().collect(java.util.stream.Collectors.toMap(Session::eventId, Session::start)));
     }
 
     @Test

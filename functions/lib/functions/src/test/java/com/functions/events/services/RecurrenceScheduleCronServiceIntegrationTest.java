@@ -5,10 +5,13 @@ import static com.functions.events.services.RecurringEventsIntegrationTest.setSt
 import static com.functions.events.services.RecurringEventsIntegrationTest.staticDbField;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -16,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,7 +39,9 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
 import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
+import com.functions.events.models.CustomEventLink;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
@@ -45,7 +51,6 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
-import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
@@ -53,6 +58,7 @@ import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.exceptions.AuthorizationException;
 import com.functions.global.models.AuthContext;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
@@ -69,6 +75,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     private static final ZoneId SYDNEY = ZoneId.of("Australia/Sydney");
     private static final String ORGANISER_ID = "organiser-1";
     private static final String SERIES_ID = "series-1";
+    private static final String SERIES_LINK_PATH = "CustomLinks/Events/" + ORGANISER_ID + "/weekly";
     private static final String LOCATION = "Sydney Park, Alexandria NSW 2015, Australia";
     // 19:00 in Sydney (AEST, UTC+10) on 25 August and 1 September 2026.
     private static final Timestamp FIRST = timestamp("2026-08-25T09:00:00Z");
@@ -78,7 +85,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     private static final String SECOND_DATE = "2026-09-01";
 
     private static final List<Class<?>> HANDLE_HOLDERS = List.of(FirebaseService.class,
-            CustomEventLinksRepository.class, EventCollectionsRepository.class);
+            EventCollectionsRepository.class);
     // JUL keeps loggers by weak reference, so the handler is lost if its logger is collected
     // before the cron class first loads.
     private static final Logger CRON_LOGGER = Logger.getLogger(RecurrenceScheduleCronService.class.getName());
@@ -694,6 +701,142 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void ownerCanCreateAndOverwriteALinkPointingToTheNextActualStart() throws Exception {
+        Instant now = Instant.now();
+        doc("Events/Active/Public/event-later", Map.of("startDate", timestamp(now.plus(14, ChronoUnit.DAYS).toString())));
+        doc("Events/Active/Private/event-next", Map.of("startDate", timestamp(now.plus(7, ChronoUnit.DAYS).toString())));
+        doc("DeletedEvents/event-deleted", Map.of("startDate", timestamp(now.plus(1, ChronoUnit.DAYS).toString())));
+        seedConvertedSeries(true, Map.of(FIRST_DATE, created("event-later"), SECOND_DATE, created("event-next"),
+                "2026-09-08", created("event-deleted")), LocalDate.of(2026, 8, 24));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink request = recurringLink();
+
+        CustomEventLink createdLink = handler.handle(request, owner);
+        assertEquals("event-next", createdLink.getEventReference());
+        assertEquals(createdLink, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+
+        request.setCustomEventLinkName("New weekly name");
+        CustomEventLink updatedLink = handler.handle(request, owner);
+        assertEquals("New weekly name", updatedLink.getCustomEventLinkName());
+        assertEquals("event-next", updatedLink.getEventReference());
+        assertEquals(updatedLink, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+    }
+
+    @Test
+    public void delayedLinkSaveSkipsASessionThatJustStarted() throws Exception {
+        doc("Events/Active/Public/first", Map.of("startDate", FIRST));
+        doc("Events/Active/Public/second", Map.of("startDate", SECOND));
+        seedConvertedSeries(true, Map.of(FIRST_DATE, created("first"), SECOND_DATE, created("second")),
+                LocalDate.of(2026, 8, 24));
+        Clock delayed = mock(Clock.class);
+        Instant start = FIRST.toSqlTimestamp().toInstant();
+        when(delayed.instant()).thenReturn(start.minusSeconds(1));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler() {
+            @Override
+            protected Clock clock() {
+                return delayed;
+            }
+        };
+
+        try (var firebase = mockStatic(FirebaseService.class)) {
+            firebase.when(FirebaseService::getFirestore).thenReturn(db);
+            firebase.when(() -> FirebaseService.createFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
+                    .thenAnswer(call -> {
+                        when(delayed.instant()).thenReturn(start);
+                        return call.callRealMethod();
+                    });
+            CustomEventLink saved = handler.handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            assertEquals("second", saved.getEventReference());
+        }
+        assertEquals("second", doc(SERIES_LINK_PATH).get("eventReference"));
+    }
+
+    @Test
+    public void anotherLinkIdCannotReplaceTheLinkAtTheSameSlug() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink original = handler.handle(recurringLink(), owner);
+        CustomEventLink replacement = recurringLink();
+        replacement.setId("link-2");
+
+        try {
+            handler.handle(replacement, owner);
+            fail("Expected the save to reject a different link ID");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("This link name is already used", expected.getMessage());
+            assertEquals(original, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+        }
+    }
+
+    @Test
+    public void invalidSlugAndMissingOrBlankIdsAreRejected() throws Exception {
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink invalidSlug = recurringLink();
+        invalidSlug.setCustomEventLink("weekly#final");
+
+        try {
+            handler.handle(invalidSlug, owner);
+            fail("Expected the save to reject an invalid slug");
+        } catch (IllegalArgumentException expected) {
+            assertEquals("A valid custom link slug is required", expected.getMessage());
+        }
+
+        for (String id : new String[] {null, "  "}) {
+            CustomEventLink invalidId = recurringLink();
+            invalidId.setId(id);
+            try {
+                handler.handle(invalidId, owner);
+                fail("Expected the save to require a link ID");
+            } catch (IllegalArgumentException expected) {
+                assertEquals("A link ID is required", expected.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void anotherOrganiserCannotSaveALinkToTheSeries() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+
+        try {
+            new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated("organiser-2"));
+            fail("Expected the save to reject the other organiser");
+        } catch (AuthorizationException expected) {
+            assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+            assertFalse(db.document("CustomLinks/Events/organiser-2/weekly").get().get().exists());
+        }
+    }
+
+    @Test
+    public void linkToASeriesWithoutCreatedSessionsHasANullTarget() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+
+        CustomEventLink savedLink = new SaveRecurrenceCustomLinkHandler().handle(recurringLink(),
+                AuthContext.authenticated(ORGANISER_ID));
+
+        assertNull(savedLink.getEventReference());
+        Map<String, Object> savedDocument = doc(SERIES_LINK_PATH);
+        assertTrue(savedDocument.containsKey("eventReference"));
+        assertNull(savedDocument.get("eventReference"));
+    }
+
+    @Test
+    public void linkToAnUnconvertedSeriesIsRejectedWithoutWriting() throws Exception {
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+
+        try {
+            new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            fail("Expected the save to reject an unconverted series");
+        } catch (IllegalStateException expected) {
+            assertEquals("Series is being updated", expected.getMessage());
+            assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+        }
+    }
+
+    @Test
     public void anUnreadableSeriesIsLoggedAndRunWithoutStoppingOtherSeries() throws Exception {
         seedOrganiser();
         String path = "RecurringEvents/InActive/Public/broken-series";
@@ -842,6 +985,10 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
 
     private static RecurrenceDate created(String eventId) {
         return RecurrenceDate.builder().status(RecurrenceDateStatus.CREATED).eventId(eventId).build();
+    }
+
+    private static CustomEventLink recurringLink() {
+        return new CustomEventLink("weekly", "Weekly", "link-1", "stale-event", SERIES_ID, "Series", "recurring");
     }
 
     private static String seriesPath(String seriesId, boolean isActive, boolean isPrivate) {
