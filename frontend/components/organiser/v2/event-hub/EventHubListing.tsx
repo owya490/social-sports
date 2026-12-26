@@ -4,6 +4,7 @@ import { ImageForm } from "@/components/events/create/forms/ImageForm";
 import { useUser } from "@/components/utility/UserContext";
 import { EventTicketTypesMap } from "@/interfaces/EventTicketTypeTypes";
 import { EventData, EventId } from "@/interfaces/EventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { Order } from "@/interfaces/OrderTypes";
 import { EventPromosMap } from "@/interfaces/PromoTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
@@ -59,6 +60,7 @@ type EventHubListingProps = {
   eventImage: string;
   eventThumbnail: string;
   isActive: boolean;
+  saveBlocked?: boolean;
   isPrivate: boolean;
   eventTicketTypes?: EventTicketTypesMap;
   eventPromos?: EventPromosMap;
@@ -89,6 +91,7 @@ export function EventHubListing({
   eventImage,
   eventThumbnail,
   isActive,
+  saveBlocked = false,
   isPrivate,
   eventTicketTypes,
   eventPromos,
@@ -109,7 +112,7 @@ export function EventHubListing({
   const [editState, setEditState] = useState({ dirty: false, saving: false, canSave: false });
   const isTemplate = mode === "template";
   const ended = !isTemplate && hasEventEndPassed(eventEndDate);
-  const canEditDetails = isActive && !ended;
+  const canEditDetails = isActive && !ended && !saveBlocked;
   const canManageTickets = Boolean(orderTicketsMap && setEventTicketTypes);
 
   const cover = eventImage || eventThumbnail;
@@ -409,6 +412,7 @@ export function EventHubListing({
             eventRegistrationDeadline={eventRegistrationDeadline}
             eventEventLink={eventEventLink}
             isActive={canEditDetails}
+            series={isTemplate}
             ended={ended}
             updateData={updateData}
             onSaved={() => {
@@ -439,6 +443,7 @@ export function EventHubListing({
               eventPromos={eventPromos}
               orderTicketsMap={orderTicketsMap}
               isActive={canEditDetails}
+              saveBlocked={saveBlocked}
               setEventTicketTypes={setEventTicketTypes}
               setEventPromos={setEventPromos}
               onPersistTicketTypes={onPersistTicketTypes}
@@ -450,6 +455,7 @@ export function EventHubListing({
                 eventTicketTypes={eventTicketTypes}
                 eventPromos={eventPromos}
                 isActive={canEditDetails}
+                saveBlocked={saveBlocked}
                 setEventPromos={setEventPromos}
                 onPersistEventPromos={onPersistEventPromos}
               />
@@ -459,7 +465,8 @@ export function EventHubListing({
       </EventHubPanel>
 
       <ChangePhotoPanel
-        open={photoOpen && canEditDetails}
+        open={photoOpen && (canEditDetails || saveBlocked)}
+        saveBlocked={saveBlocked}
         onClose={() => setPhotoOpen(false)}
         eventId={eventId}
         eventImage={eventImage}
@@ -472,6 +479,7 @@ export function EventHubListing({
 
 function ChangePhotoPanel({
   open,
+  saveBlocked,
   onClose,
   eventId,
   eventImage,
@@ -479,6 +487,7 @@ function ChangePhotoPanel({
   updateData,
 }: {
   open: boolean;
+  saveBlocked: boolean;
   onClose: () => void;
   eventId: EventId;
   eventImage: string;
@@ -530,7 +539,7 @@ function ChangePhotoPanel({
   }, [open, user.userId, initialImages]);
 
   const save = async () => {
-    if (!dirty || saving || uploading || loading) return;
+    if (!dirty || saving || uploading || loading || saveBlocked) return;
     setSaving(true);
     setError("");
     try {
@@ -539,8 +548,8 @@ function ChangePhotoPanel({
       if ((allImageData.thumbnail ?? "") !== initialImages.thumbnail) changes.thumbnail = allImageData.thumbnail ?? "";
       await updateData(eventId, changes);
       onClose();
-    } catch {
-      setError("Couldn't save your photos. Please try again.");
+    } catch (error) {
+      setError(error instanceof ConflictError ? error.message : "Couldn't save your photos. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -555,7 +564,7 @@ function ChangePhotoPanel({
       saving={saving || uploading}
       wide
       footer={
-        <EventHubPrimaryButton onClick={save} disabled={!dirty || saving || uploading || loading}>
+        <EventHubPrimaryButton onClick={save} disabled={!dirty || saving || uploading || loading || saveBlocked}>
           <CheckIcon className="h-4 w-4" aria-hidden />
           {uploading ? "Uploading…" : saving ? "Saving…" : "Save photos"}
         </EventHubPrimaryButton>

@@ -27,6 +27,12 @@ public class CustomEventLinksRepository {
     return transaction.get(eventLinks(userId).document(slug)).get();
   }
 
+  public static List<DocumentSnapshot> getEventLinkDocumentsById(String userId, String id, Transaction transaction)
+      throws Exception {
+    Query query = eventLinks(userId).whereEqualTo("id", id);
+    return new ArrayList<>(transaction.get(query).get().getDocuments());
+  }
+
   public static List<DocumentSnapshot> getEventLinkDocumentsPointedToRecurrence(
       String userId, String recurrenceTemplateId, Transaction transaction) throws Exception {
     Query query = eventLinks(userId)
@@ -38,6 +44,10 @@ public class CustomEventLinksRepository {
   public static void saveCustomEventLink(DocumentReference documentReference,
       CustomEventLink customEventLink, Transaction transaction) {
     transaction.set(documentReference, customEventLink);
+  }
+
+  public static void deleteCustomEventLink(DocumentReference documentReference, Transaction transaction) {
+    transaction.delete(documentReference);
   }
 
   /**

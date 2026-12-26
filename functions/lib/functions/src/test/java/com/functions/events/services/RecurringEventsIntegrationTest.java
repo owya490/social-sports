@@ -20,9 +20,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,7 +35,6 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.events.models.AbstractEventData.AttendeesMetadata;
 import com.functions.events.models.AbstractEventData.LocationLatLng;
 import com.functions.events.models.EventPromo;
@@ -44,7 +45,6 @@ import com.functions.events.models.PaymentProvider;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
 import com.functions.firebase.services.FirebaseService;
@@ -75,9 +75,7 @@ public class RecurringEventsIntegrationTest {
     private static final Timestamp FIRST = timestamp("2026-08-25T09:00:00Z");
     private static final Timestamp SECOND = timestamp("2026-09-01T09:00:00Z");
     private static final String FIRST_KEY = "2026-08-25 19:00:00 GMT+10";
-    private static final String SECOND_KEY = "2026-09-01 19:00:00 GMT+10";
     private static final LocalDate FIRST_CREATION_DAY = LocalDate.of(2026, 8, 23);
-    private static final LocalDate SECOND_CREATION_DAY = LocalDate.of(2026, 8, 30);
 
     private static final List<Class<?>> HANDLE_HOLDERS = List.of(FirebaseService.class,
             EventCollectionsRepository.class);
@@ -113,7 +111,9 @@ public class RecurringEventsIntegrationTest {
     @Test
     public void cronCreatesTheDueEventWithItsLinksCollectionsAndReservedSlots() throws Exception {
         seedOrganiser();
-        RecurrenceTemplate template = template(eventData(false), recurrenceData(Map.of(), List.of(
+        NewEventData baseEvent = eventData(false);
+        baseEvent.setLocation("Sydney Park, Alexandria NSW 2015, Australia");
+        RecurrenceTemplate template = template(baseEvent, recurrenceData(Map.of(), List.of(
                 new ReservedSlot(" Alice@Example.com ", " Alice ", 2),
                 new ReservedSlot("", "No Email", 1),
                 new ReservedSlot("bob@example.com", "Bob", 0))));
@@ -132,7 +132,7 @@ public class RecurringEventsIntegrationTest {
         doc("EventCollections/Active/Public/unrelated-collection", Map.of(
                 "recurringEventTemplateIds", List.of("other-template"), "eventIds", List.of()));
 
-        List<String> created = RecurringEventsCronService.createEventsFromRecurrenceTemplates(FIRST_CREATION_DAY);
+        List<String> created = cron(FIRST_CREATION_DAY).runAll().createdEventIds();
 
         assertEquals(1, created.size());
         String eventId = created.get(0);
@@ -144,8 +144,9 @@ public class RecurringEventsIntegrationTest {
         expectedEvent.put("endDate", timestamp("2026-08-25T11:00:00Z"));
         expectedEvent.put("registrationDeadline", timestamp("2026-08-25T08:00:00Z"));
         expectedEvent.put("nameTokens", List.of("weekly", "social"));
-        expectedEvent.put("locationTokens", List.of("sydney", "park"));
-        // The second transaction takes the two reserved tickets from General Admission only.
+        expectedEvent.put("locationTokens", List.of("sydney", "park,", "alexandria", "nsw", "2015,", "australia"));
+        expectedEvent.put("recurrenceTemplateId", TEMPLATE_ID);
+        expectedEvent.put("recurrenceDate", "2026-08-25");
         expectedEvent.put("eventTicketTypes", Map.of(
                 "ga", ticketTypeMap("ga", "General Admission", 1500, 20, 8),
                 "vip", ticketTypeMap("vip", "VIP", 5000, 5, 5)));
@@ -199,7 +200,6 @@ public class RecurringEventsIntegrationTest {
         assertEquals(List.of(eventId), doc("EventCollections/Active/Private/private-collection").get("eventIds"));
         assertEquals(List.of(), doc("EventCollections/Active/Public/unrelated-collection").get("eventIds"));
 
-        // The template stays active, and the only change to it is the new pastRecurrences entry.
         assertEquals(List.of(TEMPLATE_ID), collectionIds("RecurringEvents/Active/Public"));
         RecurrenceTemplate after = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
         assertEquals(Map.of(FIRST_KEY, eventId), after.getRecurrenceData().getPastRecurrences());
@@ -209,82 +209,23 @@ public class RecurringEventsIntegrationTest {
     }
 
     @Test
-    public void cronCreatesNothingBeforeOrAfterTheExactCreationDayOrForACreatedRecurrence() throws Exception {
-        seedOrganiser();
-        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
-                template(eventData(true), recurrenceData(Map.of(), List.of())));
-        Map<String, Object> templateDocBefore = doc("RecurringEvents/Active/Private/" + TEMPLATE_ID);
-
-        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
-                FIRST_CREATION_DAY.minusDays(1)));
-        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
-                FIRST_CREATION_DAY.plusDays(1)));
-
-        assertTrue(collectionIds("Events/Active/Private").isEmpty());
-        assertTrue(collectionIds("Events/Active/Public").isEmpty());
-        assertEquals(templateDocBefore, doc("RecurringEvents/Active/Private/" + TEMPLATE_ID));
-
-        RecurrenceTemplateRepository.updateRecurrenceTemplate(TEMPLATE_ID,
-                template(eventData(true), recurrenceData(Map.of(FIRST_KEY, "event-existing"), List.of())));
-        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(FIRST_CREATION_DAY));
-        assertTrue(collectionIds("Events/Active/Private").isEmpty());
-    }
-
-    @Test
-    public void cronMovesTheSeriesToInactiveAfterItCreatesTheFinalEvent() throws Exception {
-        seedOrganiser();
-        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, false,
-                template(eventData(false), recurrenceData(Map.of(FIRST_KEY, "event-first"), List.of())));
-
-        List<String> created = RecurringEventsCronService.createEventsFromRecurrenceTemplates(SECOND_CREATION_DAY);
-
-        assertEquals(1, created.size());
-        Map<String, Object> event = doc("Events/Active/Public/" + created.get(0));
-        assertEquals(SECOND, event.get("startDate"));
-        assertEquals(true, event.get("isActive"));
-
-        assertTrue(collectionIds("RecurringEvents/Active/Public").isEmpty());
-        assertEquals(List.of(TEMPLATE_ID), collectionIds("RecurringEvents/InActive/Public"));
-        RecurrenceTemplate moved = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
-        assertFalse(moved.getEventData().getIsActive());
-        assertFalse(moved.getRecurrenceData().getRecurrenceEnabled());
-        assertEquals(Map.of(FIRST_KEY, "event-first", SECOND_KEY, created.get(0)),
-                moved.getRecurrenceData().getPastRecurrences());
-        assertEquals(List.of(FIRST, SECOND), moved.getRecurrenceData().getAllRecurrences());
-    }
-
-    @Test
-    public void cronMovesTheSeriesToInactiveWhenItsFinalCreationDayHasPassed() throws Exception {
-        seedOrganiser();
-        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
-                template(eventData(true), recurrenceData(Map.of(FIRST_KEY, "event-first"), List.of())));
-
-        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
-                SECOND_CREATION_DAY.plusDays(1)));
-
-        assertTrue(collectionIds("Events/Active/Private").isEmpty());
-        assertTrue(collectionIds("RecurringEvents/Active/Private").isEmpty());
-        assertEquals(List.of(TEMPLATE_ID), collectionIds("RecurringEvents/InActive/Private"));
-        RecurrenceTemplate moved = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
-        assertFalse(moved.getEventData().getIsActive());
-        assertFalse(moved.getRecurrenceData().getRecurrenceEnabled());
-        assertEquals(Map.of(FIRST_KEY, "event-first"), moved.getRecurrenceData().getPastRecurrences());
-    }
-
-    @Test
     public void cronKeepsScheduleWhenItMovesAConvertedSeriesToInactive() throws Exception {
+        seedOrganiser();
+        NewEventData baseEvent = eventData(true);
+        baseEvent.setLocation("Sydney Park, Alexandria NSW 2015, Australia");
         RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
-                template(eventData(true), recurrenceData(Map.of(), List.of())));
+                template(baseEvent, recurrenceData(Map.of(), List.of())));
         String activePath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
         String inactivePath = "RecurringEvents/InActive/Private/" + TEMPLATE_ID;
-        var schedule = Map.of("version", 1L, "dates", Map.of("2026-09-01", Map.of("status", "CANCELLED")));
-        db.document(activePath).update("schedule", schedule).get();
+        assertEquals(List.of(), cron(FIRST_CREATION_DAY.minusDays(1)).runAll().createdEventIds());
+        Map<?, ?> schedule = (Map<?, ?>) doc(activePath).get("schedule");
 
-        assertEquals(List.of(), RecurringEventsCronService.createEventsFromRecurrenceTemplates(
-                SECOND_CREATION_DAY.plusDays(1)));
+        var result = cron(LocalDate.of(2026, 9, 3)).runAll();
+        assertEquals(List.of(), result.createdEventIds());
+        assertEquals(List.of(TEMPLATE_ID), result.movedToInactiveSeriesIds());
 
         Map<String, Object> moved = doc(inactivePath);
-        assertEquals(schedule, moved.get("schedule"));
+        assertEquals(schedule.get("dates"), ((Map<?, ?>) moved.get("schedule")).get("dates"));
         assertFalse(db.document(activePath).get().get().exists());
 
         assertUpdateReturnsRefreshConflict();
@@ -293,45 +234,9 @@ public class RecurringEventsIntegrationTest {
         assertFalse(db.document(activePath).get().get().exists());
     }
 
-    @Test
-    public void reservedSlotsAreCappedToGeneralAdmissionVacancy() throws Exception {
-        seedOrganiser();
-        NewEventData eventData = eventData(true);
-        eventData.getEventTicketTypes().get("ga").setVacancy(1);
-        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
-                template(eventData, recurrenceData(Map.of(), List.of(
-                        new ReservedSlot("alice@example.com", "Alice", 2),
-                        new ReservedSlot("bob@example.com", "Bob", 1)))));
-
-        String eventId = RecurringEventsCronService.createEventsFromRecurrenceTemplates(FIRST_CREATION_DAY).get(0);
-
-        @SuppressWarnings("unchecked")
-        Map<String, Map<String, Object>> ticketTypes = (Map<String, Map<String, Object>>) doc(
-                "Events/Active/Private/" + eventId).get("eventTicketTypes");
-        assertEquals(0L, ticketTypes.get("ga").get("vacancy"));
-        assertEquals(1L, doc("EventsMetadata/" + eventId).get("completeTicketCount"));
-        List<QueryDocumentSnapshot> orders = db.collection("Orders").get().get().getDocuments();
-        assertEquals(1, orders.size());
-        assertEquals("alice@example.com", orders.get(0).getString("email"));
-        assertEquals(1, db.collection("Tickets").get().get().size());
-    }
-
-    @Test
-    public void reservedSlotFailureKeepsTheCreatedEventAndSeriesUpdate() throws Exception {
-        seedOrganiser();
-        NewEventData eventData = eventData(true);
-        eventData.setEventTicketTypes(null);
-        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
-                template(eventData, recurrenceData(Map.of(), List.of(new ReservedSlot("a@example.com", "A", 1)))));
-
-        List<String> created = RecurringEventsCronService.createEventsFromRecurrenceTemplates(FIRST_CREATION_DAY);
-
-        assertEquals(1, created.size());
-        assertEquals(List.of(created.get(0)), collectionIds("Events/Active/Private"));
-        assertEquals(0L, doc("EventsMetadata/" + created.get(0)).get("completeTicketCount"));
-        assertTrue(db.collection("Orders").get().get().isEmpty());
-        assertEquals(Map.of(FIRST_KEY, created.get(0)), RecurrenceTemplateRepository.getRecurrenceTemplate(
-                TEMPLATE_ID).orElseThrow().getRecurrenceData().getPastRecurrences());
+    private static RecurrenceScheduleCronService cron(LocalDate today) {
+        Instant now = today.atStartOfDay(ZoneId.of("Australia/Sydney")).toInstant();
+        return new RecurrenceScheduleCronService(Clock.fixed(now, ZoneOffset.UTC), FIRST_CREATION_DAY);
     }
 
     @Test
@@ -388,9 +293,8 @@ public class RecurringEventsIntegrationTest {
         changed.setName("Renamed Social");
         NewRecurrenceData changedRecurrence = newRecurrenceData(true, 3);
 
-        var request = new UpdateRecurrenceTemplateRequest(TEMPLATE_ID, changed, changedRecurrence);
-        assertEquals(TEMPLATE_ID, new UpdateRecurrenceTemplateHandler()
-                .handle(request, AuthContext.authenticated(ORGANISER_ID)).recurrenceTemplateId());
+        assertEquals(TEMPLATE_ID, RecurringEventsService
+                .updateRecurrenceTemplate(TEMPLATE_ID, current, changed, changedRecurrence).orElseThrow());
 
         RecurrenceTemplate stored = RecurrenceTemplateRepository.getRecurrenceTemplate(TEMPLATE_ID).orElseThrow();
         assertEquals("Renamed Social", stored.getEventData().getName());
@@ -437,28 +341,127 @@ public class RecurringEventsIntegrationTest {
     }
 
     private static void assertUpdateReturnsRefreshConflict() throws Exception {
+        assertRecurrenceRefreshConflict(EndpointType.UPDATE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1","eventData":null,
+                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
+                """);
+    }
+
+    @Test
+    public void legacyListingAndSettingsSavesReturnConflictWithoutWriting() throws Exception {
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        NewEventData original = eventData(true);
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(original, recurrenceData(Map.of(), List.of())));
+        Map<String, Object> before = doc(path);
+        for (String change : List.of("\"name\":\"Renamed Social\"", "\"paused\":true")) {
+            assertRecurrenceRefreshConflict(EndpointType.UPDATE_RECURRENCE_TEMPLATE, """
+                    {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
+                     "eventData":{"startDate":"2026-08-30T08:00:00.000Z","endDate":"2026-08-30T10:00:00.000Z",
+                     "registrationDeadline":"2026-08-30T08:00:00.000Z",%s},"recurrenceData":null}}
+                    """.formatted(change));
+            assertEquals(before, doc(path));
+        }
+    }
+
+    @Test
+    public void deleteSeriesWithDuplicateCopiesReturnsConflictWithoutWriting() throws Exception {
+        seedOrganiser();
+        RecurrenceData data = recurrenceData(Map.of(), List.of());
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true, template(eventData(true), data));
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, false, false,
+                template(eventData(false), data));
+        String convertedPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String legacyPath = "RecurringEvents/InActive/Public/" + TEMPLATE_ID;
+        db.document(convertedPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        db.document(legacyPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        Map<String, Object> convertedBefore = doc(convertedPath);
+        Map<String, Object> legacyBefore = doc(legacyPath);
+
+        assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
+                """);
+
+        assertEquals(convertedBefore, doc(convertedPath));
+        assertEquals(legacyBefore, doc(legacyPath));
+    }
+
+    @Test
+    public void deleteConvertedSeriesRemovesTheSeriesAndItsListEntry() throws Exception {
+        seedOrganiser();
+        String organiserPath = "Users/Active/Private/" + ORGANISER_ID;
+        String seriesPath = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        db.document(organiserPath).update("recurrenceTemplates", List.of(TEMPLATE_ID)).get();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        db.document(seriesPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+
+        RecurringEventsService.deleteRecurrenceTemplate(TEMPLATE_ID, ORGANISER_ID);
+
+        assertFalse(db.document(seriesPath).get().get().exists());
+        assertEquals(List.of(), doc(organiserPath).get("recurrenceTemplates"));
+    }
+
+    @Test
+    public void deleteRejectsUnconvertedSeriesAndUnexpectedHistoricalSessions() throws Exception {
+        seedOrganiser();
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        String organiserPath = "Users/Active/Private/" + ORGANISER_ID;
+        db.document(organiserPath).update("recurrenceTemplates", List.of(TEMPLATE_ID)).get();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(FIRST_KEY, "event-first"), List.of())));
+
+        for (boolean converted : List.of(false, true)) {
+            if (converted) {
+                db.document(path).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+            }
+            Map<String, Object> before = doc(path);
+            assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+                    {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
+                    """);
+            assertEquals(before, doc(path));
+            assertEquals(List.of(TEMPLATE_ID), doc(organiserPath).get("recurrenceTemplates"));
+        }
+    }
+
+    @Test
+    public void deleteRejectsAnOrganiserWhoDoesNotOwnTheSeries() throws Exception {
+        String path = "RecurringEvents/Active/Private/" + TEMPLATE_ID;
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
+                template(eventData(true), recurrenceData(Map.of(), List.of())));
+        db.document(path).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        Map<String, Object> before = doc(path);
+
+        try {
+            RecurringEventsService.deleteRecurrenceTemplate(TEMPLATE_ID, "another-organiser");
+            org.junit.Assert.fail("Expected the delete to reject the other organiser");
+        } catch (com.functions.global.exceptions.AuthorizationException expected) {
+            assertEquals(before, doc(path));
+        }
+    }
+
+    private static void assertRecurrenceRefreshConflict(EndpointType endpoint, String requestBody) throws Exception {
         var request = mock(com.google.cloud.functions.HttpRequest.class);
         var response = mock(com.google.cloud.functions.HttpResponse.class);
         when(request.getMethod()).thenReturn("POST");
-        when(request.getReader()).thenReturn(new BufferedReader(new StringReader("""
-                {"endpointType":"UPDATE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1",
-                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":3,"recurrenceEnabled":true,"createDaysBefore":2}}}
-                """)));
+        when(request.getReader()).thenReturn(new BufferedReader(new StringReader(requestBody)));
         StringWriter body = new StringWriter();
         BufferedWriter writer = new BufferedWriter(body);
         when(response.getWriter()).thenReturn(writer);
 
         try (var stripe = mockStatic(StripeConfig.class);
                 var auth = mockStatic(AuthService.class)) {
-            auth.when(() -> AuthService.verify(request, EndpointType.UPDATE_RECURRENCE_TEMPLATE.getAuthLevel()))
+            auth.when(() -> AuthService.verify(request, endpoint.getAuthLevel()))
                     .thenReturn(AuthContext.authenticated(ORGANISER_ID));
             new GlobalAppController().service(request, response);
         }
 
         verify(response).setStatusCode(409);
         writer.flush();
-        assertEquals("This series is being updated. Refresh the page and try again.",
-                JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
+        String message = endpoint == EndpointType.UPDATE_RECURRENCE_TEMPLATE
+                ? "This page is out of date. Refresh the page and try again."
+                : "This series is being updated. Refresh the page and try again.";
+        assertEquals(message, JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
     }
 
     @Test

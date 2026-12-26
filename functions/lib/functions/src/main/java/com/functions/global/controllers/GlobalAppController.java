@@ -121,7 +121,8 @@ public class GlobalAppController extends AbstractConfiguredHttpFunction {
             response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(
                     new ErrorResponse(isPartner(endpointType) ? "Order status conflict" : e.getMessage())));
         } catch (RecurrenceTemplateConflictException e) {
-            logger.warn("Series update conflict endpoint={} seriesId={}", endpointType, e.getRecurrenceTemplateId());
+            logger.warn("Series conflict endpoint={} seriesId={} reason={}", endpointType,
+                    e.getRecurrenceTemplateId(), e.getMessage());
             response.setStatusCode(409);
             response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(new ErrorResponse(e.getMessage())));
         } catch (FulfilmentProgressionBlockedException e) {

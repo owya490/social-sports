@@ -7,7 +7,8 @@ import com.functions.attendee.handlers.AddAttendeeHandler;
 import com.functions.attendee.handlers.GetEventAttendeeNamesHandler;
 import com.functions.attendee.handlers.SetAttendeeTicketsHandler;
 import com.functions.events.handlers.CreateEventHandler;
-import com.functions.events.handlers.CreateRecurrenceTemplateHandler;
+import com.functions.events.handlers.CreateRecurrenceSeriesHandler;
+import com.functions.events.handlers.DeleteRecurrenceSessionHandler;
 import com.functions.events.handlers.DeleteRecurrenceTemplateHandler;
 import com.functions.events.handlers.GetEventByIdHandler;
 import com.functions.events.handlers.UpdateEventTicketTypeHandler;
@@ -15,6 +16,7 @@ import com.functions.events.handlers.GetPartnerEventCollectionHandler;
 import com.functions.events.handlers.GetPartnerEventHandler;
 import com.functions.events.handlers.GetPartnerEventsHandler;
 import com.functions.events.handlers.GetSyrioEventsHandler;
+import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
 import com.functions.events.handlers.UpdateRecurrenceTemplateHandler;
 import com.functions.forms.handlers.SaveTempFormResponseHandler;
 import com.functions.fulfilment.handlers.CompleteFulfilmentSessionHandler;
@@ -54,9 +56,11 @@ public class HandlerRegistry {
     static {
         handlers.put(EndpointType.SAVE_TEMP_FORM_RESPONSE, new SaveTempFormResponseHandler());
         handlers.put(EndpointType.CREATE_EVENT, new CreateEventHandler());
-        handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceTemplateHandler());
+        handlers.put(EndpointType.CREATE_RECURRENCE_TEMPLATE, new CreateRecurrenceSeriesHandler());
         handlers.put(EndpointType.UPDATE_RECURRENCE_TEMPLATE, new UpdateRecurrenceTemplateHandler());
         handlers.put(EndpointType.DELETE_RECURRENCE_TEMPLATE, new DeleteRecurrenceTemplateHandler());
+        handlers.put(EndpointType.DELETE_RECURRENCE_SESSION, new DeleteRecurrenceSessionHandler());
+        handlers.put(EndpointType.SAVE_RECURRENCE_CUSTOM_LINK, new SaveRecurrenceCustomLinkHandler());
         handlers.put(EndpointType.INIT_FULFILMENT_SESSION, new InitFulfilmentSessionHandler());
         handlers.put(EndpointType.INIT_PARTNER_FULFILMENT_SESSION, new InitPartnerFulfilmentSessionHandler());
         handlers.put(EndpointType.UPDATE_FULFILMENT_ENTITY_WITH_FORM_RESPONSE_ID,

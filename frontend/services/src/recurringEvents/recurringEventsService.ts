@@ -3,57 +3,89 @@ import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
   Frequency,
   NewRecurrenceFormData,
+  RecurrenceDateStatus,
+  RecurrencePattern,
+  ReservedSlot,
+  RecurrenceSchedule,
   RecurrenceTemplate,
   RecurrenceTemplateId,
 } from "@/interfaces/RecurringEventTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
-import { Timestamp } from "firebase/firestore";
 import { getPrivateUserById } from "../users/usersService";
-import {
-  applyGeneralAdmissionInventoryFields,
-  mergeInventoryIntoEventData,
-} from "../events/eventsUtils/eventTicketTypesUtils";
+import { applyGeneralAdmissionInventoryFields } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
+import { formatDateInLocalYmd } from "../datetimeUtils";
+import { generatePatternDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
 import { findRecurrenceTemplateDoc } from "./recurringEventsUtils";
 
 export const recurringEventsServiceLogger = new Logger("recurringEventsServiceLogger");
 
-interface CreateRecurrenceTemplateResponse {
-  eventId: EventId;
+interface SavedRecurrenceTemplate {
   recurrenceTemplateId: RecurrenceTemplateId;
+  version: number;
+  schedule: RecurrenceSchedule;
+  warning?: "PUBLICATION_INCOMPLETE" | "SERIES_HELD" | "REFRESH_REQUIRED";
 }
 
-interface UpdateRecurrenceTemplateResponse {
-  recurrenceTemplateId: RecurrenceTemplateId;
-}
+// The edit is saved even when the server cannot read the series again; version and schedule are then null.
+type UpdatedRecurrenceTemplate =
+  | SavedRecurrenceTemplate
+  | (Omit<SavedRecurrenceTemplate, "version" | "schedule"> & { version: null; schedule: null });
 
-type UpdateRecurrenceTemplateData = {
-  eventData?: NewEventData;
-  recurrenceData?: NewRecurrenceFormData;
+export type UpdateRecurrenceTemplateData = {
+  eventData?: Partial<NewEventData>;
+  scheduledDates?: string[];
+  cancelDates?: string[];
+  restoreDates?: string[];
+  startTime?: string;
+  createDaysBefore?: number;
+  pattern?: RecurrencePattern;
+  recurrenceEnabled?: boolean;
+  reservedSlots?: ReservedSlot[];
 };
 
+/** Only an identical request can resume publication after a lost response. */
 export async function createRecurrenceTemplate(
+  recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
-  recurrenceData: NewRecurrenceFormData
-): Promise<[EventId, RecurrenceTemplateId]> {
-  recurringEventsServiceLogger.info("createRecurrenceTemplate");
+  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData,
+  startTime: string
+): Promise<SavedRecurrenceTemplate> {
+  recurringEventsServiceLogger.info(`Creating recurrence template ${recurrenceTemplateId}`);
+  const start = eventData.startDate.toDate();
+  const pattern = newSeriesPattern(frequency, formatDateInLocalYmd(start), recurrenceAmount);
   const content = {
+    recurrenceTemplateId,
     eventData: {
       ...eventData,
-      startDate: eventData.startDate.toDate(),
+      startDate: start,
       endDate: eventData.endDate.toDate(),
       registrationDeadline: eventData.registrationDeadline.toDate(),
     },
-    recurrenceData: recurrenceData,
+    dates: generatePatternDates(pattern),
+    // Daylight saving can move the first start past the time entered for the series.
+    startTime,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    createDaysBefore,
+    recurrenceEnabled,
+    reservedSlots,
+    pattern,
   };
 
-  const response = await executeGlobalAppControllerFunction<typeof content, CreateRecurrenceTemplateResponse>(
-    EndpointType.CREATE_RECURRENCE_TEMPLATE,
-    content,
-    { attachAuth: true }
-  );
-  return [response.eventId, response.recurrenceTemplateId];
+  const create = () =>
+    executeGlobalAppControllerFunction<typeof content, SavedRecurrenceTemplate>(
+      EndpointType.CREATE_RECURRENCE_TEMPLATE,
+      content,
+      { attachAuth: true }
+    );
+  try {
+    return await create();
+  } catch (error) {
+    // A failed fetch or truncated response can hide a commit. Only the server can resume publication.
+    if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+    return create();
+  }
 }
 
 export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<RecurrenceTemplate[]> {
@@ -99,31 +131,25 @@ export async function getRecurrenceTemplate(recurrenceTemplateId: RecurrenceTemp
 
 export async function updateRecurrenceTemplate(
   recurrenceTemplateId: RecurrenceTemplateId,
-  updatedData: UpdateRecurrenceTemplateData
+  version: number,
+  { eventData, ...updatedData }: UpdateRecurrenceTemplateData
 ) {
-  recurringEventsServiceLogger.info(`Updating Recurrence Template ${recurrenceTemplateId}`);
-  let eventData = null;
-  if (updatedData.eventData) {
-    eventData = {
-      ...updatedData.eventData,
-      startDate: updatedData.eventData.startDate.toDate(),
-      endDate: updatedData.eventData.endDate.toDate(),
-      registrationDeadline: updatedData.eventData.registrationDeadline.toDate(),
-    };
-  }
-  const recurrenceData = updatedData.recurrenceData || null;
   const content = {
-    recurrenceTemplateId: recurrenceTemplateId,
-    eventData: eventData,
-    recurrenceData: recurrenceData,
+    recurrenceTemplateId,
+    version,
+    ...updatedData,
+    eventData: eventData && {
+      ...eventData,
+      startDate: eventData.startDate?.toDate(),
+      endDate: eventData.endDate?.toDate(),
+      registrationDeadline: eventData.registrationDeadline?.toDate(),
+    },
   };
-
-  const response = await executeGlobalAppControllerFunction<typeof content, UpdateRecurrenceTemplateResponse>(
+  return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate>(
     EndpointType.UPDATE_RECURRENCE_TEMPLATE,
     content,
     { attachAuth: true }
   );
-  return response.recurrenceTemplateId;
 }
 
 export async function deleteRecurrenceTemplate(
@@ -135,68 +161,6 @@ export async function deleteRecurrenceTemplate(
     { recurrenceTemplateId: RecurrenceTemplateId }
   >(EndpointType.DELETE_RECURRENCE_TEMPLATE, { recurrenceTemplateId }, { attachAuth: true });
   return response.recurrenceTemplateId;
-}
-
-export async function updateRecurrenceTemplateEventData(
-  recurrenceTemplateId: RecurrenceTemplateId,
-  updatedData: Partial<NewEventData>
-): Promise<boolean> {
-  recurringEventsServiceLogger.info(`Updating recurrence template id ${recurrenceTemplateId} event data`);
-  const recurrenceTemplate = await getRecurrenceTemplate(recurrenceTemplateId);
-  const { price, capacity, vacancy, ...restUpdatedData } = updatedData;
-  const mergedEventData = mergeInventoryIntoEventData(
-    { ...recurrenceTemplate.eventData, ...restUpdatedData },
-    { price, capacity, vacancy }
-  );
-  await updateRecurrenceTemplate(recurrenceTemplateId, {
-    eventData: mergedEventData,
-  });
-  return true;
-}
-
-export async function updateRecurrenceTemplateRecurrenceData(
-  recurrenceTemplateId: RecurrenceTemplateId,
-  updatedData: Partial<NewRecurrenceFormData>
-): Promise<void> {
-  recurringEventsServiceLogger.info(`Updating recurrence template id ${recurrenceTemplateId} recurrence data`);
-  const recurrenceTemplate = await getRecurrenceTemplate(recurrenceTemplateId);
-  await updateRecurrenceTemplate(recurrenceTemplateId, {
-    recurrenceData: {
-      frequency: recurrenceTemplate.recurrenceData.frequency,
-      recurrenceAmount: recurrenceTemplate.recurrenceData.recurrenceAmount,
-      createDaysBefore: recurrenceTemplate.recurrenceData.createDaysBefore,
-      recurrenceEnabled: recurrenceTemplate.recurrenceData.recurrenceEnabled,
-      ...updatedData,
-    },
-  });
-}
-
-export function calculateRecurrenceDates(newRecurrenceFormData: NewRecurrenceFormData, startDate: Timestamp) {
-  switch (newRecurrenceFormData.frequency) {
-    case Frequency.WEEKLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setDate(recurrenceDate.getDate() + 7 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    case Frequency.FORTNIGHTLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setDate(recurrenceDate.getDate() + 14 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    case Frequency.MONTHLY:
-      return [...Array(newRecurrenceFormData.recurrenceAmount).keys()].map((recurrence) => {
-        recurrence += 1;
-        const recurrenceDate = startDate.toDate();
-        recurrenceDate.setMonth(recurrenceDate.getMonth() + 1 * recurrence);
-        return Timestamp.fromDate(recurrenceDate);
-      });
-    default:
-      return [];
-  }
 }
 
 export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate) {
@@ -212,4 +176,45 @@ export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate)
   const pastLastRecurrence = todaysDate > lastRecurrence.toMillis();
 
   return lastPastRecurrenceCreated || pastLastRecurrence || !recurrenceTemplate.eventData.isActive;
+}
+
+export function getRecurrenceOverview(
+  template: RecurrenceTemplate,
+  now = Date.now(),
+  sessionStarts?: ReadonlyMap<EventId, Date>
+): { status: "Updating" | "Ended" | "Active" | "Paused"; upcoming: Date[]; latest?: Date } {
+  const { schedule, eventData } = template;
+  if (!schedule) return { status: "Updating", upcoming: [] };
+
+  const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
+  let latest: Date | undefined;
+  let hasAvailableDate = false;
+  const upcoming: Date[] = [];
+  for (const [date, { status, eventId }] of Object.entries(schedule.dates)) {
+    if (status === RecurrenceDateStatus.CANCELLED) continue;
+    const actualStart = status === RecurrenceDateStatus.CREATED && eventId ? sessionStarts?.get(eventId) : undefined;
+    const start = actualStart ?? sessionStartInstant(date, schedule.startTime, schedule.timeZone);
+    if (!latest || start > latest) latest = start;
+    const endOfAvailability = start.getTime() + (status === RecurrenceDateStatus.SCHEDULED ? sessionDurationMs : 0);
+    if (endOfAvailability > now) {
+      hasAvailableDate = true;
+      if (start.getTime() > now) upcoming.push(start);
+    }
+  }
+  upcoming.sort((a, b) => a.getTime() - b.getTime());
+  const status = !hasAvailableDate ? "Ended" : template.recurrenceData.recurrenceEnabled ? "Active" : "Paused";
+  return { status, upcoming, latest };
+}
+
+export function getRecurrencePatternLabel(schedule: RecurrenceSchedule): string {
+  switch (schedule.lastPattern?.frequency) {
+    case Frequency.WEEKLY:
+      return "Weekly";
+    case Frequency.FORTNIGHTLY:
+      return "Fortnightly";
+    case Frequency.MONTHLY:
+      return "Monthly";
+    default:
+      return "Custom dates";
+  }
 }

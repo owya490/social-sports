@@ -38,7 +38,7 @@ import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrencePattern;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.ReservedSlot;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
 import com.google.cloud.Timestamp;
@@ -208,7 +208,7 @@ public class RecurrenceSeriesEditIntegrationTest {
                 new ReservedSlot("b@example.com", "B", 1));
         Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
         try {
-            save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots, null));
+            save(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, null, null, slots, null));
             fail("The edit used other ticket types to cover reservations");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("General Admission"));
@@ -216,7 +216,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         }
 
         general.setVacancy(3);
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, slots,
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, null, null, slots,
                 Map.of("eventTicketTypes", Map.of(TICKET_ID, general, "vip", vip))));
         assertEquals(slots, RecurringEventsService.readRecurrenceSeriesSchedule(ID, OWNER).getReservedSlots());
     }
@@ -236,7 +236,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         kids.setName("Kids");
         assertRejectedEventData(patch);
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), patch));
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, null, null, List.of(), patch));
         assertEquals("Kids", snapshot(ACTIVE_PUBLIC).getString("eventData.eventTicketTypes.kids.name"));
     }
 
@@ -246,14 +246,18 @@ public class RecurrenceSeriesEditIntegrationTest {
         var slot = new ReservedSlot("a@example.com", "A", 1);
         db.document(ACTIVE_PUBLIC).update("schedule.reservedSlots", List.of(slot)).get();
 
-        assertRejectedEdit(new UpdateRecurrenceSeriesRequest(ID, 1L, null, null, null, null, null, null, null,
+        assertRejectedEdit(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, null, null,
                 List.of(slot, new ReservedSlot("b@example.com", "B", 1)), null));
         assertRejectedEdit(edit(1L, List.of(NEXT_DATE, NEW_DATE), null, null, null));
         assertRejectedEdit(edit(1L, null, List.of(CANCELLED_DATE), null, null));
+        assertRejectedEdit(new UpdateRecurrenceTemplateRequest(ID, 1L, null, null, null, null, null, 14,
+                null, null, null));
+        db.document(ACTIVE_PUBLIC).update("recurrenceData.recurrenceEnabled", false).get();
+        assertRejectedEdit(edit(1L, null, null, true, null));
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, null, List.of(NEXT_DATE), null, null, null, null, null, null, null));
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, null, List.of(NEXT_DATE), null, null, null, null, null, null, null));
         assertEquals("CANCELLED", snapshot(ACTIVE_PUBLIC).getString("schedule.dates." + NEXT_DATE + ".status"));
-        save(new UpdateRecurrenceSeriesRequest(ID, 2L, null, null, null, null, null, null, null, List.of(), null));
+        save(new UpdateRecurrenceTemplateRequest(ID, 2L, null, null, null, null, null, null, null, List.of(), null));
         assertEquals(List.of(), snapshot(ACTIVE_PUBLIC).get("schedule.reservedSlots"));
     }
 
@@ -267,6 +271,8 @@ public class RecurrenceSeriesEditIntegrationTest {
         ticket.setCapacity(2);
         ticket.setVacancy(2);
         assertRejectedEventData(Map.of("eventTicketTypes", Map.of(TICKET_ID, ticket)));
+        db.document(ACTIVE_PUBLIC).update(TICKET_FIELD + ".capacity", 2, TICKET_FIELD + ".vacancy", 4).get();
+        assertRejectedEdit(edit(1L, List.of(NEXT_DATE, NEW_DATE), null, null, null));
     }
 
     @Test
@@ -281,7 +287,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         RecurrencePattern pattern = new RecurrencePattern(RecurrenceData.Frequency.FORTNIGHTLY, NEW_DATE, NEW_DATE);
         List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 2));
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of(NEW_DATE), List.of(NEXT_DATE), null,
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, List.of(NEW_DATE), List.of(NEXT_DATE), null,
                 "18:30", pattern, 5, null, slots, eventData));
 
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
@@ -462,7 +468,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         String end = "2027-01-04T10:30:00Z";
         String deadline = "2027-01-04T06:00:00Z";
 
-        save(new UpdateRecurrenceSeriesRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
+        save(new UpdateRecurrenceTemplateRequest(ID, 1L, List.of("2027-01-11", NEXT_DATE), null, null,
                 "18:30", null, null, null, null, Map.of("endDate", end, "registrationDeadline", deadline)));
 
         DocumentSnapshot saved = snapshot(ACTIVE_PUBLIC);
@@ -502,7 +508,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         }
     }
 
-    private static void expectConflict(UpdateRecurrenceSeriesRequest request, String reason) throws Exception {
+    private static void expectConflict(UpdateRecurrenceTemplateRequest request, String reason) throws Exception {
         try {
             save(request);
             fail("The edit did not report a conflict");
@@ -516,7 +522,7 @@ public class RecurrenceSeriesEditIntegrationTest {
         assertRejectedEdit(edit(1L, null, null, null, patch));
     }
 
-    private static void assertRejectedEdit(UpdateRecurrenceSeriesRequest request) throws Exception {
+    private static void assertRejectedEdit(UpdateRecurrenceTemplateRequest request) throws Exception {
         Map<String, Object> before = snapshot(ACTIVE_PUBLIC).getData();
         try {
             save(request);
@@ -526,13 +532,13 @@ public class RecurrenceSeriesEditIntegrationTest {
         }
     }
 
-    private static void save(UpdateRecurrenceSeriesRequest request) throws Exception {
+    private static void save(UpdateRecurrenceTemplateRequest request) throws Exception {
         RecurringEventsService.updateRecurrenceSeries(request, OWNER, CLOCK);
     }
 
-    private static UpdateRecurrenceSeriesRequest edit(Long version, List<String> scheduled, List<String> restore,
+    private static UpdateRecurrenceTemplateRequest edit(Long version, List<String> scheduled, List<String> restore,
             Boolean enabled, Map<String, Object> eventData) {
-        return new UpdateRecurrenceSeriesRequest(ID, version, scheduled, null, restore, null, null,
+        return new UpdateRecurrenceTemplateRequest(ID, version, scheduled, null, restore, null, null,
                 null, enabled, null, eventData);
     }
 

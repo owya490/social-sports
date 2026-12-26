@@ -41,6 +41,7 @@ import com.functions.events.services.ReservedSlotService.NewEventBooking;
 import com.functions.events.utils.EventIdGenerator;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.firebase.services.FirebaseService;
+import com.functions.global.handlers.Global;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
@@ -55,6 +56,9 @@ import com.google.cloud.firestore.Transaction;
 public class RecurrenceScheduleCronService {
     private static final Logger logger = LoggerFactory.getLogger(RecurrenceScheduleCronService.class);
     static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
+    // Add the production cutover date at release.
+    private static final Map<String, LocalDate> CUTOVER_DATES = Map.of(
+            "socialsports-44162", LocalDate.of(2026, 12, 21));
     // A series never has this many dates; the bound only stops a loop that a defect could cause.
     private static final int MAX_ATTEMPTS_PER_SERIES = 1000;
 
@@ -69,6 +73,12 @@ public class RecurrenceScheduleCronService {
     public RecurrenceScheduleCronService(Clock clock, @Nullable LocalDate cutoverDate) {
         this.clock = clock;
         this.cutoverDate = cutoverDate;
+    }
+
+    @Nullable
+    public static LocalDate configuredCutoverDate() {
+        String project = Global.getEnv("PROJECT_NAME");
+        return project == null ? null : CUTOVER_DATES.get(project);
     }
 
     public record RunResult(List<String> createdEventIds, List<String> heldSeriesIds, List<String> failedSeriesIds,
@@ -113,7 +123,7 @@ public class RecurrenceScheduleCronService {
             }
         }
         logger.info("Recurrence schedule cron done: created {}, held {}, failed {}, moved to InActive {}",
-                created, held, failed, moved);
+                created.size(), held.size(), failed.size(), moved.size());
         return new RunResult(created, held, failed, moved);
     }
 
@@ -145,8 +155,9 @@ public class RecurrenceScheduleCronService {
                     return attempt;
                 }
                 case HELD -> {
-                    logger.error("Series {} is held and was not run: {} ({})", seriesId, attempt.holdReason(),
+                    logger.error("Series {} publication is held: {} ({})", seriesId, attempt.holdReason(),
                             attempt.holdDetail());
+                    logDone(seriesId, attempt);
                     return attempt;
                 }
                 case CONVERTED -> {
@@ -163,10 +174,6 @@ public class RecurrenceScheduleCronService {
                     }
                     logger.info("Series {}: created event {} for {}, custom links changed: {}", seriesId,
                             attempt.eventId(), attempt.date(), attempt.changedLinks());
-                    if (attempt.reservedSlotsProblem() != null) {
-                        logger.error("Series {}: event {} for {} was created without its reserved slots: {}",
-                                seriesId, attempt.eventId(), attempt.date(), attempt.reservedSlotsProblem());
-                    }
                 }
                 case DONE -> {
                     logDone(seriesId, attempt);
@@ -204,22 +211,22 @@ public class RecurrenceScheduleCronService {
     }
 
     record Attempt(Outcome outcome, HoldReason holdReason, String holdDetail, String date, String eventId,
-            String reservedSlotsProblem, List<String> changedLinks, List<String> cancelledDates,
+            List<String> changedLinks, List<String> cancelledDates,
             List<String> missedDates, List<String> missedExpiredDates, List<String> inactiveDueDates,
             boolean movedToInactive) {
         static Attempt of(Outcome outcome) {
-            return new Attempt(outcome, null, null, null, null, null, List.of(), List.of(), List.of(), List.of(),
+            return new Attempt(outcome, null, null, null, null, List.of(), List.of(), List.of(), List.of(),
                     List.of(), false);
         }
 
         static Attempt held(HoldReason reason, String detail) {
-            return new Attempt(Outcome.HELD, reason, detail, null, null, null, List.of(), List.of(), List.of(),
+            return new Attempt(Outcome.HELD, reason, detail, null, null, List.of(), List.of(), List.of(),
                     List.of(), List.of(), false);
         }
 
-        static Attempt created(String date, String eventId, String reservedSlotsProblem, List<String> changedLinks,
+        static Attempt created(String date, String eventId, List<String> changedLinks,
                 List<String> cancelledDates) {
-            return new Attempt(Outcome.CREATED, null, null, date, eventId, reservedSlotsProblem, changedLinks,
+            return new Attempt(Outcome.CREATED, null, null, date, eventId, changedLinks,
                     cancelledDates, List.of(), List.of(), List.of(), false);
         }
     }
@@ -286,9 +293,18 @@ public class RecurrenceScheduleCronService {
                 ? EventsRepository.getArchivedEventsInTransaction(eventIds, transaction)
                 : EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
         RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
+        String reservationProblem = null;
         if (!due.isEmpty() && copy.isActive()) {
-            return createSession(seriesId, copy, eventData, reconciled, due.get(0), now, storedEvents, links,
-                    eventIdByDate, transaction);
+            try {
+                ReservedSlotService.validateReservedCapacity(reconciled.getReservedSlots(), eventData.getEventTicketTypes());
+            } catch (IllegalArgumentException e) {
+                // A hold on new sessions must not stop cancellations or link updates for existing sessions.
+                reservationProblem = e.getMessage();
+            }
+            if (reservationProblem == null) {
+                return createSession(seriesId, copy, eventData, reconciled, due.get(0), now, storedEvents, links,
+                        eventIdByDate, transaction);
+            }
         }
 
         List<String> missed = new ArrayList<>();
@@ -312,7 +328,11 @@ public class RecurrenceScheduleCronService {
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(nextVersion(reconciled), now, Map.of(), Map.of()),
                     transaction);
         }
-        return new Attempt(Outcome.DONE, null, null, null, null, null, changedLinks,
+        if (reservationProblem != null) {
+            return new Attempt(Outcome.HELD, HoldReason.INVALID_DATA, reservationProblem, null, null, changedLinks,
+                    cancelledDates(schedule, reconciled), missed, missedExpired, List.of(), move);
+        }
+        return new Attempt(Outcome.DONE, null, null, null, null, changedLinks,
                 cancelledDates(schedule, reconciled), missed, missedExpired, inactiveDue, move);
     }
 
@@ -325,13 +345,7 @@ public class RecurrenceScheduleCronService {
 
         String eventId = eventIdByDate.computeIfAbsent(date.toString(), ignored -> EventIdGenerator.newEventId());
         RecurrenceSessionEventData event = sessionEvent(eventData, schedule, date, seriesId);
-        NewEventBooking booking = new NewEventBooking(null, List.of());
-        String reservedSlotsProblem = null;
-        try {
-            booking = ReservedSlotService.bookReservedSlotsOnNewEvent(event, schedule.getReservedSlots());
-        } catch (RuntimeException e) {
-            reservedSlotsProblem = e.toString();
-        }
+        NewEventBooking booking = ReservedSlotService.bookReservedSlotsOnNewEvent(event, schedule.getReservedSlots());
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
         Optional<String> linkTarget = links.isEmpty() ? Optional.empty() : RecurrenceCustomLinkResolver.resolveTarget(
@@ -343,7 +357,7 @@ public class RecurrenceScheduleCronService {
         EventCollectionsService.addEventToEventCollections(collections, eventId, transaction);
         List<String> changedLinks = CustomEventLinksRepository.pointLinks(links, linkTarget, transaction);
         RecurrenceSeriesRepository.update(copy, new SeriesWrite(updated, now, Map.of(), Map.of()), transaction);
-        return Attempt.created(date.toString(), eventId, reservedSlotsProblem, changedLinks,
+        return Attempt.created(date.toString(), eventId, changedLinks,
                 cancelledDates(copy.schedule(), schedule));
     }
 

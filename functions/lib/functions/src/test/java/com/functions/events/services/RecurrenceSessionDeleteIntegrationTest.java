@@ -37,7 +37,6 @@ import org.mockito.MockedStatic;
 
 import com.functions.emails.EmailService;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
-import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
 import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
@@ -428,7 +427,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     private static DeleteRecurrenceSessionResponse delete(Clock clock) throws Exception {
-        return RecurringEventsService.deleteRecurrenceSession(new DeleteRecurrenceSessionRequest(EVENT_ID), OWNER, clock);
+        return RecurringEventsService.deleteRecurrenceSession(EVENT_ID, OWNER, clock);
     }
 
     private static DocumentSnapshot snapshot(String path) throws Exception {

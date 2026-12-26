@@ -13,7 +13,9 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse.Warning;
 import com.functions.events.services.RecurrenceScheduleCronService;
+import com.functions.events.services.RecurrenceScheduleCronService.SeriesResult;
 import com.functions.events.services.RecurringEventsService;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.Handler;
@@ -70,13 +72,17 @@ public class CreateRecurrenceSeriesHandler
         Clock clock = clock();
         create(request, uid, clock);
         // A retry can be the first call to reach publication after the series committed.
+        Warning warning = null;
         try {
-            publish(id, clock);
+            if (publish(id, clock).holdReason() != null) {
+                warning = Warning.SERIES_HELD;
+            }
         } catch (Exception e) {
             logger.error("Publishing due dates failed after creating series {}", id, e);
+            warning = Warning.PUBLICATION_INCOMPLETE;
         }
         RecurrenceSchedule schedule = readSchedule(id, uid);
-        return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule);
+        return new CreateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, warning);
     }
 
     protected Clock clock() {
@@ -87,8 +93,8 @@ public class CreateRecurrenceSeriesHandler
         RecurringEventsService.createRecurrenceSeries(request, uid, clock);
     }
 
-    protected void publish(String recurrenceTemplateId, Clock clock) throws Exception {
-        new RecurrenceScheduleCronService(clock, null).runSeries(recurrenceTemplateId);
+    protected SeriesResult publish(String recurrenceTemplateId, Clock clock) throws Exception {
+        return new RecurrenceScheduleCronService(clock, null).runSeries(recurrenceTemplateId);
     }
 
     protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) throws Exception {

@@ -1,9 +1,20 @@
 import { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import OrganiserRecurringHubV2Page from "@/app/(no-footer)/organiser/v2/event/recurring-events/[id]/page";
+import { EmptyEventData, EventId } from "@/interfaces/EventTypes";
+import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
+import { EMPTY_RECURRENCE_TEMPLATE, RecurrenceDateStatus, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import {
+  bustOrganiserEventsCache,
+  getOrganiserEvents,
+  tryGetOrganiserEventsFromCache,
+} from "@/services/src/organiser/organiserEventsService";
+import { getRecurrenceTemplate, updateRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
+import { EventHubListing } from "../event-hub/EventHubListing";
 import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHubStage";
 import { runOptimisticSave, SettingsAutosaveOperation } from "../event-hub/useSettingsAutosave";
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
-import { updateRecurrenceTemplateEventData } from "@/services/src/recurringEvents/recurringEventsService";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { RecurringTemplateDeleteButton } from "./RecurringTemplateDeleteButton";
 import { RecurringHubSettings } from "./RecurringHubSettings";
 
 let mockStripeReady = true;
@@ -11,11 +22,30 @@ let mockIsSaving = false;
 const mockRun = jest.fn<Promise<void>, [SettingsAutosaveOperation]>();
 
 jest.mock("@/components/utility/UserContext", () => ({
-  useUser: () => ({ user: { stripeAccountActive: mockStripeReady } }),
+  useUser: () => ({ user: { userId: "organiser", stripeAccountActive: mockStripeReady } }),
 }));
 
+jest.mock("next/navigation", () => ({
+  useParams: () => ({ id: "series-1" }),
+  useRouter: () => ({ push: jest.fn() }),
+}));
+jest.mock("../event-hub/EventHubListing", () => ({ EventHubListing: jest.fn(() => null) }));
+jest.mock("@/components/organiser/OrganiserBreadcrumbs", () => ({ OrganiserBreadcrumbs: () => null }));
+jest.mock("./RecurringTemplateDeleteButton", () => ({ RecurringTemplateDeleteButton: jest.fn(() => null) }));
+jest.mock("./RecurringHubNav", () => ({ RecurringHubNav: () => null }));
+jest.mock("./RecurringHubPastEvents", () => ({ RecurringHubPastEvents: () => null }));
+jest.mock("./RecurringHubRecurrence", () => ({ RecurringHubRecurrence: () => null }));
+jest.mock("@/observability/logger", () => ({ Logger: jest.fn(() => ({ warn: jest.fn() })) }));
+jest.mock("@/services/src/organiser/organiserEventsService", () => ({
+  bustOrganiserEventsCache: jest.fn(),
+  getOrganiserEvents: jest.fn(),
+  tryGetOrganiserEventsFromCache: jest.fn(),
+}));
 jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
-  updateRecurrenceTemplateEventData: jest.fn(),
+  getRecurrenceTemplate: jest.fn(),
+  getRecurrenceOverview: () => ({ status: "Active", upcoming: [] }),
+  getRecurrencePatternLabel: () => "Weekly",
+  updateRecurrenceTemplate: jest.fn(),
 }));
 
 jest.mock("@/services/src/waitlist/waitlistService", () => ({ WAITLIST_ENABLED: false }));
@@ -43,14 +73,157 @@ jest.mock("../event-hub/EventHubStage", () => {
   };
 });
 
-const updateTemplate = jest.mocked(updateRecurrenceTemplateEventData);
+const updateTemplate = jest.fn<Promise<void>, Parameters<ComponentProps<typeof RecurringHubSettings>["onSave"]>>();
 const preferenceRow = jest.mocked(EventHubPreferenceRow);
 const settingTile = jest.mocked(EventHubSettingTile);
+
+describe("Recurring series saves", () => {
+  const recurrenceTemplateId = "series-1" as RecurrenceTemplateId;
+  const created = (eventId: string) => ({ status: RecurrenceDateStatus.CREATED, eventId: eventId as EventId });
+  const schedule = {
+    dates: { "2025-12-23": created("old-session") },
+    startTime: "19:00",
+    timeZone: "Australia/Sydney",
+    createDaysBefore: 6,
+    reservedSlots: [],
+    version: 1,
+  };
+  const template = { ...EMPTY_RECURRENCE_TEMPLATE, recurrenceTemplateId, schedule };
+  const saved = {
+    ...schedule,
+    version: 2,
+    dates: { ...schedule.dates, "2026-12-23": created("session-1"), "2026-12-30": created("session-2") },
+  };
+  const refreshMessage = "Your changes were saved. Refresh the page to see them.";
+
+  function renderSeries(blocked = "") {
+    jest.clearAllMocks();
+    const react = jest.requireActual<typeof import("react")>("react");
+    const { useState } = react;
+    const effect = jest.spyOn(react, "useEffect");
+    const setState = jest.fn();
+    const state = jest.spyOn(react, "useState").mockImplementation((initial?: unknown) =>
+      [useState<unknown>(initial === undefined ? template : initial === "" ? blocked : initial)[0], setState]
+    );
+    try {
+      const markup = renderToStaticMarkup(<OrganiserRecurringHubV2Page />);
+      return { markup, load: effect.mock.calls[0][0], setState, ...jest.mocked(EventHubListing).mock.calls[0][0] };
+    } finally {
+      effect.mockRestore();
+      state.mockRestore();
+    }
+  }
+
+  it("waits for missing sessions in the organiser cache before enabling edits", async () => {
+    const { load, setState } = renderSeries();
+    const events = [{ ...EmptyEventData, eventId: "old-session" as EventId }];
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(template);
+    jest.mocked(tryGetOrganiserEventsFromCache).mockReturnValueOnce([]);
+    jest.mocked(getOrganiserEvents).mockResolvedValueOnce(events);
+
+    load();
+    await Promise.resolve();
+    expect(setState).not.toHaveBeenCalledWith(template);
+    await new Promise(setImmediate);
+    expect(getOrganiserEvents).toHaveBeenCalledTimes(1);
+    expect(getOrganiserEvents).toHaveBeenCalledWith("organiser", { bypassCache: true });
+    expect(setState).toHaveBeenCalledWith(events);
+    expect(setState).toHaveBeenCalledWith(template);
+  });
+
+  it("warns about missing session times without blocking edits when the read fails", async () => {
+    const { load, setState, markup, saveBlocked } = renderSeries();
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(template);
+    jest.mocked(tryGetOrganiserEventsFromCache).mockReturnValueOnce(null);
+    jest.mocked(getOrganiserEvents).mockRejectedValueOnce(new Error("Session read failed"));
+
+    load();
+    await new Promise(setImmediate);
+    expect(getOrganiserEvents).toHaveBeenCalledWith("organiser", { bypassCache: false });
+    expect(setState).toHaveBeenCalledWith(template);
+    expect(markup).toContain("Some session times are unavailable");
+    expect(saveBlocked).toBe(false);
+  });
+
+  it.each([
+    ["creates a session", true],
+    ["returns no schedule", false],
+  ])("clears the organiser cache when a save %s and the template reload fails", async (_case, returnsSchedule) => {
+    const { eventId, updateData, setState } = renderSeries();
+    jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce(returnsSchedule
+      ? { recurrenceTemplateId, version: 2, schedule: saved }
+      : { recurrenceTemplateId, version: null, schedule: null, warning: "PUBLICATION_INCOMPLETE" });
+    jest.mocked(getRecurrenceTemplate).mockRejectedValueOnce(new Error("Template read failed"));
+
+    await updateData!(eventId, { name: "Updated series" });
+
+    expect(getRecurrenceTemplate).toHaveBeenCalledWith(recurrenceTemplateId);
+    expect(bustOrganiserEventsCache).toHaveBeenCalledTimes(1);
+    expect(setState).toHaveBeenCalledWith(refreshMessage);
+    const publicationWarning = expect.stringContaining("some sessions may not be open for booking yet");
+    if (returnsSchedule) {
+      expect(setState).not.toHaveBeenCalledWith(publicationWarning);
+    } else {
+      expect(setState).toHaveBeenCalledWith(publicationWarning);
+    }
+  });
+
+  it("rejects a stale reload when the save returns no version", async () => {
+    const { eventId, updateData, setState } = renderSeries();
+    jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({ recurrenceTemplateId, version: null, schedule: null });
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(template);
+
+    await updateData!(eventId, { name: "Updated series" });
+
+    expect(bustOrganiserEventsCache).toHaveBeenCalledTimes(1);
+    expect(setState).toHaveBeenCalledWith(refreshMessage);
+  });
+
+  it.each([0, 1, 2])("checks only new sessions when the reload includes %i of 2", async (count) => {
+    const { eventId, updateData, setState } = renderSeries();
+    const refreshed = { ...template, schedule: saved };
+    jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({ recurrenceTemplateId, version: 2, schedule: saved });
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(refreshed);
+    jest.mocked(getOrganiserEvents).mockResolvedValueOnce(["session-1", "session-2"].slice(0, count)
+      .map((id) => ({ ...EmptyEventData, eventId: id as EventId })));
+
+    await updateData!(eventId, { name: "Updated series" });
+
+    if (count === 2) {
+      expect(setState).toHaveBeenCalledWith(refreshed);
+      expect(bustOrganiserEventsCache).not.toHaveBeenCalled();
+    } else {
+      expect(bustOrganiserEventsCache).toHaveBeenCalledTimes(1);
+      expect(setState).toHaveBeenCalledWith(refreshMessage);
+    }
+  });
+
+  it("saves price, capacity and vacancy from the edited ticket types", async () => {
+    const { onPersistTicketTypes } = renderSeries();
+    const updated = { ...schedule, version: 2 };
+    jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({ recurrenceTemplateId, version: 2, schedule: updated });
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: updated });
+    const id = "general" as EventTicketTypeId;
+    const eventTicketTypes = { [id]: { id, name: "General Admission", price: 700, capacity: 12, vacancy: 10 } };
+
+    await onPersistTicketTypes!(eventTicketTypes);
+
+    expect(updateRecurrenceTemplate).toHaveBeenCalledWith(recurrenceTemplateId, 1, {
+      eventData: { eventTicketTypes, price: 700, capacity: 12, vacancy: 10, formId: null },
+    });
+    expect(getOrganiserEvents).not.toHaveBeenCalled();
+  });
+
+  it("disables template deletion until the organiser refreshes the stale page", () => {
+    renderSeries(refreshMessage);
+    expect(jest.mocked(RecurringTemplateDeleteButton).mock.calls[0][0].disabled).toBe(true);
+  });
+});
 
 describe("RecurringHubSettings booking control", () => {
   const props: ComponentProps<typeof RecurringHubSettings> = {
     loading: false,
-    recurrenceTemplateId: "template-1" as RecurrenceTemplateId,
+    onSave: updateTemplate,
     paused: false,
     setPaused: jest.fn(),
     seriesStatus: "active",
@@ -80,7 +253,7 @@ describe("RecurringHubSettings booking control", () => {
     mockStripeReady = true;
     mockIsSaving = false;
     mockRun.mockResolvedValue(undefined);
-    updateTemplate.mockResolvedValue(true);
+    updateTemplate.mockResolvedValue(undefined);
   });
 
   function renderBookingTile(overrides: Partial<typeof props> = {}) {
@@ -104,7 +277,7 @@ describe("RecurringHubSettings booking control", () => {
     const [operation] = mockRun.mock.calls[0];
     await expect(runOptimisticSave(operation)).resolves.toBe(true);
 
-    expect(updateTemplate).toHaveBeenCalledWith("template-1", { paused: !paused });
+    expect(updateTemplate).toHaveBeenCalledWith({ paused: !paused });
     expect(props.setPaused).toHaveBeenCalledWith(!paused);
     expect(props.setPaymentsActive).not.toHaveBeenCalled();
   });
@@ -120,7 +293,18 @@ describe("RecurringHubSettings booking control", () => {
 
     await expect(runOptimisticSave(operation)).resolves.toBe(true);
     expect(props.setPaused).toHaveBeenLastCalledWith(true);
-    expect(updateTemplate).toHaveBeenNthCalledWith(2, "template-1", { paused: true });
+    expect(updateTemplate).toHaveBeenNthCalledWith(2, { paused: true });
+  });
+
+  it("keeps the optimistic setting and skips the generic retry on a version conflict", async () => {
+    updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed since you opened it. Refresh the page."));
+    renderBookingTile().onChange(false);
+    const [operation] = mockRun.mock.calls[0];
+
+    await expect(runOptimisticSave(operation)).resolves.toBe(true);
+    expect(props.setPaused).toHaveBeenCalledTimes(1);
+    expect(props.setPaused).toHaveBeenCalledWith(true);
+    expect(updateTemplate).toHaveBeenCalledTimes(1);
   });
 
   it.each([0, 1500])("keeps booking availability independent of Stripe for price=%i", (eventPrice) => {
@@ -171,12 +355,13 @@ describe("RecurringHubSettings booking control", () => {
     expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
   });
 
-  it("disables settings controls and skips autosave when read-only", () => {
-    const markup = renderToStaticMarkup(<RecurringHubSettings {...props} readOnly />);
+  it.each(["active", "unavailable"] as const)("disables settings controls when read-only and status is %s", (seriesStatus) => {
+    const markup = renderToStaticMarkup(<RecurringHubSettings {...props} readOnly seriesStatus={seriesStatus} />);
 
     expect(settingTile.mock.calls.every(([tile]) => tile.disabled)).toBe(true);
     expect(preferenceRow.mock.calls.every(([row]) => row.disabled)).toBe(true);
     expect(markup).toMatch(/<select[^>]* disabled=""/);
+    expect(markup).not.toContain("Reload page");
 
     settingTile.mock.calls[0][0].onChange(false);
     expect(mockRun).not.toHaveBeenCalled();

@@ -4,19 +4,22 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
-import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
+import com.functions.events.models.requests.GetEventByIdRequest;
+import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.global.exceptions.AuthenticationException;
+import com.functions.global.handlers.HandlerRegistry;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.EndpointType;
+import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
 import com.functions.utils.JavaUtils;
 
 public class DeleteRecurrenceSessionHandlerTest {
-    private final DeleteRecurrenceSessionHandler handler = new DeleteRecurrenceSessionHandler();
+    private final Handler<GetEventByIdRequest, DeleteRecurrenceSessionResponse> handler = HandlerRegistry.getHandler(EndpointType.DELETE_RECURRENCE_SESSION);
 
     @Test
     public void parsesEventId() throws Exception {
-        assertEquals(new DeleteRecurrenceSessionRequest("event-1"), parse("{\"eventId\":\"event-1\"}"));
+        assertEquals(new GetEventByIdRequest("event-1"), parse("{\"eventId\":\"event-1\"}"));
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -34,8 +37,8 @@ public class DeleteRecurrenceSessionHandlerTest {
         handler.handle(parse("{\"eventId\":\"event-1\"}"), AuthContext.anonymous());
     }
 
-    private DeleteRecurrenceSessionRequest parse(String json) throws Exception {
-        return handler.parse(new UnifiedRequest(EndpointType.DELETE_RECURRENCE_TEMPLATE,
+    private GetEventByIdRequest parse(String json) throws Exception {
+        return handler.parse(new UnifiedRequest(EndpointType.DELETE_RECURRENCE_SESSION,
                 JavaUtils.objectMapper.readTree(json)));
     }
 }

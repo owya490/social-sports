@@ -9,16 +9,19 @@ import {
   NewEventData,
   Purchaser,
 } from "@/interfaces/EventTypes";
+import { AuthenticationError } from "@/interfaces/exceptions/AuthenticationError";
+import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { NotFoundError } from "@/interfaces/exceptions/NotFoundError";
 import { FormId } from "@/interfaces/FormTypes";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
-  WriteBatch,
   arrayRemove,
   arrayUnion,
   collection,
   deleteDoc,
   doc,
-  getDoc,
+  getDocFromServer,
   getDocs,
   increment,
   query,
@@ -29,11 +32,12 @@ import {
 } from "firebase/firestore";
 import { CollectionPaths, EventPrivacy, EventStatus, LocalStorageKeys, USER_EVENT_PATH } from "./eventsConstants";
 
-import { EmptyPublicUserData, PublicUserData, UserId } from "@/interfaces/UserTypes";
+import { EmptyPublicUserData, PrivateUserData, PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { db } from "../firebase";
 import { FIREBASE_FUNCTIONS_CREATE_EVENT, getFirebaseFunctionByName } from "../firebaseFunctionsService";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
+import { sendEmailOnDeleteEventV2 } from "../loops/loopsService";
 import { getPrivateUserById, getPublicUserById } from "../users/usersService";
 import { bustUserLocalStorageCache } from "../users/usersUtils/getUsersUtils";
 import { findEventMetadataDocRefByEventId } from "./eventsMetadata/eventsMetadataUtils/getEventsMetadataUtils";
@@ -255,39 +259,62 @@ export async function updateEventById(eventId: EventId, updatedData: EventUpdate
   }
 }
 
-export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, email: string): Promise<void> {
+export class EventDeleteError extends Error {}
+
+type DeleteSessionResult = "ORDINARY_EVENT" | "DELETED" | "ALREADY_DELETED" | "EMAIL_INCOMPLETE" | "EMAIL_REVIEW_REQUIRED";
+
+export async function archiveAndDeleteEvent(
+  eventId: EventId,
+  userId: UserId,
+  email: string
+): Promise<DeleteSessionResult> {
   eventServiceLogger.info(`Starting process to archive and delete event: ${eventId}`);
 
-  const batch: WriteBatch = writeBatch(db);
+  try {
+    const result = await executeGlobalAppControllerFunction<{ eventId: EventId }, DeleteSessionResult>(
+      EndpointType.DELETE_RECURRENCE_SESSION,
+      { eventId },
+      { attachAuth: true }
+    );
+    if (result === "DELETED" || result === "ALREADY_DELETED" ||
+        result === "EMAIL_INCOMPLETE" || result === "EMAIL_REVIEW_REQUIRED") {
+      return result;
+    }
+    if (result !== "ORDINARY_EVENT") {
+      throw new Error("Unexpected session deletion result");
+    }
+  } catch (error) {
+    eventServiceLogger.error(`Could not confirm deletion for event ${eventId}: ${error}`);
+    if (error instanceof AuthenticationError) throw new EventDeleteError("Sign in again to delete this event.");
+    if (error instanceof AuthorizationError) throw new EventDeleteError("Only the organiser can delete this event.");
+    if (error instanceof NotFoundError) throw new EventDeleteError("Event not found. Refresh the page.");
+    if (error instanceof ConflictError) throw new EventDeleteError("The series data is inconsistent. Contact support.");
+    throw new EventDeleteError("Could not confirm the deletion. Try again.");
+  }
 
   try {
     const eventRef = await findEventDocRef(eventId);
-    const eventSnapshot = await getDoc(eventRef);
+    const eventSnapshot = await getDocFromServer(eventRef);
 
     if (!eventSnapshot.exists()) {
       eventServiceLogger.error(`archiveAndDeleteEvent ${eventId} not found`);
       throw new Error(`Event with ID ${eventId} not found.`);
     }
 
-    const eventData = eventSnapshot.data();
-    const deletedEventRef = doc(db, CollectionPaths.DeletedEvents, eventId);
+    const eventData = eventSnapshot.data() as EventData;
     const userEventsRef = doc(db, `${USER_EVENT_PATH}/${userId}`);
 
-    const userEventsSnapshot = await getDoc(userEventsRef);
-    let userEmail = email;
-
-    if (userEventsSnapshot.exists()) {
-      const userData = userEventsSnapshot.data();
-      const contactInformation = userData.contactInformation;
-
-      // Check if the contactInformation field exists and extract email
-      if (contactInformation && contactInformation.email) {
-        userEmail = contactInformation.email;
-      }
+    const userEventsSnapshot = await getDocFromServer(userEventsRef);
+    if (!userEventsSnapshot.exists()) {
+      throw new EventDeleteError("Organiser profile not found. Refresh the page.");
     }
+    const userData = userEventsSnapshot.data() as PrivateUserData;
 
+    const deletedEventRef = doc(db, CollectionPaths.DeletedEvents, eventId);
+    const userEmail = userData.contactInformation?.email || email;
     const publicUser = await getPublicUserById(userId);
     const upcomingOrganiserEvents = publicUser.publicUpcomingOrganiserEvents;
+    const batch = writeBatch(db);
 
     // Add all event fields to the deleted document, with additional deletion metadata
     batch.set(deletedEventRef, {
@@ -312,6 +339,8 @@ export async function archiveAndDeleteEvent(eventId: EventId, userId: UserId, em
     await batch.commit();
 
     eventServiceLogger.info(`Successfully archived and deleted event: ${eventId}`);
+    await sendEmailOnDeleteEventV2(eventId);
+    return "ORDINARY_EVENT";
   } catch (error) {
     eventServiceLogger.error(`Error archiving and deleting event ${eventId}: ${error}`);
     throw error;

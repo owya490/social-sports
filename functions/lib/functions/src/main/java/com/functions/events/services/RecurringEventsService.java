@@ -17,8 +17,7 @@ import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
-import com.functions.events.models.requests.DeleteRecurrenceSessionRequest;
-import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
 import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventCollectionsRepository;
@@ -234,11 +233,11 @@ public class RecurringEventsService {
         return schedule;
     }
 
-    public static void updateRecurrenceSeries(UpdateRecurrenceSeriesRequest request, String uid, Clock clock)
+    public static void updateRecurrenceSeries(UpdateRecurrenceTemplateRequest request, String uid, Clock clock)
             throws Exception {
         String id = request.recurrenceTemplateId();
         if (request.version() == null) {
-            throw new RecurrenceTemplateConflictException(id, "Refresh the page before editing this series");
+            throw new RecurrenceTemplateConflictException(id, "This page is out of date. Refresh the page and try again.");
         }
         Instant now = clock.instant();
         FirebaseService.createFirestoreTransaction(transaction -> {
@@ -261,16 +260,21 @@ public class RecurringEventsService {
             RecurrenceSchedule schedule = mergeSeriesSchedule(stored, request, now, storedEventData,
                     (Timestamp) eventDataFields.get("endDate"));
             boolean addsOrRestoresDates = !addedOrRestoredDates(stored, schedule).isEmpty();
+            RecurrenceData storedRecurrenceData = copy.template().getRecurrenceData();
+            boolean startsGeneration = Boolean.TRUE.equals(request.recurrenceEnabled())
+                    && !Boolean.TRUE.equals(storedRecurrenceData.getRecurrenceEnabled());
+            boolean publishesEarlier = request.createDaysBefore() != null
+                    && request.createDaysBefore() > stored.getCreateDaysBefore();
             // Unrelated edits must still work on legacy series with incomplete inventory.
             Object changedTickets = eventDataFields.get("eventTicketTypes");
-            if (addsOrRestoresDates || request.reservedSlots() != null || changedTickets != null) {
+            if (addsOrRestoresDates || startsGeneration || publishesEarlier
+                    || request.reservedSlots() != null || changedTickets != null) {
                 Map<String, EventTicketType> tickets = changedTickets != null
                         ? seriesEventDataMapper.convertValue(changedTickets, new TypeReference<>() {})
                         : storedEventData.getEventTicketTypes();
                 ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), tickets);
             }
             boolean reactivate = !copy.isActive() && addsOrRestoresDates;
-            RecurrenceData storedRecurrenceData = copy.template().getRecurrenceData();
             Map<String, Object> recurrenceDataFields = new HashMap<>();
             Boolean enabled = request.recurrenceEnabled();
             if (enabled == null && reactivate) {
@@ -299,9 +303,7 @@ public class RecurringEventsService {
         return requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id), uid).schedule();
     }
 
-    public static DeleteRecurrenceSessionResponse deleteRecurrenceSession(DeleteRecurrenceSessionRequest request,
-            String uid, Clock clock) throws Exception {
-        String eventId = request.eventId();
+    public static DeleteRecurrenceSessionResponse deleteRecurrenceSession(String eventId, String uid, Clock clock) throws Exception {
         String fallbackEmail = UserProvisioningRepository.getAuthUser(uid).getEmail();
         DocumentReference archive = FirebaseService.getFirestore().collection(CollectionPaths.DELETED_EVENTS).document(eventId);
         DocumentReference pending = archive.collection("notifications").document("cancellation");
@@ -605,7 +607,7 @@ public class RecurringEventsService {
     }
 
     @VisibleForTesting
-    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceSeriesRequest request,
+    static RecurrenceSchedule mergeSeriesSchedule(RecurrenceSchedule stored, UpdateRecurrenceTemplateRequest request,
             Instant now, NewEventData baseEvent, Timestamp requestedEnd) {
         var builder = stored.toBuilder().version(stored.getVersion() + 1);
         applySeriesSettings(builder, request.startTime(), request.createDaysBefore(), request.reservedSlots(),
@@ -660,7 +662,7 @@ public class RecurringEventsService {
     }
 
     private static Map<String, RecurrenceDate> mergeDates(Map<String, RecurrenceDate> original,
-            UpdateRecurrenceSeriesRequest request, LocalDate today) {
+            UpdateRecurrenceTemplateRequest request, LocalDate today) {
         Set<String> scheduled = seriesDateKeys(request.scheduledDates());
         Set<String> cancel = seriesDateKeys(request.cancelDates());
         Set<String> restore = seriesDateKeys(request.restoreDates());
@@ -777,12 +779,20 @@ public class RecurringEventsService {
 
     public static void deleteRecurrenceTemplate(String recurrenceTemplateId, String organiserId) throws Exception {
         FirebaseService.createFirestoreTransaction(transaction -> {
-            // Reads first. A retried transaction must not write before these queries finish.
-            // The same template id can exist in more than one active/private location.
-            List<DocumentReference> templateRefs = RecurrenceTemplateRepository
-                    .findRecurrenceTemplateRefs(recurrenceTemplateId, transaction);
-            if (templateRefs.isEmpty()) {
+            List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(recurrenceTemplateId, transaction);
+            if (copies.isEmpty()) {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);
+            }
+            if (copies.size() > 1) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
+            }
+            SeriesCopy copy = copies.get(0);
+            NewEventData eventData = copy.template().getEventData();
+            EventAuthorizationService.requireMatchingUser(organiserId, eventData == null ? null : eventData.getOrganiserId(),
+                    "You are not allowed to delete this recurrence template");
+            if (copy.schedule() == null
+                    || RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).isPresent()) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
             }
             // Collections store their own list of series ids.
             List<DocumentReference> collections = EventCollectionsService
@@ -791,10 +801,7 @@ public class RecurringEventsService {
             List<DocumentSnapshot> links = CustomEventLinksService
                     .getEventLinkDocumentsPointedToRecurrence(organiserId, recurrenceTemplateId, transaction);
 
-            // Delete every copy of the template.
-            for (DocumentReference templateRef : templateRefs) {
-                transaction.delete(templateRef);
-            }
+            transaction.delete(copy.ref());
             // Leave each collection in place and drop this series from its list.
             for (DocumentReference collection : collections) {
                 EventCollectionsRepository.removeRecurringTemplateId(collection, recurrenceTemplateId, transaction);

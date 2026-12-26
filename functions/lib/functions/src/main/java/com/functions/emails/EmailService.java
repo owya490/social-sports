@@ -113,7 +113,7 @@ public class EmailService {
             // The organiser can edit the archive. Keep the attachment destination fixed across retries.
             String organiserEmail = progress.getString("organiserEmail");
             Timestamp start = event.getTimestamp("startDate");
-            Number price = (Number) event.get("price");
+            Number price = deletedEventPrice(event);
             if (!Boolean.TRUE.equals(event.getBoolean("isActive")) || name == null || organiserEmail == null
                     || organiserEmail.isBlank() || start == null || price == null) {
                 logger.error("Missing email details for deleted session. eventId={}", eventId);
@@ -165,6 +165,15 @@ public class EmailService {
             logger.error("Failed to prepare deleted session emails. eventId={}", eventId, e);
             return EMAIL_INCOMPLETE;
         }
+    }
+
+    private static Number deletedEventPrice(DocumentSnapshot event) {
+        if (event.get("eventTicketTypes") instanceof Map<?, ?> types && types.size() == 1
+                && types.values().iterator().next() instanceof Map<?, ?> ticket
+                && ticket.get("price") instanceof Number price) {
+            return price;
+        }
+        return (Number) event.get("price");
     }
 
     private static String buildDeletedEventAttendeeList(Firestore db, String eventId, DocumentSnapshot metadata,
