@@ -25,7 +25,7 @@ import { executeGlobalAppControllerFunction } from "../functions/functionsUtils"
 import { getPrivateUserById } from "../users/usersService";
 import { FormPaths, FormResponsePaths, FormsRootPath, FormStatus, FormTemplatePaths } from "./formsConstants";
 import { appendFormIdForUser, rateLimitCreateForm } from "./formsUtils/createFormUtils";
-import { findFormDoc, findFormResponseDoc, findFormResponseDocRef } from "./formsUtils/formsUtils";
+import { findFormDoc, findFormResponseDoc } from "./formsUtils/formsUtils";
 import { getAttachedFormIdsForEvent } from "../events/eventsUtils/eventTicketTypesUtils";
 
 export const formsServiceLogger = new Logger("formsServiceLogger");
@@ -178,27 +178,6 @@ export async function saveTempFormResponse(formResponse: FormResponse): Promise<
   }
 }
 
-/**
- * Form response MUST have all required section answers completed.
- */
-export async function updateTempFormResponse(
-  formResponse: FormResponse,
-  formResponseId: FormResponseId
-): Promise<FormResponseId> {
-  formsServiceLogger.info(`updateTempFormResponse: ${JSON.stringify(formResponse)}`);
-
-  formResponse.formResponseId = formResponseId; // Ensure the formResponseId is set
-
-  try {
-    return await saveTempFormResponse(formResponse);
-  } catch (error) {
-    formsServiceLogger.error(
-      `updateTempFormResponse: Failed to update existing temp form response Id: ${formResponseId} with formResponse: ${formResponse}`
-    );
-    throw error;
-  }
-}
-
 export async function getFormResponse(
   formId: FormId,
   eventId: EventId,
@@ -280,32 +259,6 @@ export async function getFormResponsesForEvent(formId: FormId, eventId: EventId)
   } catch (error) {
     formsServiceLogger.error(
       `getFormResponsesForEvent: Error getting form responses for formId: ${formId}, eventId: ${eventId}`
-    );
-    throw error;
-  }
-}
-
-export async function updateFormResponse(
-  formId: FormId,
-  eventId: EventId,
-  responseId: FormResponseId,
-  formResponse: Partial<FormResponse>
-): Promise<void> {
-  try {
-    const docRef = await findFormResponseDocRef(formId, eventId, responseId);
-
-    const responseDocSnapshot = await getDoc(docRef);
-    if (!responseDocSnapshot.exists()) {
-      formsServiceLogger.error(`updateFormResponse: formResponseId ${formId} not found`);
-      throw new Error(
-        `updateFormResponse: Error updating form response because docRef does not exist, formId: ${formId}, eventId: ${eventId}, responseId: ${responseId}`
-      );
-    }
-
-    await updateDoc(docRef, { ...formResponse, formResponseId: responseId, submissionTime: Timestamp.now() });
-  } catch (error) {
-    formsServiceLogger.error(
-      `updateFormResponse: Error editing form response with formId: ${formId}, eventId: ${eventId}, responseId: ${responseId}, updated form response: ${formResponse}, error: ${error}`
     );
     throw error;
   }

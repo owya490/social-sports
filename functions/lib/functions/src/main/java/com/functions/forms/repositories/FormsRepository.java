@@ -173,9 +173,9 @@ public class FormsRepository {
             DocumentReference docRef = db.document(docPath);
 
             if (transaction.isPresent()) {
-                transaction.get().set(docRef, formResponse);
+                transaction.get().create(docRef, formResponse);
             } else {
-                docRef.set(formResponse).get();
+                docRef.create(formResponse).get();
             }
 
             logger.info("Saved submitted form response - formId: {}, eventId: {}, formResponseId: {}",
@@ -209,7 +209,7 @@ public class FormsRepository {
                     + formResponse.getFormResponseId();
 
             DocumentReference docRef = db.document(docPath);
-            docRef.set(formResponse).get();
+            docRef.create(formResponse).get();
 
             logger.info("Saved temporary form response - formId: {}, eventId: {}, formResponseId: {}",
                     formResponse.getFormId(), formResponse.getEventId(),
