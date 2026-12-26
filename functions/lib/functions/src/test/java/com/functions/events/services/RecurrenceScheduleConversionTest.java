@@ -245,6 +245,23 @@ public class RecurrenceScheduleConversionTest {
     }
 
     @Test
+    public void takesStartTimeFromBaseEventEditedAfterItsSessionWasCreated() {
+        // The organiser moved the series from 10:00 to 19:40. An edit leaves the base date out of allRecurrences.
+        RecurrenceTemplate series = series(weekly("2027-01-26T08:40:00Z", 3),
+                Map.of("2027-01-19 10:00:00 GMT+11", "event-1"));
+        series.getEventData().setStartDate(at("2027-01-19T08:40:00Z"));
+
+        RecurrenceSchedule schedule = convert(series, Map.of("event-1", LIVE), LocalDate.of(2027, 1, 5));
+
+        assertEquals("19:40", schedule.getStartTime());
+        assertEquals(Map.of(
+                "2027-01-19", created("event-1"),
+                "2027-01-26", SCHEDULED,
+                "2027-02-02", SCHEDULED,
+                "2027-02-09", SCHEDULED), schedule.getDates());
+    }
+
+    @Test
     public void takesStartTimeFromBaseEventWhenNoSessionExists() {
         RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
 
@@ -627,6 +644,8 @@ public class RecurrenceScheduleConversionTest {
                 "Club NSW, Auckland 1010, New Zealand",
                 "Some hall in Sydney",
                 "Lord Howe Island NSW 2898, Australia",
+                "Lagoon Rd, NSW 2898澳洲",
+                "Stadium, Milton QLD 4064澳洲",
                 "")) {
             RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
             series.getEventData().setLocation(location);
@@ -647,6 +666,8 @@ public class RecurrenceScheduleConversionTest {
                 "Gym, Hobart TAS 7000, Australia",
                 "Club, Adelaide SA 5000, Australia",
                 "Sydney NSW, Australia",
+                "Rowley St, Burwood NSW 2134澳洲",
+                "Rowley St, Burwood NSW 2134, 澳大利亚",
                 "New South Wales, Australia")) {
             RecurrenceTemplate series = series(weekly("2026-12-21T08:00:00Z", 3), Map.of());
             series.getEventData().setLocation(location);

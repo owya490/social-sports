@@ -48,16 +48,17 @@ public final class RecurrenceScheduleConversion {
     private static final long FIRST_VERSION = 1L;
 
     // Google Places addresses end in "<state> <postcode>, Australia". Only the end of the text is
-    // read, because the place name in front of it is free text.
+    // read, because the place name in front of it is free text. A browser set to Chinese gets the
+    // country name in Chinese, with no comma: "NSW 2134澳洲".
     private static final Pattern AUSTRALIAN_STATE = Pattern.compile(
             "(?:^|[\\s,])(NSW|ACT|VIC|TAS|SA|QLD|WA|NT|New South Wales|Australian Capital Territory"
                     + "|Victoria|Tasmania|South Australia|Queensland|Western Australia|Northern Territory)"
-                    + "(?:\\s+\\d{4})?\\s*,\\s*Australia\\s*$");
+                    + "(?:\\s+\\d{4})?(?:\\s*,\\s*Australia|[\\s,]*(?:澳洲|澳大利亚|澳大利亞))\\s*$");
     private static final List<String> DAYLIGHT_SAVING_STATES = List.of(
             "NSW", "ACT", "VIC", "TAS", "SA",
             "New South Wales", "Australian Capital Territory", "Victoria", "Tasmania", "South Australia");
     // Lord Howe Island is in NSW but shifts its clocks by 30 minutes, so Sydney time does not fit it.
-    private static final Pattern LORD_HOWE_ISLAND = Pattern.compile("Lord Howe Island|\\bNSW\\s+2898\\b");
+    private static final Pattern LORD_HOWE_ISLAND = Pattern.compile("Lord Howe Island|\\bNSW\\s+2898(?!\\d)");
 
     private RecurrenceScheduleConversion() {
     }
@@ -184,7 +185,10 @@ public final class RecurrenceScheduleConversion {
         });
         if (!pastRecurrences.isEmpty() && !onlyOldDeletions) {
             PastRecurrence latest = pastRecurrences.get(pastRecurrences.size() - 1);
-            LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalTime();
+            // An edit moves the base event but not the key of its session. When both are on one date, the
+            // base event has the time that the organiser set.
+            LocalTime latestStartTime = latest.keyInstant().atZone(SYDNEY).toLocalDate().equals(baseDate)
+                    ? startTime : latest.keyInstant().atZone(SYDNEY).toLocalTime();
             // A session before the current base cannot establish daylight saving drift for this rule.
             boolean onlyDaylightSavingShift = !latest.keyInstant().isBefore(seriesStart)
                     && latest.keyInstant().atZone(ZoneOffset.UTC).toLocalTime().equals(seriesUtcTime);
