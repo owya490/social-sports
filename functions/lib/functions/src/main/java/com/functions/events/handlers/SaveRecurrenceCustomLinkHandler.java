@@ -19,7 +19,6 @@ import com.functions.global.models.Handler;
 import com.functions.global.models.requests.UnifiedRequest;
 import com.functions.global.services.EventAuthorizationService;
 import com.functions.utils.JavaUtils;
-import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 
 public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink, CustomEventLink> {
@@ -70,23 +69,21 @@ public class SaveRecurrenceCustomLinkHandler implements Handler<CustomEventLink,
                 throw new RecurrenceTemplateConflictException(seriesId);
             }
 
-            DocumentReference linkRef = FirebaseService.getFirestore().collection("CustomLinks").document("Events")
-                    .collection(uid).document(slug);
-            DocumentSnapshot existingLink = transaction.get(linkRef).get();
+            DocumentSnapshot existingLink = CustomEventLinksRepository.getCustomEventLink(uid, slug, transaction);
             if (existingLink.exists() && !id.equals(existingLink.get("id"))) {
                 throw new IllegalArgumentException("This link name is already used");
             }
-            var sameLink = transaction.get(linkRef.getParent().whereEqualTo("id", id)).get().getDocuments();
+            var linksWithSameId = CustomEventLinksRepository.getEventLinkDocumentsById(uid, id, transaction);
             String target = RecurrenceScheduleCronService.resolveLinkTarget(copy.schedule(), clock(), transaction)
                     .orElse(null);
             CustomEventLink savedLink = new CustomEventLink(slug, request.getCustomEventLinkName(), id,
                     target, seriesId, request.getReferenceName(), request.getType());
-            for (DocumentSnapshot previousLink : sameLink) {
-                if (!previousLink.getReference().equals(linkRef)) {
-                    transaction.delete(previousLink.getReference());
+            for (DocumentSnapshot previousLink : linksWithSameId) {
+                if (!previousLink.getReference().equals(existingLink.getReference())) {
+                    CustomEventLinksRepository.deleteCustomEventLink(previousLink.getReference(), transaction);
                 }
             }
-            CustomEventLinksRepository.saveCustomEventLink(linkRef, savedLink, transaction);
+            CustomEventLinksRepository.saveCustomEventLink(existingLink.getReference(), savedLink, transaction);
             return savedLink;
         });
     }
