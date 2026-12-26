@@ -8,7 +8,6 @@ import {
   uploadEventImage,
   uploadEventThumbnail,
 } from "@/services/src/images/imageService";
-import imageCompression from "browser-image-compression";
 import { useEffect, useState } from "react";
 import { ImageSection } from "./ImageSection";
 
@@ -52,24 +51,12 @@ export const ImageGallery = ({ user }: ImageGalleryProps) => {
 
     setUploading(true);
     try {
-      let fileToUpload = file;
-      const fileSizeInMB = file.size / (1024 * 1024);
-
-      // Only compress if file is 2MB or larger
-      if (fileSizeInMB >= 2) {
-        const options = {
-          maxSizeMB: 2,
-          useWebWorker: true,
-        };
-        fileToUpload = await imageCompression(file, options);
-      }
-
       // Upload to Firebase
       if (type === "thumbnail") {
-        const downloadUrl = await uploadEventThumbnail(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventThumbnail(user.userId, file);
         setThumbnailUrls((prev) => [downloadUrl, ...prev]);
       } else {
-        const downloadUrl = await uploadEventImage(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventImage(user.userId, file);
         setImageUrls((prev) => [downloadUrl, ...prev]);
       }
     } catch (error) {

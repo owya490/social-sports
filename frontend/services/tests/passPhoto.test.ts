@@ -1,7 +1,8 @@
 import imageCompression from "browser-image-compression";
 import { getDownloadURL, getMetadata, ref, uploadBytes } from "firebase/storage";
-import { loadPhoto, PassPhotoTooLargeError, savePhoto } from "../src/images/passPhoto";
+import { loadPhoto, savePhoto } from "../src/images/passPhoto";
 
+jest.mock("@/config/SportsConfig", () => ({ SPORTS_CONFIG: {} }));
 jest.mock("../src/firebase", () => ({ storage: {} }));
 jest.mock("browser-image-compression", () => jest.fn());
 jest.mock("firebase/storage", () => ({
@@ -41,10 +42,13 @@ it.each([
   [0, "#000000", "#ffffff"],
 ])("uploads a PNG with contrasting colours for shade %i", async (shade, background, foreground) => {
   pixels = new Uint8ClampedArray([shade, shade, shade, 255]);
-  await expect(savePhoto("owner", file)).resolves.toEqual({ source: png, background, foreground });
+  const result = await savePhoto("owner", file);
+  expect(result).toMatchObject({ background, foreground });
+  expect(result.source).toBeInstanceOf(File);
+  expect(await (result.source as Blob).text()).toBe("poster");
   expect(ref).toHaveBeenCalledWith(expect.anything(), path);
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1080, 1350);
-  expect(uploadBytes).toHaveBeenCalledWith({ fullPath: path }, png, {
+  expect(uploadBytes).toHaveBeenCalledWith({ fullPath: path }, result.source, {
     contentType: "image/png",
     cacheControl: "no-cache",
     customMetadata: { background, foreground },
@@ -54,12 +58,20 @@ it.each([
   expect(close).toHaveBeenCalled();
 });
 
-it("keeps the poster dimensions and rejects an oversized compressed PNG", async () => {
-  png = new Blob([new Uint8Array(2_000_000)]);
-  jest.mocked(imageCompression).mockResolvedValueOnce(new File([png], "poster.png"));
-  await expect(savePhoto("owner", file)).rejects.toBeInstanceOf(PassPhotoTooLargeError);
-  expect(imageCompression).toHaveBeenCalledWith(expect.any(File), expect.objectContaining({ alwaysKeepResolution: true }));
-  expect(uploadBytes).not.toHaveBeenCalled();
+it("keeps the poster dimensions and uploads the compressed PNG even if it stays above 2 MB", async () => {
+  png = new Blob([new Uint8Array(2 * 1024 * 1024)]);
+  const compressed = new File([png], "poster.png", { type: "image/png" });
+  jest.mocked(imageCompression).mockResolvedValueOnce(compressed);
+  await expect(savePhoto("owner", file)).resolves.toMatchObject({ source: compressed });
+  expect(imageCompression).toHaveBeenCalledWith(
+    expect.any(File),
+    expect.objectContaining({ maxSizeMB: 2, alwaysKeepResolution: true, initialQuality: 256 / 4096, useWebWorker: true })
+  );
+  expect(uploadBytes).toHaveBeenCalledWith({ fullPath: path }, compressed, {
+    contentType: "image/png",
+    cacheControl: "no-cache",
+    customMetadata: { background: "#ffffff", foreground: "#000000" },
+  });
   expect(close).toHaveBeenCalled();
 });
 

@@ -1,7 +1,7 @@
 import { PASS_HEIGHT, PASS_WIDTH } from "@/interfaces/ImageTypes";
-import imageCompression from "browser-image-compression";
 import { getDownloadURL, getMetadata, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
+import { compressImageForUpload } from "./imageService";
 
 export type PassPhoto = { url: string; background: string; foreground: string };
 
@@ -37,24 +37,6 @@ function palette(image: ImageBitmap) {
   };
 }
 
-export class PassPhotoTooLargeError extends Error {}
-
-const MAX_POSTER_BYTES = 2_000_000;
-
-async function compressPoster(png: Blob) {
-  if (png.size < MAX_POSTER_BYTES) return png;
-
-  // The wallet endpoint checks the exact dimensions. Use an indexed PNG instead of resizing.
-  const compressed = await imageCompression(new File([png], "poster.png", { type: "image/png" }), {
-    maxSizeMB: 1.9,
-    alwaysKeepResolution: true,
-    initialQuality: 256 / 4096,
-    useWebWorker: true,
-  });
-  if (compressed.size >= MAX_POSTER_BYTES) throw new PassPhotoTooLargeError("Pass photo exceeds 2 MB");
-  return compressed;
-}
-
 async function preparePhoto(file: File) {
   const image = await createImageBitmap(file);
   try {
@@ -64,10 +46,15 @@ async function preparePhoto(file: File) {
     const ctx = canvas.getContext("2d")!;
     ctx.fillRect(0, 0, PASS_WIDTH, PASS_HEIGHT);
     ctx.drawImage(image, 0, 0, PASS_WIDTH, PASS_HEIGHT);
-    const poster = await new Promise<Blob>((resolve, reject) =>
+    const png = await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image export failed")), "image/png")
     );
-    return { poster: await compressPoster(poster), ...palette(image) };
+    // The wallet endpoint requires exact dimensions. Use an indexed PNG instead of resizing.
+    const poster = await compressImageForUpload(new File([png], "poster.png", { type: "image/png" }), {
+      alwaysKeepResolution: true,
+      initialQuality: 256 / 4096,
+    });
+    return { poster, ...palette(image) };
   } finally {
     image.close();
   }

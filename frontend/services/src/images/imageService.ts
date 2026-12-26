@@ -2,6 +2,7 @@ import { SportConfig, SPORTS_CONFIG } from "@/config/SportsConfig";
 import { DEFAULT_EVENT_IMAGE_URL } from "@/interfaces/ImageTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
+import type { Options } from "browser-image-compression";
 import { getDownloadURL, getMetadata, listAll, ref, StorageReference, uploadBytes } from "firebase/storage";
 import { v4 as uuidv4 } from "uuid";
 import { storage } from "../firebase";
@@ -160,9 +161,19 @@ export async function uploadUserImage(userID: string, path: string, file: File):
 // `private, max-age=0` and each view re-requests the image, costing storage bandwidth.
 export const IMAGE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
+const TARGET_SIZE_MB = 2;
+
+export async function compressImageForUpload(file: File, options: Pick<Options, "alwaysKeepResolution" | "initialQuality"> = {}) {
+  if (file.size < TARGET_SIZE_MB * 1024 * 1024) return file;
+
+  const { default: imageCompression } = await import("browser-image-compression");
+  return imageCompression(file, { maxSizeMB: TARGET_SIZE_MB, useWebWorker: true, ...options });
+}
+
 async function uploadImage(imageRef: StorageReference, file: File): Promise<string> {
   try {
-    await uploadBytes(imageRef, file, { cacheControl: IMAGE_CACHE_CONTROL });
+    const compressed = await compressImageForUpload(file);
+    await uploadBytes(imageRef, compressed, { cacheControl: IMAGE_CACHE_CONTROL });
 
     // Get the download URL of the uploaded file
     const url = await getDownloadURL(imageRef);

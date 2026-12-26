@@ -1,7 +1,7 @@
 import Image from "@/components/elements/AppImage";
 import { ImageCropModal } from "@/components/gallery/ImageCropModal";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
-import { loadPhoto, PassPhoto, PassPhotoTooLargeError, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
+import { loadPhoto, PassPhoto, SavedPhoto, savePhoto } from "@/services/src/images/passPhoto";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PassPreview } from "./PassPreview";
@@ -55,10 +55,8 @@ export function PassEditor({ userId }: { userId: string }) {
     setStatus("Updating photo…");
     try {
       showPhoto(await savePhoto(userId, image));
-    } catch (error) {
-      setError(error instanceof PassPhotoTooLargeError
-        ? "Your pass photo is too large. Choose a simpler or smaller image under 2 MB."
-        : "Could not update your pass photo. Try again.");
+    } catch {
+      setError("Could not update your pass photo. Try again.");
     } finally {
       setStatus("");
     }

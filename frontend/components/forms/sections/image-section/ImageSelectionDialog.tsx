@@ -6,7 +6,6 @@ import { LoadingSpinner } from "@/components/loading/LoadingSpinner";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
 import { Logger } from "@/observability/logger";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import imageCompression from "browser-image-compression";
 import { useEffect, useState } from "react";
 
 interface ImageSelectionDialogProps {
@@ -78,19 +77,7 @@ export const ImageSelectionDialog = ({
     setErrorMessage(null);
 
     try {
-      let fileToUpload = imageFile;
-      const fileSizeInMB = imageFile.size / (1024 * 1024);
-
-      // Only compress if file is 2MB or larger
-      if (fileSizeInMB >= 2) {
-        const options = {
-          maxSizeMB: 2,
-          useWebWorker: true,
-        };
-        fileToUpload = await imageCompression(imageFile, options);
-      }
-
-      const downloadUrl = await onUploadImage(fileToUpload);
+      const downloadUrl = await onUploadImage(imageFile);
 
       const updatedImages = [downloadUrl, ...imageUrls];
       setImageUrls(updatedImages);
