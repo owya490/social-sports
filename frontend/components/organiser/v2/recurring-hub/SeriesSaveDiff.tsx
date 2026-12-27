@@ -54,6 +54,8 @@ export function SeriesSaveDiff({
       return "Created immediately, registration closed";
     }
     if (paused) return "Created immediately, bookings paused";
+    // Reservations can fill the session before it opens. The schedule has no ticket inventory.
+    if (input.after.reservedSlots?.length) return "Created immediately";
     return "Opens for booking immediately";
   }
 

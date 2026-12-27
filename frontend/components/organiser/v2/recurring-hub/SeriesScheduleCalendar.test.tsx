@@ -66,12 +66,25 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain('role="columnheader" aria-label="Mon"');
     expect(markup).toContain('aria-label="Monday 1 March 2027, Session, Moved to Tue 2 Mar"');
     expect(markup).toContain('aria-label="Monday 8 March 2027, Scheduled"');
-    expect(markup).toContain('aria-label="Tuesday 2 March 2027, Cancelled"');
+    expect(markup).toContain('aria-label="Tuesday 2 March 2027, Session, Moved from Mon 1 Mar, Cancelled"');
     expect(markup).toContain('aria-label="Monday 22 March 2027, Session deleted"');
     expect(markup).toContain('href="/organiser/v2/event/event-1"');
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
-    expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved to Tue 2 Mar");
+    expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
+    expect(markup.match(/Open session/g)).toHaveLength(1);
     expect(markup).not.toContain("February");
+  });
+
+  it("shows a moved session in its new month and keeps the original date for deletion", () => {
+    const sessions = [{ ...props.sessions[0], start: new Date("2027-03-31T13:30:00Z") }];
+    const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} sessions={sessions} month="2027-04" />);
+
+    expect(markup).toContain('aria-label="Thursday 1 April 2027, Session, Moved from Mon 1 Mar"');
+    expect(markup).toContain('data-date="2027-04-01" data-kind="created"');
+    expect(markup).toContain("Session · Social badminton · 12:30 am · Moved from Mon 1 Mar");
+    expect(buttons().map(({ ariaLabel }) => ariaLabel)).toEqual(["Delete the session on Thursday 1 April 2027"]);
+    buttons()[0].onClick();
+    expect(props.onDeleteSession).toHaveBeenCalledWith("2027-03-01", "event-1");
   });
 
   it("offers cancel for scheduled dates, undo for future cancelled dates and delete for sessions", () => {

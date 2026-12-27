@@ -58,14 +58,14 @@ function sessionHref(eventId: EventId): string {
   return `/organiser/v2/event/${eventId}`;
 }
 
-function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: string }) {
+function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: RecurrenceDateKey; timeZone: string }) {
   const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
     return (
       <Link href={sessionHref(entry.eventId)} className={`${className} ${FOCUS_RING}`}>
         <span className={entry.sessionDate ? "min-w-0 break-words" : "min-w-0 break-words sm:truncate"}>
-          {entry.sessionDate
-            ? `Moved to ${formatSeriesDate(entry.sessionDate, "short")}`
+          {entry.sessionDate && entry.sessionDate !== date
+            ? moveLabel(entry, date)
             : entry.session
               ? formatSeriesTime(entry.session.start, timeZone)
               : SERIES_DATE_LABELS.created}
@@ -82,6 +82,7 @@ function DateChip({ entry, timeZone }: { entry: SeriesDateEntry; timeZone: strin
 
 function DateRow({
   entry,
+  date,
   timeZone,
   readOnly,
   onCancelDate,
@@ -89,17 +90,18 @@ function DateRow({
   onDeleteSession,
 }: {
   entry: SeriesDateEntry;
+  date: RecurrenceDateKey;
   timeZone: string;
   readOnly: boolean;
   onCancelDate: (date: RecurrenceDateKey) => void;
   onUndoCancelDate: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 }) {
-  const longDate = formatSeriesDate(entry.date, "long");
+  const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={entry.date} data-kind={entry.kind}>
-      <div className="min-w-0 flex-1">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
+      <div className="min-w-0 flex-1 break-words">
         <p
           className={`text-sm font-semibold font-sans ${entry.kind === "created" || entry.kind === "scheduled" ? "text-foreground" : "text-foreground-muted"}`}
         >
@@ -108,7 +110,7 @@ function DateRow({
         <p className="mt-0.5 text-xs text-foreground-muted font-sans">
           {SERIES_DATE_LABELS[entry.kind]}
           {entry.session ? ` · ${entry.session.name} · ${formatSeriesTime(entry.session.start, timeZone)}` : null}
-          {entry.sessionDate ? ` · Moved to ${formatSeriesDate(entry.sessionDate, "short")}` : null}
+          {entry.sessionDate ? ` · ${moveLabel(entry, date)}` : null}
         </p>
       </div>
       {sessionId ? (
@@ -151,6 +153,13 @@ function DateRow({
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+function moveLabel(entry: SeriesDateEntry, date: RecurrenceDateKey) {
+  if (!entry.sessionDate) return "";
+  return date === entry.date
+    ? `Moved to ${formatSeriesDate(entry.sessionDate, "short")}`
+    : `Moved from ${formatSeriesDate(entry.date, "short")}`;
+}
+
 export function SeriesScheduleCalendar({
   schedule,
   sessions,
@@ -167,9 +176,23 @@ export function SeriesScheduleCalendar({
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
-  const entriesByDate = new Map(entries.map((entry) => [entry.date, entry]));
-  const monthEntries = entries.filter((entry) => entry.date.startsWith(`${month}-`));
+  // A moved session can share its new day with another series date. Its original key still identifies it.
+  const entriesByDate = new Map<RecurrenceDateKey, SeriesDateEntry[]>();
+  for (const entry of entries) {
+    for (const date of entry.sessionDate ? [entry.date, entry.sessionDate] : [entry.date]) {
+      const day = entriesByDate.get(date);
+      if (day) day.push(entry);
+      else entriesByDate.set(date, [entry]);
+    }
+  }
   const gridDates = monthGridDates(month);
+  const monthEntries = entries
+    .map((entry) => ({
+      entry,
+      date: entry.sessionDate?.startsWith(`${month}-`) ? entry.sessionDate : entry.date,
+    }))
+    .filter(({ date }) => date.startsWith(`${month}-`))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const weeks = Array.from({ length: gridDates.length / 7 }, (_, week) => gridDates.slice(week * 7, week * 7 + 7));
   const title = formatSeriesDate(`${month}-01`, "month");
 
@@ -203,12 +226,12 @@ export function SeriesScheduleCalendar({
             </button>
           </div>
           <h2
-            className="min-w-0 flex-1 font-sans text-sm font-semibold text-foreground sm:text-base"
+            className="flex-auto font-sans text-sm font-semibold text-foreground sm:text-base"
             aria-live="polite"
           >
             {title}
           </h2>
-          <p className="text-xs text-foreground-muted font-sans">
+          <p className="basis-full text-xs text-foreground-muted font-sans sm:basis-auto">
             Starts {formatStartTime(schedule.startTime)} · {schedule.timeZone}
           </p>
         </div>
@@ -232,16 +255,15 @@ export function SeriesScheduleCalendar({
           {weeks.map((week) => (
             <div key={week[0]} role="row" className="grid grid-cols-7 [&>*:nth-child(7n)]:border-e-0">
               {week.map((date) => {
-                const entry = entriesByDate.get(date);
-                const status = entry ? `, ${SERIES_DATE_LABELS[entry.kind]}` : "";
-                const moved = entry?.sessionDate ? `, Moved to ${formatSeriesDate(entry.sessionDate, "short")}` : "";
+                const day = entriesByDate.get(date) ?? [];
+                const labels = day.flatMap((entry) => [SERIES_DATE_LABELS[entry.kind], moveLabel(entry, date)]);
                 const outside = !date.startsWith(`${month}-`);
                 const isToday = date === today;
                 return (
                   <div
                     key={date}
                     role="gridcell"
-                    aria-label={`${formatSeriesDate(date, "long")}${status}${moved}`}
+                    aria-label={[formatSeriesDate(date, "long"), ...labels].filter(Boolean).join(", ")}
                     data-date={date}
                     className={`flex min-h-[4.5rem] min-w-0 flex-col gap-1 border-b border-e border-border py-0.5 sm:min-h-[5.5rem] sm:p-1 ${
                       outside ? "bg-surface" : "bg-background"
@@ -259,7 +281,9 @@ export function SeriesScheduleCalendar({
                     >
                       {Number(date.slice(8))}
                     </span>
-                    {entry ? <DateChip entry={entry} timeZone={schedule.timeZone} /> : null}
+                    {day.map((entry) => (
+                      <DateChip key={entry.date} entry={entry} date={date} timeZone={schedule.timeZone} />
+                    ))}
                   </div>
                 );
               })}
@@ -273,10 +297,11 @@ export function SeriesScheduleCalendar({
           <p className="py-6 text-center text-sm text-foreground-muted font-sans">No series dates in {title}.</p>
         ) : (
           <ul className="divide-y divide-border border-t border-border">
-            {monthEntries.map((entry) => (
+            {monthEntries.map(({ entry, date }) => (
               <DateRow
                 key={entry.date}
                 entry={entry}
+                date={date}
                 timeZone={schedule.timeZone}
                 readOnly={readOnly}
                 onCancelDate={onCancelDate}

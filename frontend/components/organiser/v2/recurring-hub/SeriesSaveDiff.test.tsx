@@ -137,6 +137,15 @@ describe("SeriesSaveDiff", () => {
     expect(renderToStaticMarkup(<SeriesSaveDiff {...props} before={before} after={unchanged} />)).not.toContain(message);
   });
 
+  it("does not promise open bookings when existing reservations could fill a due session", () => {
+    const before = { ...schedule, reservedSlots: [{ email: "player@example.com", name: "Player", slots: 4 }] };
+    const after = { ...before, createDaysBefore: 12 };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} before={before} after={after} />);
+
+    expect(dateRow(markup, "2027-03-15")).toContain("Created immediately");
+    expect(markup).not.toContain(opensImmediately);
+  });
+
   it("uses singular day when the new lead time is one day", () => {
     const after = { ...schedule, createDaysBefore: 1 };
     const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
