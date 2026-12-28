@@ -428,13 +428,18 @@ public class RecurringEventsService {
                 && !backlink.contains("/")) {
             candidates.add(backlink);
         }
-        if (privateUser.get("recurrenceTemplates") != null) {
-            for (Object templateId : (List<?>) privateUser.get("recurrenceTemplates")) {
-                if (!(templateId instanceof String id) || id.isBlank() || id.contains("/")) {
-                    throw new IllegalStateException("Organiser has an invalid recurrence template ID");
+        // The list is only a hint, so a bad value must not stop the organiser from deleting events.
+        Object listed = privateUser.get("recurrenceTemplates");
+        if (listed instanceof List<?> templateIds) {
+            for (Object templateId : templateIds) {
+                if (templateId instanceof String id && !id.isBlank() && !id.contains("/")) {
+                    candidates.add(id);
+                } else {
+                    logger.warn("Skipping an invalid series ID on the organiser profile. eventId={}", eventId);
                 }
-                candidates.add(id);
             }
+        } else if (listed != null) {
+            logger.warn("Ignoring a series list that is not a list on the organiser profile. eventId={}", eventId);
         }
         Map.Entry<SeriesCopy, String> match = null;
         boolean backlinkExists = false;
@@ -446,8 +451,14 @@ public class RecurringEventsService {
             if (dates.isEmpty()) {
                 continue;
             }
+            // An unconverted series is not written, so its second copy does not make the delete unsafe.
+            if (match != null && match.getKey().seriesId().equals(id) && match.getKey().schedule() == null
+                    && dates.size() == 1) {
+                continue;
+            }
             List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(id, transaction);
-            if (match != null || copies.size() != 1 || dates.size() != 1) {
+            if (match != null || dates.size() != 1
+                    || (copies.size() != 1 && copies.stream().anyMatch(copy -> copy.schedule() != null))) {
                 throw new RecurrenceTemplateConflictException(id, "The series session is ambiguous. Contact support");
             }
             match = Map.entry(copies.get(0), dates.get(0));
