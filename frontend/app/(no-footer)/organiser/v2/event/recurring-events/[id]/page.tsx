@@ -84,6 +84,7 @@ export default function OrganiserRecurringHubV2Page() {
   const [events, setEvents] = useState<EventData[]>([]);
   const [saveBlocked, setSaveBlocked] = useState("");
   const [saveWarning, setSaveWarning] = useState("");
+  const [unsavedSchedule, setUnsavedSchedule] = useState(false);
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
 
@@ -254,6 +255,15 @@ export default function OrganiserRecurringHubV2Page() {
             {saveWarning}
           </div>
         )}
+        {unsavedSchedule && !saveBlocked && section !== "Recurrence" && (
+          // Another save raises the series version, which would discard the schedule draft.
+          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            Save or discard your schedule changes first.{" "}
+            <button type="button" className="underline" onClick={() => handleSectionChange("Recurrence")}>
+              Open schedule
+            </button>
+          </div>
+        )}
         {section === "Details" && (
           <EventHubListing
             loading={loading}
@@ -272,7 +282,7 @@ export default function OrganiserRecurringHubV2Page() {
             eventImage={eventData.image}
             eventThumbnail={eventData.thumbnail}
             isActive={Boolean(schedule)}
-            saveBlocked={Boolean(saveBlocked)}
+            saveBlocked={Boolean(saveBlocked) || unsavedSchedule}
             isPrivate={eventData.isPrivate}
             eventTicketTypes={eventData.eventTicketTypes}
             eventPromos={eventData.eventPromos}
@@ -309,6 +319,7 @@ export default function OrganiserRecurringHubV2Page() {
               capacity={reservedSlotLimit(eventData.eventTicketTypes)}
               readOnly={readOnly}
               onSave={save}
+              onUnsavedChange={setUnsavedSchedule}
             />
           </div>
         )}
@@ -316,7 +327,7 @@ export default function OrganiserRecurringHubV2Page() {
         {section === "Settings" && (
           <RecurringHubSettings
             loading={loading}
-            readOnly={readOnly}
+            readOnly={readOnly || unsavedSchedule}
             onSave={saveEventData}
             paused={eventData.paused}
             setPaused={(value) => setLocal("paused", value)}

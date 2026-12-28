@@ -13,7 +13,7 @@ import {
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 import { SeriesSession } from "./seriesSchedule";
@@ -27,9 +27,10 @@ type Props = {
   capacity: number;
   readOnly: boolean;
   onSave: (version: number, changes: UpdateRecurrenceTemplateData) => Promise<void>;
+  onUnsavedChange: (unsaved: boolean) => void;
 };
 
-export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave }: Props) {
+export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave, onUnsavedChange }: Props) {
   const { schedule, eventData, recurrenceData } = template;
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
@@ -63,6 +64,18 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const appliedFields = draft.lastPattern ?? initialPattern;
   const patternEdited = pattern.frequency !== appliedFields.frequency ||
     pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;
+  const unsaved = dirty || patternEdited;
+
+  useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
+
+  function discard() {
+    setDraft(schedule);
+    setPattern(initialPattern);
+    setRemovedDates([]);
+    setAppliedPattern(undefined);
+    setGenerationOverride(undefined);
+    setError("");
+  }
 
   const canSchedule = (date: string) => {
     const start = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
@@ -255,7 +268,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               maxCapacity={capacity}
             />
           </fieldset>
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            {unsaved && (
+              <EventHubGhostButton disabled={saving} onClick={discard}>Discard changes</EventHubGhostButton>
+            )}
             <EventHubPrimaryButton disabled={disabled || !dirty || !validSettings} onClick={review}>
               Review changes
             </EventHubPrimaryButton>

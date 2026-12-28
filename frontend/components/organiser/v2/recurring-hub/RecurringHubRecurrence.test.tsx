@@ -7,10 +7,11 @@ import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 type AnyElement = ReactElement<{
   children?: ReactNode;
   type?: string;
+  checked?: boolean;
   schedule: { dates: Record<string, unknown> };
   onClick: () => void;
   onSubmit: (event: { preventDefault: () => void }) => void;
-  onChange: (event: { target: { value: string } }) => void;
+  onChange: (event: { target: { value?: string; checked?: boolean } }) => void;
   onCancelDate: (date: string) => void;
 }>;
 
@@ -42,10 +43,13 @@ describe("RecurringHubRecurrence draft", () => {
     capacity: 10,
     readOnly: false,
     onSave: jest.fn(),
+    onUnsavedChange: jest.fn(),
   };
 
   // Calls the component as a function, with state that lasts between calls.
   function mount() {
+    jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useEffect")
+      .mockImplementation((effect) => void effect());
     const state: unknown[] = [];
     let index = 0;
     jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useState")
@@ -71,6 +75,31 @@ describe("RecurringHubRecurrence draft", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it("discards every unsaved edit, including removed dates", () => {
+    const { render, apply, calendar, setEndDate } = mount();
+    const discard = () => findAll(render(), EventHubGhostButton)
+      .find((button) => button.props.children === "Discard changes");
+    expect(discard()).toBeUndefined();
+
+    setEndDate("2099-03-20");
+    const button = discard()!;
+    expect(props.onUnsavedChange).toHaveBeenLastCalledWith(true);
+    button.props.onClick();
+    expect(discard()).toBeUndefined();
+    expect(props.onUnsavedChange).toHaveBeenLastCalledWith(false);
+
+    apply();
+    calendar().onCancelDate("2099-03-13");
+    findAll(render(), "input").find((input) => input.props.type === "checkbox")!
+      .props.onChange({ target: { checked: true } });
+    discard()!.props.onClick();
+    expect(calendar().schedule.dates).toEqual({});
+    expect(findAll(render(), "input").find((input) => input.props.type === "checkbox")!.props.checked).toBe(false);
+
+    apply();
+    expect(Object.keys(calendar().schedule.dates)).toEqual(["2099-03-06", "2099-03-13"]);
+  });
+
   it("leaves out a removed new date when the pattern is applied again", () => {
     const { apply, calendar, setEndDate } = mount();
     apply();
@@ -94,6 +123,7 @@ describe("RecurringHubRecurrence draft", () => {
     });
 
     findAll(render(), EventHubGhostButton)[1].props.onClick();
-    expect(findAll(render(), EventHubGhostButton)).toHaveLength(1);
+    expect(findAll(render(), EventHubGhostButton).map((button) => button.props.children))
+      .not.toContain("Reset pattern");
   });
 });

@@ -97,14 +97,16 @@ describe("Recurring series saves", () => {
   };
   const refreshMessage = "Your changes were saved. Refresh the page to see them.";
 
-  function renderSeries(blocked = "") {
+  function renderSeries(blocked = "", unsaved = false) {
     jest.clearAllMocks();
     const react = jest.requireActual<typeof import("react")>("react");
     const { useState } = react;
     const effect = jest.spyOn(react, "useEffect");
     const setState = jest.fn();
     const state = jest.spyOn(react, "useState").mockImplementation((initial?: unknown) =>
-      [useState<unknown>(initial === undefined ? template : initial === "" ? blocked : initial)[0], setState]
+      [useState<unknown>(
+        initial === undefined ? template : initial === "" ? blocked : initial === false ? unsaved : initial
+      )[0], setState]
     );
     try {
       const markup = renderToStaticMarkup(<OrganiserRecurringHubV2Page />);
@@ -231,6 +233,12 @@ describe("Recurring series saves", () => {
     const { markup } = renderSeries();
     expect(RecurringHubRecurrence).toHaveBeenCalled();
     expect(markup).toContain('<div hidden="">');
+  });
+
+  it.each([false, true])("holds other edits while the schedule has unsaved edits: %s", (unsaved) => {
+    const { markup, saveBlocked } = renderSeries("", unsaved);
+    expect(saveBlocked).toBe(unsaved);
+    expect(markup.includes("Save or discard your schedule changes first.")).toBe(unsaved);
   });
 
   it("disables template deletion until the organiser refreshes the stale page", () => {
