@@ -1,0 +1,234 @@
+import { EventId } from "@/interfaces/EventTypes";
+import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
+import {
+  buildSeriesDateEntries,
+  diffSeriesSchedule,
+  formatSeriesDate,
+  monthGridDates,
+  SeriesScheduleDiffInput,
+} from "./seriesSchedule";
+
+const scheduled: RecurrenceDate = { status: RecurrenceDateStatus.SCHEDULED, eventId: null };
+const cancelled: RecurrenceDate = { status: RecurrenceDateStatus.CANCELLED, eventId: null };
+const created = (eventId: string): RecurrenceDate => ({
+  status: RecurrenceDateStatus.CREATED,
+  eventId: eventId as EventId,
+});
+
+function schedule(
+  dates: Record<string, RecurrenceDate>,
+  overrides: Partial<RecurrenceSchedule> = {}
+): RecurrenceSchedule {
+  return {
+    dates,
+    startTime: "19:00",
+    timeZone: "Australia/Sydney",
+    createDaysBefore: 6,
+    reservedSlots: [],
+    version: 3,
+    lastPattern: null,
+    ...overrides,
+  };
+}
+
+// 10:00 on Wednesday 3 March 2027 in Sydney.
+const now = new Date("2027-03-02T23:00:00Z");
+const oneHourMs = 60 * 60 * 1000;
+
+describe("buildSeriesDateEntries", () => {
+  it("sorts dates and tells scheduled, past, created, cancelled and deleted dates apart", () => {
+    const entries = buildSeriesDateEntries(
+      schedule({
+        "2027-03-15": cancelled,
+        "2027-03-01": created("event-1"),
+        "2027-03-02": scheduled,
+        "2027-03-03": scheduled,
+        "2027-03-08": { status: RecurrenceDateStatus.CANCELLED, eventId: "event-8" as EventId },
+        "2027-02-22": cancelled,
+      }),
+      [],
+      oneHourMs,
+      now
+    );
+
+    expect(entries.map(({ date, kind }) => [date, kind])).toEqual([
+      ["2027-02-22", "cancelled"],
+      ["2027-03-01", "created"],
+      ["2027-03-02", "notCreated"],
+      ["2027-03-03", "scheduled"],
+      ["2027-03-08", "deleted"],
+      ["2027-03-15", "cancelled"],
+    ]);
+    expect(entries.filter((entry) => entry.canUndoCancel).map((entry) => entry.date)).toEqual(["2027-03-15"]);
+  });
+
+  it.each([
+    ["2027-03-03T01:00:00Z", "notCreated"],
+    ["2027-03-03T00:30:00Z", "notCreated"],
+    ["2027-03-03T00:29:00Z", "scheduled"],
+  ])("marks a date %s as %s for a 11:30 Sydney end time", (instant, kind) => {
+    const entries = buildSeriesDateEntries(
+      schedule({ "2027-03-03": scheduled }, { startTime: "10:30" }),
+      [],
+      oneHourMs,
+      new Date(instant)
+    );
+
+    expect(entries[0].kind).toBe(kind);
+  });
+
+  it("uses the series time zone for end times and moved sessions", () => {
+    const sessions = [
+      { eventId: "event-1" as EventId, name: "Badminton", start: new Date("2027-03-01T11:00:00Z") },
+      { eventId: "event-2" as EventId, name: "Badminton", start: new Date("2027-03-09T11:00:00Z") },
+    ];
+
+    const entries = buildSeriesDateEntries(
+      schedule(
+        { "2027-03-01": created("event-1"), "2027-03-08": created("event-2"), "2027-03-02": scheduled },
+        {
+          timeZone: "Australia/Perth",
+        }
+      ),
+      sessions,
+      oneHourMs,
+      now
+    );
+
+    expect(entries.find((entry) => entry.date === "2027-03-01")).toMatchObject({
+      session: sessions[0],
+      sessionDate: null,
+    });
+    expect(entries.find((entry) => entry.date === "2027-03-08")).toMatchObject({
+      session: sessions[1],
+      sessionDate: "2027-03-09",
+    });
+    // 07:00 on 3 March in Perth, so 2 March has passed.
+    expect(entries.find((entry) => entry.date === "2027-03-02")?.kind).toBe("notCreated");
+  });
+});
+
+describe("month grid", () => {
+  it.each([
+    ["2027-02", 28, "2027-02-01", "2027-02-28"],
+    ["2027-03", 35, "2027-03-01", "2027-04-04"],
+    ["2027-08", 42, "2027-07-26", "2027-09-05"],
+    ["2028-02", 35, "2028-01-31", "2028-03-05"],
+  ])("covers %s with whole weeks from Monday", (month, length, first, last) => {
+    const dates = monthGridDates(month);
+
+    expect(dates).toHaveLength(length);
+    expect(dates[0]).toBe(first);
+    expect(dates[dates.length - 1]).toBe(last);
+  });
+
+  it("formats a date key without the browser time zone", () => {
+    expect(formatSeriesDate("2027-02-22", "short")).toBe("Mon 22 Feb");
+    expect(formatSeriesDate("2027-02-22", "long")).toBe("Monday 22 February 2027");
+  });
+});
+
+describe("diffSeriesSchedule", () => {
+  const before = schedule({
+    "2027-03-01": created("event-1"),
+    "2027-03-08": scheduled,
+    "2027-03-15": scheduled,
+    "2027-03-22": cancelled,
+  });
+  const input = (overrides: Partial<SeriesScheduleDiffInput>): SeriesScheduleDiffInput => ({
+    before,
+    after: before,
+    recurrenceEnabled: true,
+    sessionDurationMs: oneHourMs,
+    now,
+    ...overrides,
+  });
+
+  it("reports no changes for the same schedule when no dates are due", () => {
+    expect(diffSeriesSchedule(input({ now: new Date("2027-03-01T00:00:00Z") }))).toMatchObject({
+      added: [],
+      removed: [],
+      hasChanges: false,
+    });
+  });
+
+  it("lists added, restored, removed and cancelled dates and the sessions created immediately", () => {
+    const diff = diffSeriesSchedule(
+      input({
+        after: schedule({
+          "2027-03-01": created("event-1"),
+          "2027-03-08": cancelled,
+          "2027-03-09": scheduled,
+          "2027-03-22": scheduled,
+          "2027-04-05": scheduled,
+        }),
+      })
+    );
+
+    expect(diff.added).toEqual(["2027-03-09", "2027-03-22", "2027-04-05"]);
+    expect(diff.removed).toEqual(["2027-03-08", "2027-03-15"]);
+    expect([...diff.createdImmediately]).toEqual(["2027-03-09"]);
+    expect(diff.hasChanges).toBe(true);
+  });
+
+  it("shows no immediate creation while the series does not create sessions", () => {
+    const diff = diffSeriesSchedule(input({ after: schedule({ "2027-03-04": scheduled }), recurrenceEnabled: false }));
+
+    expect(diff.added).toEqual(["2027-03-04"]);
+    expect(diff.createdImmediately.size).toBe(0);
+  });
+
+  it("includes an ongoing session after a lead-time increase and skips ended dates", () => {
+    const after = schedule(
+      { "2027-03-02": scheduled, "2027-03-03": scheduled, "2027-03-08": scheduled, "2027-03-15": scheduled },
+      {
+        createDaysBefore: 12,
+        startTime: "09:30",
+      }
+    );
+
+    const diff = diffSeriesSchedule(input({ before: { ...after, createDaysBefore: 6, startTime: "19:00" }, after }));
+
+    expect([...diff.createdImmediately]).toEqual(["2027-03-03", "2027-03-08", "2027-03-15"]);
+    expect(diff.startTimeChanged).toBe(true);
+    expect(diff.hasChanges).toBe(true);
+  });
+
+  it("lists created dates outside the new pattern from its start date or today", () => {
+    const unchanged = schedule({
+      "2027-02-22": created("event-0"),
+      "2027-03-04": created("event-4"),
+      "2027-03-05": created("event-5"),
+    });
+    const patternChange = input({ before: unchanged, after: unchanged, patternDates: ["2027-03-03", "2027-03-10"] });
+
+    expect(diffSeriesSchedule(patternChange).createdOutsidePattern).toEqual([
+      { date: "2027-03-04", eventId: "event-4" },
+      { date: "2027-03-05", eventId: "event-5" },
+    ]);
+    expect(diffSeriesSchedule({ ...patternChange, patternFromDate: "2027-03-05" }).createdOutsidePattern).toEqual([
+      { date: "2027-03-05", eventId: "event-5" },
+    ]);
+  });
+
+  it.each<[number, number, boolean]>([
+    [99, 99, false],
+    [99, 100, true],
+    [100, 101, true],
+    [101, 100, false],
+  ])("checks the limit when the scheduled count goes from %i to %i", (beforeCount, afterCount, tooManyDates) => {
+    const dates = Array.from({ length: 101 }, (_, day) => [
+      new Date(Date.UTC(2027, 3, 1 + day)).toISOString().slice(0, 10),
+      scheduled,
+    ]);
+
+    const diff = diffSeriesSchedule(
+      input({
+        before: schedule(Object.fromEntries(dates.slice(0, beforeCount))),
+        after: schedule(Object.fromEntries(dates.slice(0, afterCount))),
+      })
+    );
+
+    expect(diff).toMatchObject({ scheduledCount: afterCount, tooManyDates });
+  });
+});
