@@ -135,6 +135,8 @@ export function RecurringHubSettings({
           await onSave(data);
         } catch (error) {
           if (!(error instanceof ConflictError)) throw error;
+          // The page explains the conflict, so restore the value without a second error.
+          rollback();
         }
       },
     });

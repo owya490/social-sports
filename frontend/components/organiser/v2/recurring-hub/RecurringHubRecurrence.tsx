@@ -272,7 +272,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             {unsaved && (
               <EventHubGhostButton disabled={saving} onClick={discard}>Discard changes</EventHubGhostButton>
             )}
-            <EventHubPrimaryButton disabled={disabled || !dirty || !validSettings} onClick={review}>
+            <EventHubPrimaryButton disabled={disabled || !unsaved || !validSettings} onClick={review}>
               Review changes
             </EventHubPrimaryButton>
           </div>

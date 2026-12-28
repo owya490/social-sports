@@ -323,14 +323,14 @@ describe("RecurringHubSettings booking control", () => {
     expect(updateTemplate).toHaveBeenNthCalledWith(2, { paused: true });
   });
 
-  it("keeps the optimistic setting and skips the generic retry on a version conflict", async () => {
+  it("restores the setting and skips the generic retry on a version conflict", async () => {
     updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed since you opened it. Refresh the page."));
     renderBookingTile().onChange(false);
     const [operation] = mockRun.mock.calls[0];
 
     await expect(runOptimisticSave(operation)).resolves.toBe(true);
-    expect(props.setPaused).toHaveBeenCalledTimes(1);
-    expect(props.setPaused).toHaveBeenCalledWith(true);
+    expect(props.setPaused).toHaveBeenNthCalledWith(1, true);
+    expect(props.setPaused).toHaveBeenNthCalledWith(2, false);
     expect(updateTemplate).toHaveBeenCalledTimes(1);
   });
 

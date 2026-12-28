@@ -8,6 +8,7 @@ type AnyElement = ReactElement<{
   children?: ReactNode;
   type?: string;
   checked?: boolean;
+  disabled?: boolean;
   schedule: { dates: Record<string, unknown> };
   onClick: () => void;
   onSubmit: (event: { preventDefault: () => void }) => void;
@@ -110,13 +111,21 @@ describe("RecurringHubRecurrence draft", () => {
     expect(Object.keys(calendar().schedule.dates)).toEqual(["2099-03-06", "2099-03-20"]);
   });
 
+  it("explains why an unapplied pattern cannot be reviewed", () => {
+    const { render, setEndDate } = mount();
+    setEndDate("2099-03-20");
+    const review = findAll(render(), EventHubPrimaryButton)[0].props;
+    expect(review.disabled).toBe(false);
+    review.onClick();
+    expect(findAll(render(), "p")[0].props.children).toBe("Apply the pattern or reset it before you review.");
+  });
+
   it("does not review until typed pattern edits are applied or reset", () => {
     const { render, apply, calendar, setEndDate } = mount();
     apply();
     setEndDate("2099-03-20");
     findAll(render(), EventHubPrimaryButton)[0].props.onClick();
 
-    expect(findAll(render(), "p")[0].props.children).toBe("Apply the pattern or reset it before you review.");
     expect(calendar().schedule.dates).toHaveProperty("2099-03-13", {
       status: RecurrenceDateStatus.SCHEDULED,
       eventId: null,

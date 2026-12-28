@@ -8,7 +8,7 @@ import {
 import { EntityRowThumbnail } from "@/components/organiser/v2/shared/EntityRowThumbnail";
 import { EntityRowStatuses } from "@/components/organiser/v2/shared/EntityRowStatuses";
 import { EventId } from "@/interfaces/EventTypes";
-import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceDateStatus, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
 import {
   getRecurrenceOverview,
@@ -37,8 +37,10 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
   const { eventData, schedule, recurrenceTemplateId } = template;
   const thumbnailSrc = eventData.thumbnail || eventData.image;
   const { status, upcoming: [next] } = getRecurrenceOverview(template, undefined, sessionStarts);
+  const dateCount = Object.values(schedule?.dates ?? {})
+    .filter(({ status }) => status !== RecurrenceDateStatus.CANCELLED).length;
   const scheduleLine = schedule
-    ? `${getRecurrencePatternLabel(schedule)} · ${Object.keys(schedule.dates).length} dates · creates ${schedule.createDaysBefore}d before`
+    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"} · creates ${schedule.createDaysBefore}d before`
     : "";
 
   return (
