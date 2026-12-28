@@ -181,6 +181,9 @@ public class RecurrenceSessionDeleteIntegrationTest {
         var before = updateTimes();
         assertEquals(ORDINARY_EVENT, delete());
         assertEquals(before, updateTimes());
+        // The organiser can write any series ID to their own list.
+        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID)).get();
+        assertRejectedWithoutWrites(AuthorizationException.class);
     }
 
     @Test
