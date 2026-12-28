@@ -14,6 +14,9 @@ import java.time.Clock;
 public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsCronEndpoint.class);
 
+    private record Summary(int created, int held, int failed, int movedToInactive) {
+    }
+
     @Override
     public void service(HttpRequest request, HttpResponse response) throws Exception {
         // Set CORS headers for all responses
@@ -40,6 +43,9 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
                 RecurrenceScheduleCronService.configuredCutoverDate()).runAll();
         response.setStatusCode(result.failedSeriesIds().isEmpty() ? 200 : 500);
         response.setContentType("application/json");
-        response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(result));
+        // This endpoint needs no sign-in, so the response must not name series or events.
+        response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(new Summary(result.createdEventIds().size(),
+                result.heldSeriesIds().size(), result.failedSeriesIds().size(),
+                result.movedToInactiveSeriesIds().size())));
     }
 }

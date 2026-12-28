@@ -145,8 +145,6 @@ public class RecurringEventsIntegrationTest {
         expectedEvent.put("registrationDeadline", timestamp("2026-08-25T08:00:00Z"));
         expectedEvent.put("nameTokens", List.of("weekly", "social"));
         expectedEvent.put("locationTokens", List.of("sydney", "park,", "alexandria", "nsw", "2015,", "australia"));
-        expectedEvent.put("recurrenceTemplateId", TEMPLATE_ID);
-        expectedEvent.put("recurrenceDate", "2026-08-25");
         expectedEvent.put("eventTicketTypes", Map.of(
                 "ga", ticketTypeMap("ga", "General Admission", 1500, 20, 8),
                 "vip", ticketTypeMap("vip", "VIP", 5000, 5, 5)));

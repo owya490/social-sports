@@ -26,7 +26,6 @@ import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
-import com.functions.events.models.RecurrenceSessionEventData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventsRepository;
@@ -359,7 +358,7 @@ public class RecurrenceScheduleCronService {
                 EventCollectionsService.getEventCollectionDocumentsContainingRecurringTemplate(seriesId, transaction);
 
         String eventId = eventIdByDate.computeIfAbsent(date.toString(), ignored -> EventIdGenerator.newEventId());
-        RecurrenceSessionEventData event = sessionEvent(eventData, schedule, date, seriesId);
+        NewEventData event = sessionEvent(eventData, schedule, date, seriesId);
         NewEventBooking booking = ReservedSlotService.bookReservedSlotsOnNewEvent(event, schedule.getReservedSlots());
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
@@ -380,12 +379,12 @@ public class RecurrenceScheduleCronService {
      * The event of a new session: a copy of the base event at the date's start, with the base event's
      * length and registration deadline offset.
      */
-    static RecurrenceSessionEventData sessionEvent(NewEventData baseEvent, RecurrenceSchedule schedule,
+    static NewEventData sessionEvent(NewEventData baseEvent, RecurrenceSchedule schedule,
             LocalDate date, String seriesId) {
-        RecurrenceSessionEventData event;
+        NewEventData event;
         try {
             event = JavaUtils.objectMapper.readValue(JavaUtils.objectMapper.writeValueAsString(baseEvent),
-                    RecurrenceSessionEventData.class);
+                    NewEventData.class);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to copy the base event of series " + seriesId, e);
         }
@@ -398,8 +397,6 @@ public class RecurrenceScheduleCronService {
         event.setStartDate(start);
         event.setEndDate(Timestamp.ofTimeMicroseconds((startMillis + duration.toMillis()) * 1000));
         event.setRegistrationDeadline(Timestamp.ofTimeMicroseconds((startMillis + deadlineMillis) * 1000));
-        event.setRecurrenceTemplateId(seriesId);
-        event.setRecurrenceDate(date.toString());
         return event;
     }
 

@@ -424,10 +424,6 @@ public class RecurringEventsService {
             Transaction transaction) throws Exception {
         String eventId = event.getId();
         Set<String> candidates = new HashSet<>();
-        if (event.get("recurrenceTemplateId") instanceof String backlink && !backlink.isBlank()
-                && !backlink.contains("/")) {
-            candidates.add(backlink);
-        }
         // The list is only a hint, so a bad value must not stop the organiser from deleting events.
         Object listed = privateUser.get("recurrenceTemplates");
         if (listed instanceof List<?> templateIds) {
@@ -442,11 +438,9 @@ public class RecurringEventsService {
             logger.warn("Ignoring a series list that is not a list on the organiser profile. eventId={}", eventId);
         }
         Map.Entry<SeriesCopy, String> match = null;
-        boolean backlinkExists = false;
         for (DocumentSnapshot candidate : RecurrenceSeriesRepository.readSessionCandidates(privateUser.getId(), candidates,
                 transaction)) {
             String id = candidate.getId();
-            backlinkExists |= id.equals(event.get("recurrenceTemplateId"));
             List<String> dates = sessionDates(candidate, eventId);
             if (dates.isEmpty()) {
                 continue;
@@ -462,10 +456,6 @@ public class RecurringEventsService {
                 throw new RecurrenceTemplateConflictException(id, "The series session is ambiguous. Contact support");
             }
             match = Map.entry(copies.get(0), dates.get(0));
-        }
-        if (match == null && backlinkExists) {
-            throw new RecurrenceTemplateConflictException(event.getString("recurrenceTemplateId"),
-                    "The series does not contain this session");
         }
         return match;
     }

@@ -42,6 +42,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.functions.events.controllers.RecurringEventsCronEndpoint;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
@@ -149,7 +150,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
-    public void createsTheSameSessionAsTheOldCronWithItsBacklinks() throws Exception {
+    public void createsTheSameSessionAsTheOldCronWithoutASeriesId() throws Exception {
         seedOrganiser();
         List<ReservedSlot> slots = List.of(new ReservedSlot(" Alice@Example.com ", " Alice ", 2),
                 new ReservedSlot("", "No Email", 1));
@@ -172,8 +173,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         String eventId = created.get(0);
         assertTrue(eventId.startsWith("event_"));
         Map<String, Object> newEvent = doc("Events/Active/Public/" + eventId);
-        assertEquals(SERIES_ID, newEvent.remove("recurrenceTemplateId"));
-        assertEquals(FIRST_DATE, newEvent.remove("recurrenceDate"));
+        assertFalse(newEvent.containsKey("recurrenceTemplateId"));
         assertEquals(doc("Events/Active/Public/" + oldEventId), newEvent);
 
         Map<String, Object> oldMetadata = doc("EventsMetadata/" + oldEventId);
@@ -236,8 +236,6 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         RecurrenceDate published = saved.getDates().get(dueDate);
         List<QueryDocumentSnapshot> sessions = db.collection("Events/Active/Public").get().get().getDocuments();
         assertEquals(1, sessions.size());
-        assertEquals(SERIES_ID, sessions.get(0).getString("recurrenceTemplateId"));
-        assertEquals(dueDate, sessions.get(0).getString("recurrenceDate"));
         assertEquals(created(sessions.get(0).getId()), published);
         assertEquals(Long.valueOf(3L), saved.getVersion());
         assertEquals(saved.getVersion(), response.version());
@@ -284,17 +282,17 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
-    public void cronEndpointReturns500ForFailuresAnd200ForHoldsWithIdsOnly() throws Exception {
+    public void cronEndpointReturns500ForFailuresAnd200ForHoldsWithCountsOnly() throws Exception {
         RecurrenceTemplate template = legacyTemplate(eventData(false), List.of());
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false, template);
 
-        assertEquals(new RunResult(List.of(), List.of(), List.of(SERIES_ID), List.of()), runEndpoint(500));
+        assertEquals(summary(0, 1), runEndpoint(500));
 
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, false, false, template);
-        assertEquals(new RunResult(List.of(), List.of(SERIES_ID), List.of(), List.of()), runEndpoint(200));
+        assertEquals(summary(1, 0), runEndpoint(200));
     }
 
-    private static RunResult runEndpoint(int status) throws Exception {
+    private static JsonNode runEndpoint(int status) throws Exception {
         var request = mock(HttpRequest.class);
         var response = mock(HttpResponse.class);
         var body = new StringWriter();
@@ -306,9 +304,13 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         }
         verify(response).setStatusCode(status);
         writer.flush();
-        var json = JavaUtils.objectMapper.readTree(body.toString());
-        assertEquals(4, json.size());
-        return JavaUtils.objectMapper.treeToValue(json, RunResult.class);
+        return JavaUtils.objectMapper.readTree(body.toString());
+    }
+
+    private static JsonNode summary(int held, int failed) throws Exception {
+        return JavaUtils.objectMapper.readTree("""
+                {"created": 0, "held": %d, "failed": %d, "movedToInactive": 0}
+                """.formatted(held, failed));
     }
 
     @Test
