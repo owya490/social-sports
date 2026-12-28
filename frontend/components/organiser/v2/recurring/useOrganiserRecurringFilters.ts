@@ -38,7 +38,7 @@ export function filterAndSortRecurringTemplates(
   const list = filterTemplatesBySearch(templates, search).filter((template) => {
     const { status, upcoming, latest } = getRecurrenceOverview(template, now, sessionStarts);
     sortDates.set(template, (timeSegment === "past" ? latest : upcoming[0])?.getTime());
-    if (timeSegment === "upcoming") return status === "Active" || status === "Paused";
+    if (timeSegment === "upcoming") return status !== "Updating" && status !== "Ended";
     if (timeSegment === "past") return status === "Ended";
     return true;
   });

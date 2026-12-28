@@ -143,6 +143,15 @@ describe("Organiser event row status", () => {
     expect(unconverted.match(actionButton)?.[0]).toContain(' disabled=""');
 
     const convertedMarkup = renderToStaticMarkup(<RecurringHubHeader {...props} template={converted} />);
+    const remote = {
+      ...converted,
+      schedule: {
+        ...converted.schedule,
+        timeZone: "Pacific/Kiritimati",
+        dates: { "2099-03-06": { status: RecurrenceDateStatus.SCHEDULED } },
+      },
+    };
+    expect(renderToStaticMarkup(<RecurringHubHeader {...props} template={remote} />)).toContain("Next Fri 7:00 pm");
     expect(convertedMarkup).toMatch(actionButton);
     expect(convertedMarkup.match(actionButton)?.[0]).not.toContain(' disabled=""');
   });

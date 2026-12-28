@@ -15,6 +15,7 @@ import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHu
 import { runOptimisticSave, SettingsAutosaveOperation } from "../event-hub/useSettingsAutosave";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { RecurringTemplateDeleteButton } from "./RecurringTemplateDeleteButton";
+import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
 import { RecurringHubSettings } from "./RecurringHubSettings";
 
 let mockStripeReady = true;
@@ -34,7 +35,7 @@ jest.mock("@/components/organiser/OrganiserBreadcrumbs", () => ({ OrganiserBread
 jest.mock("./RecurringTemplateDeleteButton", () => ({ RecurringTemplateDeleteButton: jest.fn(() => null) }));
 jest.mock("./RecurringHubNav", () => ({ RecurringHubNav: () => null }));
 jest.mock("./RecurringHubPastEvents", () => ({ RecurringHubPastEvents: () => null }));
-jest.mock("./RecurringHubRecurrence", () => ({ RecurringHubRecurrence: () => null }));
+jest.mock("./RecurringHubRecurrence", () => ({ RecurringHubRecurrence: jest.fn(() => null) }));
 jest.mock("@/observability/logger", () => ({ Logger: jest.fn(() => ({ warn: jest.fn() })) }));
 jest.mock("@/services/src/organiser/organiserEventsService", () => ({
   bustOrganiserEventsCache: jest.fn(),
@@ -224,6 +225,12 @@ describe("Recurring series saves", () => {
     await expect(updateData!(eventId, { name: "Updated series" })).rejects.toThrow(shown);
 
     expect(setState).toHaveBeenCalledWith(shown);
+  });
+
+  it("keeps the schedule draft mounted on other tabs", () => {
+    const { markup } = renderSeries();
+    expect(RecurringHubRecurrence).toHaveBeenCalled();
+    expect(markup).toContain('<div hidden="">');
   });
 
   it("disables template deletion until the organiser refreshes the stale page", () => {

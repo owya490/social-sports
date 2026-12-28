@@ -56,6 +56,7 @@ describe("recurrence schedule readers", () => {
       startDate: Timestamp.fromDate(new Date("2026-09-21T09:00:00Z")),
       endDate: Timestamp.fromDate(new Date("2026-09-21T11:00:00Z")),
       registrationDeadline: Timestamp.fromMillis(now),
+      isActive: true,
     },
     recurrenceData: { ...EMPTY_RECURRENCE_TEMPLATE.recurrenceData, recurrenceEnabled: true },
   };
@@ -70,6 +71,20 @@ describe("recurrence schedule readers", () => {
 
   it("shows Updating and no dates for an unconverted series", () => {
     expect(getRecurrenceOverview(template, now)).toEqual({ status: "Updating", upcoming: [] });
+  });
+
+  it("does not call a deactivated series paused", () => {
+    const published = {
+      ...template,
+      eventData: { ...template.eventData, isActive: false },
+      recurrenceData: { ...template.recurrenceData, recurrenceEnabled: false },
+      schedule: {
+        ...schedule,
+        dates: { "2026-09-28": { status: RecurrenceDateStatus.CREATED, eventId: "event-1" as EventId } },
+      },
+    };
+
+    expect(getRecurrenceOverview(published, now).status).toBe("All sessions created");
   });
 
   it("keeps the series active after registration closes until the last scheduled session ends", () => {

@@ -182,7 +182,7 @@ export function getRecurrenceOverview(
   template: RecurrenceTemplate,
   now = Date.now(),
   sessionStarts?: ReadonlyMap<EventId, Date>
-): { status: "Updating" | "Ended" | "Active" | "Paused"; upcoming: Date[]; latest?: Date } {
+): { status: "Updating" | "Ended" | "All sessions created" | "Active" | "Paused"; upcoming: Date[]; latest?: Date } {
   const { schedule, eventData } = template;
   if (!schedule) return { status: "Updating", upcoming: [] };
 
@@ -202,7 +202,10 @@ export function getRecurrenceOverview(
     }
   }
   upcoming.sort((a, b) => a.getTime() - b.getTime());
-  const status = !hasAvailableDate ? "Ended" : template.recurrenceData.recurrenceEnabled ? "Active" : "Paused";
+  // The backend deactivates a series, and turns creation off, when no date is left to create.
+  const status = !hasAvailableDate ? "Ended"
+    : !eventData.isActive ? "All sessions created"
+    : template.recurrenceData.recurrenceEnabled ? "Active" : "Paused";
   return { status, upcoming, latest };
 }
 

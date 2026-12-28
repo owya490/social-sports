@@ -298,16 +298,19 @@ export default function OrganiserRecurringHubV2Page() {
           <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
         )}
 
-        {section === "Recurrence" && template && schedule && (
-          <RecurringHubRecurrence
-            key={`${recurrenceTemplateId}-${schedule.version}`}
-            template={{ ...template, schedule }}
-            sessions={sessions}
-            sessionStarts={sessionStarts}
-            capacity={reservedSlotLimit(eventData.eventTicketTypes)}
-            readOnly={readOnly}
-            onSave={save}
-          />
+        {template && schedule && (
+          // Stays mounted so that a tab change keeps unsaved edits. A new version starts a new draft.
+          <div hidden={section !== "Recurrence"}>
+            <RecurringHubRecurrence
+              key={`${recurrenceTemplateId}-${schedule.version}`}
+              template={{ ...template, schedule }}
+              sessions={sessions}
+              sessionStarts={sessionStarts}
+              capacity={reservedSlotLimit(eventData.eventTicketTypes)}
+              readOnly={readOnly}
+              onSave={save}
+            />
+          </div>
         )}
 
         {section === "Settings" && (

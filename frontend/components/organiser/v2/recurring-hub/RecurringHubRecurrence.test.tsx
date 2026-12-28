@@ -1,0 +1,91 @@
+import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } from "react";
+import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
+import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
+import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
+import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+
+type AnyElement = ReactElement<Record<string, any>>;
+
+function findAll(node: ReactNode, type: unknown): AnyElement[] {
+  return Children.toArray(node).flatMap((child) => {
+    if (!isValidElement(child)) return [];
+    const element = child as AnyElement;
+    return [...(element.type === type ? [element] : []), ...findAll(element.props.children, type)];
+  });
+}
+
+describe("RecurringHubRecurrence draft", () => {
+  const pattern = { frequency: Frequency.WEEKLY, startDate: "2099-03-06", endDate: "2099-03-13" };
+  const props: ComponentProps<typeof RecurringHubRecurrence> = {
+    template: {
+      ...EMPTY_RECURRENCE_TEMPLATE,
+      schedule: {
+        dates: {},
+        startTime: "19:00",
+        timeZone: "Australia/Sydney",
+        createDaysBefore: 1,
+        reservedSlots: [],
+        version: 1,
+        lastPattern: pattern,
+      },
+    },
+    sessions: [],
+    sessionStarts: new Map(),
+    capacity: 10,
+    readOnly: false,
+    onSave: jest.fn(),
+  };
+
+  // Calls the component as a function, with state that lasts between calls.
+  function mount() {
+    const state: unknown[] = [];
+    let index = 0;
+    jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useState")
+      .mockImplementation((initial?: unknown) => {
+        const slot = index++;
+        if (!(slot in state)) state[slot] = typeof initial === "function" ? initial() : initial;
+        return [state[slot], (next: unknown) => {
+          state[slot] = typeof next === "function" ? next(state[slot]) : next;
+        }];
+      });
+    const render = () => {
+      index = 0;
+      return RecurringHubRecurrence(props);
+    };
+    return {
+      render,
+      apply: () => findAll(render(), "form")[0].props.onSubmit({ preventDefault: () => {} }),
+      calendar: () => findAll(render(), SeriesScheduleCalendar)[0].props,
+      setEndDate: (value: string) =>
+        findAll(render(), "input").filter((input) => input.props.type === "date")[1].props.onChange({ target: { value } }),
+    };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("leaves out a removed new date when the pattern is applied again", () => {
+    const { apply, calendar, setEndDate } = mount();
+    apply();
+    calendar().onCancelDate("2099-03-13");
+    setEndDate("2099-03-20");
+    apply();
+
+    expect(Object.keys(calendar().schedule.dates)).toEqual(["2099-03-06", "2099-03-20"]);
+  });
+
+  it("does not review until typed pattern edits are applied or reset", () => {
+    const { render, apply, calendar, setEndDate } = mount();
+    apply();
+    setEndDate("2099-03-20");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+
+    expect(findAll(render(), "p")[0].props.children).toBe("Apply the pattern or reset it before you review.");
+    expect(calendar().schedule.dates).toHaveProperty("2099-03-13", {
+      status: RecurrenceDateStatus.SCHEDULED,
+      eventId: null,
+    });
+
+    findAll(render(), EventHubGhostButton)[1].props.onClick();
+    expect(findAll(render(), EventHubGhostButton)).toHaveLength(1);
+  });
+});

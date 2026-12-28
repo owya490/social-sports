@@ -25,6 +25,7 @@ const STATUS_STYLES = {
   Ended: "bg-surface-muted border border-border",
   Active: "bg-foreground",
   Paused: "bg-foreground-secondary",
+  "All sessions created": "bg-foreground-secondary",
 };
 
 type RecurringTemplateRowProps = {

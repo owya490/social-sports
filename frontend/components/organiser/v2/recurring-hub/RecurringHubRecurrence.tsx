@@ -34,11 +34,13 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const [draft, setDraft] = useState(schedule);
-  const [pattern, setPattern] = useState<RecurrencePattern>(schedule.lastPattern ?? {
+  const [initialPattern] = useState<RecurrencePattern>(schedule.lastPattern ?? {
     frequency: recurrenceData.frequency,
     startDate: today,
     endDate: today,
   });
+  const [pattern, setPattern] = useState(initialPattern);
+  const [removedDates, setRemovedDates] = useState<string[]>([]);
   const [appliedPattern, setAppliedPattern] = useState<{ dates: string[]; startTime: string }>();
   const [generationOverride, setGenerationOverride] = useState<boolean>();
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -58,6 +60,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     scheduledDates.some((date) => schedule.dates[date]?.status !== RecurrenceDateStatus.SCHEDULED);
   const recurrenceEnabled = generationOverride ?? (recurrenceData.recurrenceEnabled || extendsInactiveSeries);
   const dirty = draft !== schedule || recurrenceEnabled !== recurrenceData.recurrenceEnabled;
+  const appliedFields = draft.lastPattern ?? initialPattern;
+  const patternEdited = pattern.frequency !== appliedFields.frequency ||
+    pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;
 
   const canSchedule = (date: string) => {
     const start = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
@@ -74,7 +79,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       const dates = generatePatternDates(pattern, { fromDate: today });
       const eligibleDates = dates.filter((date) => {
         if (schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) return true;
-        return canSchedule(date);
+        return !removedDates.includes(date) && canSchedule(date);
       });
       setDraft({
         ...draft,
@@ -90,6 +95,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   }
 
   function changeDate(date: string, status: RecurrenceDateStatus) {
+    // A new date leaves the draft when removed, so the next pattern must be told to skip it.
+    if (status === RecurrenceDateStatus.CANCELLED && !schedule.dates[date]) {
+      setRemovedDates((current) => [...current, date]);
+    }
     setDraft((current) => {
       const dates = { ...current.dates };
       if (status === RecurrenceDateStatus.CANCELLED && !schedule.dates[date]) {
@@ -135,6 +144,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     Number.isInteger(draft.createDaysBefore) && draft.createDaysBefore >= 0 && draft.createDaysBefore <= 365;
 
   function review() {
+    if (patternEdited) {
+      setError("Apply the pattern or reset it before you review.");
+      return;
+    }
     if (appliedPattern && appliedPattern.startTime !== draft.startTime) {
       setError("Apply the pattern again after changing the start time.");
       return;
@@ -190,7 +203,17 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
                 <input type="date" required value={pattern.endDate} className={fieldClass}
                   onChange={(event) => setPattern({ ...pattern, endDate: event.target.value })} />
               </label>
-              <div><EventHubGhostButton type="submit" disabled={!validSettings}>Apply pattern</EventHubGhostButton></div>
+              <div className="flex gap-2">
+                <EventHubGhostButton type="submit" disabled={!validSettings}>Apply pattern</EventHubGhostButton>
+                {patternEdited && (
+                  <EventHubGhostButton onClick={() => {
+                    setPattern(appliedFields);
+                    setError("");
+                  }}>
+                    Reset pattern
+                  </EventHubGhostButton>
+                )}
+              </div>
             </fieldset>
           </form>
           <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">

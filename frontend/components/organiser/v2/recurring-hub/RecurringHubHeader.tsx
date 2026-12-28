@@ -16,9 +16,9 @@ import Skeleton from "react-loading-skeleton";
  * THESIS: Series identity in header meta; Template chip replaces Event page.
  */
 
-function nextOccurrenceLabel(date: Date): string {
-  const weekday = date.toLocaleString("en-AU", { weekday: "short" });
-  const time = date.toLocaleString("en-AU", { hour: "numeric", minute: "2-digit" });
+function nextOccurrenceLabel(date: Date, timeZone?: string): string {
+  const weekday = date.toLocaleString("en-AU", { weekday: "short", timeZone });
+  const time = date.toLocaleString("en-AU", { hour: "numeric", minute: "2-digit", timeZone });
   return `Next ${weekday} ${time}`;
 }
 
@@ -42,7 +42,7 @@ export function RecurringHubHeader({
   const next = template && getRecurrenceOverview(template, undefined, sessionStarts).upcoming[0];
   const meta = [
     schedule ? getRecurrencePatternLabel(schedule) : "Updating",
-    next && nextOccurrenceLabel(next),
+    next && nextOccurrenceLabel(next, schedule?.timeZone),
     template?.eventData.location,
   ].filter(Boolean).join(" · ");
   useOrganiserBreadcrumbTitle(loading ? null : name);
