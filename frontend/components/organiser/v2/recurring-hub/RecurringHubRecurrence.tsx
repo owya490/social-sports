@@ -72,14 +72,15 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
 
   useEffect(() => {
-    if (!unsaved) return;
+    // A read-only page offers only Refresh, so there is nothing left to keep.
+    if (!unsaved || readOnly) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [unsaved]);
+  }, [unsaved, readOnly]);
 
   function discard() {
     setDraft(schedule);

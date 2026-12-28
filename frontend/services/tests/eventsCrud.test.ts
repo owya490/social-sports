@@ -134,8 +134,8 @@ describe("archiveAndDeleteEvent", () => {
     expect(executeGlobalAppControllerFunction).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the browser batch for a session whose series was deleted", async () => {
-    mockDocuments({ [eventPath]: { ...eventData, recurrenceTemplateId: "removed-series" }, [organiserPath]: {} });
+  it("uses the login email and leaves the public list alone when the event is not on it", async () => {
+    mockDocuments({ [eventPath]: eventData, [organiserPath]: {} });
     (getPublicUserById as jest.Mock).mockResolvedValue({
       publicUpcomingOrganiserEvents: ["event-2"],
     } as unknown as PublicUserData);

@@ -39,7 +39,9 @@ describe("RecurringHubPastEvents", () => {
   it("lists created and cancelled dates and links only to created sessions", () => {
     const markup = renderToStaticMarkup(<RecurringHubPastEvents schedule={schedule} />);
 
-    expect(markup).toContain('href="/organiser/v2/event/event-1"');
+    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1"[^>]*>/g)!;
+    expect(sessionLinks).toHaveLength(2);
+    expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
     expect(markup).toContain("22 March 2027");
     expect(markup).toContain(">Cancelled<");
     expect(markup).toContain(">Session deleted<");

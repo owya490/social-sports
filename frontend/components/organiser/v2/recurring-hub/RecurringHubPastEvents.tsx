@@ -54,6 +54,8 @@ export function RecurringHubPastEvents({ schedule, sessionStarts }: {
                   <div className="flex items-center gap-2 pl-12 sm:pl-0">
                     <Link
                       href={`/organiser/v2/event/${eventId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground font-sans hover:bg-surface-hover transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     >
                       Organiser

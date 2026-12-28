@@ -1,4 +1,4 @@
-import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } from "react";
+import { Children, ComponentProps, EffectCallback, isValidElement, ReactElement, ReactNode } from "react";
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
@@ -59,8 +59,17 @@ describe("RecurringHubRecurrence draft", () => {
 
   // Calls the component as a function, with state that lasts between calls.
   function mount(overrides: Partial<typeof props> = {}) {
+    // As React does: an effect runs again only when its inputs change, after its cleanup.
+    const effects: { deps: string; cleanup: ReturnType<EffectCallback> }[] = [];
+    let effectIndex = 0;
     jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useEffect")
-      .mockImplementation((effect) => void effect());
+      .mockImplementation((effect, deps) => {
+        const slot = effectIndex++;
+        const key = JSON.stringify(deps);
+        if (effects[slot]?.deps === key) return;
+        effects[slot]?.cleanup?.();
+        effects[slot] = { deps: key, cleanup: effect() };
+      });
     const state: unknown[] = [];
     let index = 0;
     jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useState")
@@ -73,6 +82,7 @@ describe("RecurringHubRecurrence draft", () => {
       });
     const render = () => {
       index = 0;
+      effectIndex = 0;
       return RecurringHubRecurrence({ ...props, ...overrides });
     };
     return {
@@ -85,9 +95,11 @@ describe("RecurringHubRecurrence draft", () => {
   }
 
   const addListener = jest.fn();
+  const removeListener = jest.fn();
   beforeEach(() => {
     addListener.mockClear();
-    Object.assign(global, { window: { addEventListener: addListener, removeEventListener: jest.fn() } });
+    removeListener.mockClear();
+    Object.assign(global, { window: { addEventListener: addListener, removeEventListener: removeListener } });
   });
   afterEach(() => {
     jest.restoreAllMocks();
@@ -153,6 +165,22 @@ describe("RecurringHubRecurrence draft", () => {
     setEndDate("2099-03-20");
     render();
     expect(addListener).toHaveBeenCalledWith("beforeunload", expect.any(Function));
+    const handler = addListener.mock.calls[0][1];
+    const event = { preventDefault: jest.fn() };
+    handler(event);
+    expect(event.preventDefault).toHaveBeenCalled();
+
+    findAll(render(), EventHubGhostButton)
+      .find((button) => button.props.children === "Discard changes")!.props.onClick();
+    render();
+    expect(removeListener).toHaveBeenCalledWith("beforeunload", handler);
+  });
+
+  it("does not warn when the page is read-only", () => {
+    const { render, setEndDate } = mount({ readOnly: true });
+    setEndDate("2099-03-20");
+    render();
+    expect(addListener).not.toHaveBeenCalled();
   });
 
   it("explains why an unapplied pattern cannot be reviewed", () => {
