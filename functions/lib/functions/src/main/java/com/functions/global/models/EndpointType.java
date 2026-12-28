@@ -8,8 +8,10 @@ import com.functions.attendee.models.requests.SetAttendeeTicketsRequest;
 import com.functions.attendee.models.responses.AddAttendeeResponse;
 import com.functions.attendee.models.responses.GetEventAttendeeNamesResponse;
 import com.functions.attendee.models.responses.SetAttendeeTicketsResponse;
+import com.functions.events.models.CustomEventLink;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.requests.GetEventByIdRequest;
+import com.functions.events.models.responses.DeleteRecurrenceSessionResponse;
 import com.functions.events.models.requests.UpdateEventTicketTypeRequest;
 import com.functions.events.models.requests.GetPartnerEventCollectionRequest;
 import com.functions.events.models.requests.GetPartnerEventRequest;
@@ -96,6 +98,8 @@ public enum EndpointType {
             AuthLevel.AUTHENTICATED),
     DELETE_RECURRENCE_TEMPLATE(DeleteRecurrenceTemplateRequest.class, DeleteRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),
+    DELETE_RECURRENCE_SESSION(GetEventByIdRequest.class, DeleteRecurrenceSessionResponse.class, AuthLevel.AUTHENTICATED),
+    SAVE_RECURRENCE_CUSTOM_LINK(CustomEventLink.class, CustomEventLink.class, AuthLevel.AUTHENTICATED),
     INIT_FULFILMENT_SESSION(InitCheckoutFulfilmentSessionRequest.class, InitCheckoutFulfilmentSessionResponse.class,
             AuthLevel.PUBLIC),
     INIT_PARTNER_FULFILMENT_SESSION(InitPartnerFulfilmentSessionRequest.class,
