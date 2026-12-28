@@ -1,15 +1,29 @@
 import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
 import { dateYmdInLocalToDate } from "@/services/src/datetimeUtils";
 import { RecurringEventsFrequencyMetadata } from "@/services/src/recurringEvents/recurringEventsConstants";
-import { calculateRecurrenceDates } from "@/services/src/recurringEvents/recurringEventsService";
+import {
+  generatePatternDates,
+  newSeriesPattern,
+} from "@/services/src/recurringEvents/recurrenceDates";
 import { Radio, Switch } from "@mantine/core";
 import { Option, Select } from "@material-tailwind/react";
 import { Timestamp } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
 import "./form.css";
 
 export const MAX_RECURRENCE_AMOUNT = 99;
+
+// A date input gives an empty string or a five-digit year while the organiser types.
+function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): Timestamp[] {
+  try {
+    return generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount))
+      .slice(1)
+      .map((date) => Timestamp.fromDate(dateYmdInLocalToDate(date)));
+  } catch {
+    return [];
+  }
+}
 
 interface RecurringEventsFormProps {
   startDate: string;
@@ -25,13 +39,8 @@ export const RecurringEventsForm = ({
   setRecurrenceData,
   hideEnableSwitch = false,
 }: RecurringEventsFormProps) => {
-  const [recurrenceDates, setRecurrenceDates] = useState<Timestamp[]>([]);
-
-  useEffect(() => {
-    const timestamp = Timestamp.fromDate(dateYmdInLocalToDate(startDate));
-    const futureRecurrences: Timestamp[] = calculateRecurrenceDates(newRecurrenceData, timestamp);
-    setRecurrenceDates(futureRecurrences);
-  }, [startDate, newRecurrenceData.frequency, newRecurrenceData.recurrenceAmount]);
+  const { frequency, recurrenceAmount } = newRecurrenceData;
+  const recurrenceDates = previewDates(frequency, startDate, recurrenceAmount);
 
   useEffect(() => {
     const maxCreateDaysBefore =
