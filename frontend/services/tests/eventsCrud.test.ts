@@ -4,13 +4,14 @@ import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { EndpointType } from "@/interfaces/FunctionsTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { archiveAndDeleteEvent, updateEventTicketType, updateTicketTypeForm } from "@/services/src/events/eventsService";
+import { auth } from "@/services/src/firebase";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
 import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
 import { sendEmailOnDeleteEventV2 } from "@/services/src/loops/loopsService";
 import { getPublicUserById } from "@/services/src/users/usersService";
 import { DocumentData, DocumentReference, getDocFromServer, writeBatch } from "firebase/firestore";
 
-jest.mock("@/services/src/firebase", () => ({ db: {} }));
+jest.mock("@/services/src/firebase", () => ({ db: {}, auth: { currentUser: {} } }));
 jest.mock("@/observability/logger", () => ({
   Logger: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
 }));
@@ -185,6 +186,20 @@ describe("archiveAndDeleteEvent", () => {
       expect(findEventDocRef).not.toHaveBeenCalled();
       expect(writeBatch).not.toHaveBeenCalled();
       expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["auth/user-token-expired", "auth/network-request-failed", "no user"])(
+    "asks for a new sign-in only when the login is the problem: %s",
+    async (failure) => {
+      const login = auth as unknown as { currentUser: object | null };
+      if (failure === "no user") login.currentUser = null;
+      jest.mocked(executeGlobalAppControllerFunction).mockRejectedValue(Object.assign(new Error(), { code: failure }));
+      await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow(
+        failure === "auth/network-request-failed" ? "Try again." : "Sign in again to delete this event."
+      );
+      expect(writeBatch).not.toHaveBeenCalled();
+      login.currentUser = {};
     }
   );
 

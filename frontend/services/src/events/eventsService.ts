@@ -34,7 +34,7 @@ import { CollectionPaths, EventPrivacy, EventStatus, LocalStorageKeys, USER_EVEN
 
 import { EmptyPublicUserData, PrivateUserData, PublicUserData, UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
-import { db } from "../firebase";
+import { auth, db } from "../firebase";
 import { FIREBASE_FUNCTIONS_CREATE_EVENT, getFirebaseFunctionByName } from "../firebaseFunctionsService";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
 import { sendEmailOnDeleteEventV2 } from "../loops/loopsService";
@@ -285,7 +285,12 @@ export async function archiveAndDeleteEvent(
     }
   } catch (error) {
     eventServiceLogger.error(`Could not confirm deletion for event ${eventId}: ${error}`);
-    if (error instanceof AuthenticationError) throw new EventDeleteError("Sign in again to delete this event.");
+    // getIdToken rejects with auth/* when the login has expired. A retry cannot fix that.
+    const code = String((error as { code?: unknown } | null)?.code);
+    const loginExpired = !auth.currentUser || (code.startsWith("auth/") && code !== "auth/network-request-failed");
+    if (loginExpired || error instanceof AuthenticationError) {
+      throw new EventDeleteError("Sign in again to delete this event.");
+    }
     if (error instanceof AuthorizationError) throw new EventDeleteError("Only the organiser can delete this event.");
     if (error instanceof NotFoundError) throw new EventDeleteError("Event not found. Refresh the page.");
     if (error instanceof ConflictError) throw new EventDeleteError("The event data is inconsistent. Contact support.");
