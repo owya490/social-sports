@@ -12,7 +12,6 @@ import {
 import { Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
-  calculateRecurrenceEnded,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
   getRecurrenceOverview,
@@ -37,15 +36,6 @@ const executeGac = executeGlobalAppControllerFunction as jest.MockedFunction<
   typeof executeGlobalAppControllerFunction
 >;
 const findTemplate = findRecurrenceTemplateDoc as jest.MockedFunction<typeof findRecurrenceTemplateDoc>;
-
-describe("calculateRecurrenceEnded", () => {
-  it("treats an active series with no recurrences as ended", () => {
-    expect(calculateRecurrenceEnded({
-      ...EMPTY_RECURRENCE_TEMPLATE,
-      eventData: { ...EMPTY_RECURRENCE_TEMPLATE.eventData, isActive: true },
-    })).toBe(true);
-  });
-});
 
 describe("recurrence schedule readers", () => {
   const now = Date.parse("2026-09-21T08:00:00Z");

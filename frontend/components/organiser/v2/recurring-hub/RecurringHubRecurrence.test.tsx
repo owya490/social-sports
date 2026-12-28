@@ -11,6 +11,9 @@ type AnyElement = ReactElement<{
   checked?: boolean;
   tabIndex?: number;
   onBack: () => void;
+  onConfirm: () => void;
+  onUndoCancelDate: (date: string) => void;
+  after: { dates: Record<string, { status: string }> };
   disabled?: boolean;
   schedule: { dates: Record<string, unknown> };
   onClick: () => void;
@@ -55,7 +58,7 @@ describe("RecurringHubRecurrence draft", () => {
   };
 
   // Calls the component as a function, with state that lasts between calls.
-  function mount() {
+  function mount(overrides: Partial<typeof props> = {}) {
     jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useEffect")
       .mockImplementation((effect) => void effect());
     const state: unknown[] = [];
@@ -70,7 +73,7 @@ describe("RecurringHubRecurrence draft", () => {
       });
     const render = () => {
       index = 0;
-      return RecurringHubRecurrence(props);
+      return RecurringHubRecurrence({ ...props, ...overrides });
     };
     return {
       render,
@@ -175,5 +178,47 @@ describe("RecurringHubRecurrence draft", () => {
     findAll(render(), EventHubGhostButton)[1].props.onClick();
     expect(findAll(render(), EventHubGhostButton).map((button) => button.props.children))
       .not.toContain("Reset pattern");
+  });
+
+  it("sends the changed dates and keeps the draft and review after a refused save", async () => {
+    const onSave = jest.fn().mockRejectedValue(new Error("offline"));
+    const { SCHEDULED, CANCELLED } = RecurrenceDateStatus;
+    const { render, apply, calendar } = mount({
+      onSave,
+      template: {
+        ...props.template,
+        schedule: {
+          ...props.template.schedule,
+          version: 4,
+          dates: {
+            "2099-03-06": { status: SCHEDULED, eventId: null },
+            "2099-03-13": { status: CANCELLED, eventId: null },
+          },
+        },
+      },
+    });
+    const review = () => findAll(render(), SeriesSaveDiff)[0].props;
+    const save = async () => {
+      findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+      review().onConfirm();
+      await new Promise(setImmediate);
+    };
+
+    calendar().onCancelDate("2099-03-06");
+    calendar().onUndoCancelDate("2099-03-13");
+    await save();
+
+    expect(onSave).toHaveBeenLastCalledWith(4, expect.objectContaining({
+      scheduledDates: undefined,
+      cancelDates: ["2099-03-06"],
+      restoreDates: ["2099-03-13"],
+    }));
+    expect(review().after.dates["2099-03-06"].status).toBe(CANCELLED);
+
+    review().onBack();
+    apply();
+    await save();
+
+    expect(onSave).toHaveBeenLastCalledWith(4, expect.objectContaining({ scheduledDates: ["2099-03-13"] }));
   });
 });

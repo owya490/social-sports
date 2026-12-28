@@ -163,20 +163,6 @@ export async function deleteRecurrenceTemplate(
   return response.recurrenceTemplateId;
 }
 
-export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate) {
-  if (recurrenceTemplate.recurrenceData.allRecurrences.length === 0) {
-    return true;
-  }
-  const lastRecurrence =
-    recurrenceTemplate.recurrenceData.allRecurrences[recurrenceTemplate.recurrenceData.allRecurrences.length - 1];
-  const lastRecurrenceKey = lastRecurrence.toString();
-  const lastPastRecurrenceCreated = recurrenceTemplate.recurrenceData.pastRecurrences[lastRecurrenceKey] !== undefined;
-
-  const todaysDate = Date.now();
-  const pastLastRecurrence = todaysDate > lastRecurrence.toMillis();
-
-  return lastPastRecurrenceCreated || pastLastRecurrence || !recurrenceTemplate.eventData.isActive;
-}
 
 export function getRecurrenceOverview(
   template: RecurrenceTemplate,
