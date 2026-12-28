@@ -8,10 +8,12 @@ jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock("@/observability/logger", () => ({ Logger: jest.fn(() => ({ error: jest.fn() })) }));
 jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({ deleteRecurrenceTemplate: jest.fn() }));
 
-function buttons(node: ReactNode): ReactElement<Record<string, any>>[] {
+type ButtonElement = ReactElement<{ children?: ReactNode; onClick: () => void }>;
+
+function buttons(node: ReactNode): ButtonElement[] {
   return Children.toArray(node).flatMap((child) => {
     if (!isValidElement(child)) return [];
-    const element = child as ReactElement<Record<string, any>>;
+    const element = child as ButtonElement;
     return [...(element.type === "button" ? [element] : []), ...buttons(element.props.children)];
   });
 }

@@ -4,7 +4,15 @@ import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/in
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 
-type AnyElement = ReactElement<Record<string, any>>;
+type AnyElement = ReactElement<{
+  children?: ReactNode;
+  type?: string;
+  schedule: { dates: Record<string, unknown> };
+  onClick: () => void;
+  onSubmit: (event: { preventDefault: () => void }) => void;
+  onChange: (event: { target: { value: string } }) => void;
+  onCancelDate: (date: string) => void;
+}>;
 
 function findAll(node: ReactNode, type: unknown): AnyElement[] {
   return Children.toArray(node).flatMap((child) => {
