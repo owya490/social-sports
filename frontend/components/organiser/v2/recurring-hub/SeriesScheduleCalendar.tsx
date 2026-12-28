@@ -99,6 +99,12 @@ function DateRow({
 }) {
   const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
+  // Cancel and undo share one button element, so that keyboard focus stays on it.
+  const toggle = entry.kind === "scheduled" && onCancelDate
+    ? { label: "Cancel date", ariaLabel: `Cancel ${longDate}`, onClick: () => onCancelDate(entry.date) }
+    : entry.canUndoCancel && onUndoCancelDate
+      ? { label: "Undo cancel", ariaLabel: `Undo cancel for ${longDate}`, onClick: () => onUndoCancelDate(entry.date) }
+      : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
       <div className="min-w-0 flex-1 break-words">
@@ -123,20 +129,7 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {entry.kind === "scheduled" && onCancelDate ? (
-            <SeriesDateActionButton
-              label="Cancel date"
-              ariaLabel={`Cancel ${longDate}`}
-              onClick={() => onCancelDate(entry.date)}
-            />
-          ) : null}
-          {entry.canUndoCancel && onUndoCancelDate ? (
-            <SeriesDateActionButton
-              label="Undo cancel"
-              ariaLabel={`Undo cancel for ${longDate}`}
-              onClick={() => onUndoCancelDate(entry.date)}
-            />
-          ) : null}
+          {toggle ? <SeriesDateActionButton {...toggle} /> : null}
           {sessionId && onDeleteSession ? (
             <SeriesDateActionButton
               label="Delete session"

@@ -20,6 +20,9 @@ import { SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
+// Review and back remove the focused button. A stable function runs only when a view mounts.
+const focusView = (view: HTMLDivElement | null) => view?.focus();
+
 type Props = {
   template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
   sessions: SeriesSession[];
@@ -179,25 +182,27 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     <EventHubStage className="space-y-6">
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {preview ? (
-        <SeriesSaveDiff
-          before={schedule}
-          after={draft}
-          patternDates={appliedPattern?.dates}
-          sessionStarts={sessionStarts}
-          recurrenceEnabled={recurrenceEnabled}
-          seriesActive={eventData.isActive}
-          sessionDurationMs={sessionDurationMs}
-          registrationDeadlineBeforeStartMs={deadlineOffset}
-          now={now}
-          paused={eventData.paused}
-          acceptsBookings={eventData.paymentsActive}
-          saving={saving}
-          readOnly={readOnly}
-          onBack={() => setPreview(false)}
-          onConfirm={() => void save()}
-        />
+        <div key="review" ref={focusView} tabIndex={-1} role="group" aria-label="Review changes" className="outline-none">
+          <SeriesSaveDiff
+            before={schedule}
+            after={draft}
+            patternDates={appliedPattern?.dates}
+            sessionStarts={sessionStarts}
+            recurrenceEnabled={recurrenceEnabled}
+            seriesActive={eventData.isActive}
+            sessionDurationMs={sessionDurationMs}
+            registrationDeadlineBeforeStartMs={deadlineOffset}
+            now={now}
+            paused={eventData.paused}
+            acceptsBookings={eventData.paymentsActive}
+            saving={saving}
+            readOnly={readOnly}
+            onBack={() => setPreview(false)}
+            onConfirm={() => void save()}
+          />
+        </div>
       ) : (
-        <>
+        <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" className="space-y-6 outline-none">
           <form onSubmit={applyPattern}>
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
               <label className="text-sm">Frequency
@@ -276,7 +281,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               Review changes
             </EventHubPrimaryButton>
           </div>
-        </>
+        </div>
       )}
     </EventHubStage>
   );

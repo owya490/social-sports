@@ -303,7 +303,7 @@ export function RecurringHubSettings({
                 value={maxTicketsPerTransaction}
                 onChange={(e) => persistMaxTickets(Number(e.target.value))}
                 disabled={editingDisabled}
-                className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-xl border border-border bg-background py-2 pl-3 pr-9 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {getTicketCountOptions(maxTicketsAllowed).map((count) => (
                   <option key={count} value={count}>

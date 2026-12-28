@@ -2,12 +2,15 @@ import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } fro
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
+import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 
 type AnyElement = ReactElement<{
   children?: ReactNode;
   type?: string;
   checked?: boolean;
+  tabIndex?: number;
+  onBack: () => void;
   disabled?: boolean;
   schedule: { dates: Record<string, unknown> };
   onClick: () => void;
@@ -23,6 +26,10 @@ function findAll(node: ReactNode, type: unknown): AnyElement[] {
     return [...(element.type === type ? [element] : []), ...findAll(element.props.children, type)];
   });
 }
+
+// React 18 keeps the ref on the element, not in its props.
+const refOf = (element: AnyElement) =>
+  (element as unknown as { ref: (node: { focus: () => void }) => void }).ref;
 
 describe("RecurringHubRecurrence draft", () => {
   const pattern = { frequency: Frequency.WEEKLY, startDate: "2099-03-06", endDate: "2099-03-13" };
@@ -109,6 +116,22 @@ describe("RecurringHubRecurrence draft", () => {
     apply();
 
     expect(Object.keys(calendar().schedule.dates)).toEqual(["2099-03-06", "2099-03-20"]);
+  });
+
+  it("moves focus to the new view on review and back", () => {
+    const { render, apply } = mount();
+    const view = () => findAll(render(), "div").find((div) => div.props.tabIndex === -1)!;
+    const focus = jest.fn();
+    apply();
+    const edit = view();
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    const review = view();
+    refOf(review)({ focus });
+
+    expect(focus).toHaveBeenCalled();
+    expect([edit.key, review.key]).toEqual([".$edit", ".$review"]);
+    findAll(render(), SeriesSaveDiff)[0].props.onBack();
+    expect(refOf(view())).toBe(refOf(edit));
   });
 
   it("explains why an unapplied pattern cannot be reviewed", () => {
