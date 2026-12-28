@@ -337,7 +337,8 @@ public class StripeWebhookHandler {
                 sessionMetadata.getEndFulfilmentEntityId(),
                 paymentIntentId,
                 captureMethod,
-                sessionMetadata.getEventTicketTypeId()
+                sessionMetadata.getEventTicketTypeId(),
+                stripeAccount
             );
             
             return success;

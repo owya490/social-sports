@@ -431,7 +431,7 @@ public class BookingApprovalService {
      * @return {@code true} if a cancellation was successfully triggered or forced,
      *         {@code false} if the order should remain PENDING
      */
-    private static boolean expireSinglePendingOrder(Order order) {
+    private static boolean expireSinglePendingOrder(Order order) throws Exception {
         String orderId = order.getOrderId();
         String paymentIntentId = order.getStripePaymentIntentId();
 
@@ -454,7 +454,7 @@ public class BookingApprovalService {
         }
 
         String eventId = maybeFirstTicket.get().getEventId();
-        EventData eventData = EventsRepository.getEventById(eventId)
+        EventData eventData = EventsRepository.getEventOrDeletedEventById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found: " + eventId));
 
         String organiserId = eventData.getOrganiserId();

@@ -321,6 +321,18 @@ public class EmailService {
                 String orderId);
     }
     /**
+     * Tells a buyer that the event was deleted before their payment finished.
+     */
+    public static boolean sendDeletedEventEmail(String email, DocumentSnapshot deletedEvent, long unitPriceCents,
+            long ticketCount) {
+        return EmailClient.sendEmailWithLoopsWithRetries(EmailTemplateType.DELETE_EVENT_ATTENDEE, email, Map.of(
+                "event_name", Optional.ofNullable(deletedEvent.getString("name")).orElse("Event"),
+                "event_price", BigDecimal.valueOf(unitPriceCents, 2).toPlainString(),
+                "ticket_count", String.valueOf(ticketCount),
+                "organiser_email", Optional.ofNullable(deletedEvent.getString("userEmail")).orElse("")));
+    }
+
+    /**
      * Sends an email confirmation to a user who has joined the waitlist for an
      * event.
      *

@@ -58,6 +58,12 @@ public class WebhookService {
     }
 
     /**
+     * @param orderId null when an earlier delivery created the order, or when the event is deleted
+     */
+    private record PurchaseResult(String orderId, boolean eventDeleted) {
+    }
+
+    /**
      * Checks if a checkout session has already been processed.
      * 
      * @param transaction The Firestore transaction
@@ -550,7 +556,10 @@ public class WebhookService {
             List<String> ticketIds) throws Exception {
 
         Firestore db = FirebaseService.getFirestore();
-        DocumentReference eventRef = EventsRepository.getEventDocumentReferenceInTransaction(eventId, transaction);
+        boolean eventDeleted = EventsRepository.getDeletedEvent(eventId, Optional.of(transaction)).isPresent();
+        DocumentReference eventRef = eventDeleted
+                ? null
+                : EventsRepository.getEventDocumentReferenceInTransaction(eventId, transaction);
         DocumentReference eventMetadataRef = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId);
         EventMetadata eventMetadata = getOrInitializeEventMetadata(transaction, eventMetadataRef, organiserId);
         Order order = OrdersRepository.getOrderById(orderId, Optional.of(transaction))
@@ -569,8 +578,10 @@ public class WebhookService {
         int currentCount = eventMetadata.getCompleteTicketCount() != null ? eventMetadata.getCompleteTicketCount() : 0;
         eventMetadata.setCompleteTicketCount(Math.max(0, currentCount - canceledTicketCount));
 
-        restockTickets(transaction, eventRef, eventId, tickets.size(),
-                resolveEventTicketTypeIdFromTickets(tickets));
+        if (!eventDeleted) {
+            restockTickets(transaction, eventRef, eventId, tickets.size(),
+                    resolveEventTicketTypeIdFromTickets(tickets));
+        }
         updateTicketsStatusToRejected(transaction, ticketIds);
         updateOrderStatusToRejected(transaction, orderId);
 
@@ -754,6 +765,7 @@ public class WebhookService {
      * @param endFulfilmentEntityId The end fulfilment entity ID
      * @param paymentIntentId The Stripe payment intent ID
      * @param captureMethod The Stripe payment intent capture method
+     * @param stripeAccountId The organiser's connected Stripe account that took the payment
      * @return true if successful, false otherwise
      */
     public static boolean fulfilmentWorkflowOnTicketPurchase(
@@ -769,17 +781,18 @@ public class WebhookService {
             String endFulfilmentEntityId,
             String paymentIntentId,
             String captureMethod,
-            String eventTicketTypeId) {
+            String eventTicketTypeId,
+            String stripeAccountId) {
         
         try {
             // Run the fulfillment logic in a transaction
-            String orderId = FirebaseService.createFirestoreTransaction(transaction -> {
+            PurchaseResult result = FirebaseService.createFirestoreTransaction(transaction -> {
                 try {
                     // Check if already processed
                     if (checkIfSessionHasBeenProcessedAlready(transaction, checkoutSessionId, eventId)) {
                         logger.info("Current webhook event checkout session has been already processed. " +
                                    "Returning early. session={}", checkoutSessionId);
-                        return null;
+                        return new PurchaseResult(null, false);
                     }
                     
                     String orderIdResult = fulfillCompletedEventTicketPurchase(
@@ -799,6 +812,9 @@ public class WebhookService {
                     );
                     
                     if (orderIdResult == null) {
+                        if (EventsRepository.getDeletedEvent(eventId, Optional.of(transaction)).isPresent()) {
+                            return new PurchaseResult(null, true);
+                        }
                         logger.error("Fulfillment of event ticket purchase was unsuccessful. session={}, eventId={}, " +
                                     "customer={}", checkoutSessionId, eventId,
                                 customerEmail);
@@ -808,7 +824,7 @@ public class WebhookService {
                     // Record checkout session by customer email
                     recordCheckoutSessionByCustomerEmail(transaction, eventId, checkoutSession, customerEmail);
                     
-                    return orderIdResult;
+                    return new PurchaseResult(orderIdResult, false);
                 } catch (Exception e) {
                     logger.error("Error in fulfillment transaction. session={}: {}",
                             checkoutSessionId, e.getMessage(), e);
@@ -816,6 +832,12 @@ public class WebhookService {
                 }
             });
             
+            if (result.eventDeleted()) {
+                returnPaymentForDeletedEvent(checkoutSessionId, eventId, lineItems, customerEmail, paymentIntentId,
+                        stripeAccountId);
+                return true;
+            }
+            String orderId = result.orderId();
             if (orderId == null) {
                 // Already processed
                 return true;
@@ -892,6 +914,38 @@ public class WebhookService {
         }
     }
     
+    /**
+     * The organiser deleted the event while the buyer was on the Stripe page, so there is no ticket to give.
+     * A failure to return the money is thrown, so that Stripe sends the webhook again.
+     * A repeated webhook can email the buyer twice, which is better than no email after an interrupted one.
+     */
+    private static void returnPaymentForDeletedEvent(String checkoutSessionId, String eventId,
+            List<LineItem> lineItems, String customerEmail, String paymentIntentId, String stripeAccountId)
+            throws Exception {
+        if (paymentIntentId != null) {
+            if (OrdersRepository.getOrderByStripePaymentIntentId(paymentIntentId).isPresent()) {
+                logger.error("Kept payment for deleted event {} because it has an order. session={}, paymentIntentId={}",
+                        eventId, checkoutSessionId, paymentIntentId);
+                return;
+            }
+            StripeService.returnPayment(paymentIntentId, stripeAccountId);
+        }
+        logger.warn("Returned payment for deleted event {}. session={}, paymentIntentId={}",
+                eventId, checkoutSessionId, paymentIntentId);
+
+        try {
+            LineItem item = lineItems.get(0);
+            boolean sent = EmailService.sendDeletedEventEmail(customerEmail,
+                    EventsRepository.getDeletedEvent(eventId, Optional.empty()).orElseThrow(),
+                    item.getPrice().getUnitAmount(), item.getQuantity());
+            if (!sent) {
+                logger.error("Deleted event email was not sent. session={}", checkoutSessionId);
+            }
+        } catch (Exception e) {
+            logger.error("Failed to send deleted event email. session={}", checkoutSessionId, e);
+        }
+    }
+
     /**
      * Orchestrates the workflow for processing an expired checkout session.
      * Runs within a Firestore transaction to ensure atomicity.
@@ -988,9 +1042,9 @@ public class WebhookService {
                 return false;
             }
 
-            Optional<EventData> maybeEvent = EventsRepository.getEventById(eventId);
+            Optional<EventData> maybeEvent = EventsRepository.getEventOrDeletedEventById(eventId);
             if (maybeEvent.isEmpty()) {
-                logger.error("Event {} not found in Active or InActive Private or Public collections", eventId);
+                logger.error("Event {} not found in the live event collections or DeletedEvents", eventId);
                 return false;
             }
             EventData event = maybeEvent.get();
