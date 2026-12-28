@@ -111,7 +111,7 @@ export const ReservedSlotsForm = ({
       setEmailError(
         maxCapacity === 0
           ? "Check the available tickets before you reserve spots."
-          : `You can reserve up to ${maxCapacity} spots in total.`
+          : `Cannot exceed event capacity (${maxCapacity} spots)`
       );
       return;
     }
