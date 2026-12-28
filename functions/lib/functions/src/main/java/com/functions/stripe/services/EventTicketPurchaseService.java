@@ -1,11 +1,11 @@
 package com.functions.stripe.services;
 
 import static com.functions.stripe.services.WebhookService.initializeEventMetadata;
-import static com.functions.stripe.services.WebhookService.resolveOrderAndTicketStatus;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,12 +14,14 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.EventMetadata;
 import com.functions.events.models.ResolvedEventTicketType;
 import com.functions.events.services.EventTicketTypeService;
-import com.functions.firebase.services.FirebaseService;
 import com.functions.firebase.services.FirebaseService.CollectionPaths;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.fulfilment.models.PaymentProvider;
 import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.StripeFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.StripeMetadata;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
@@ -37,32 +39,6 @@ public class EventTicketPurchaseService {
     private static final Logger logger = LoggerFactory.getLogger(EventTicketPurchaseService.class);
 
     private EventTicketPurchaseService() {
-    }
-
-    /**
-     * Loads a fulfilment session on a best-effort basis inside the purchase transaction.
-     * Returns null if the session is missing or cannot be read.
-     */
-    private static FulfilmentSession loadFulfilmentSession(
-            Transaction transaction, String fulfilmentSessionId) {
-        if (fulfilmentSessionId == null || fulfilmentSessionId.isEmpty()) {
-            return null;
-        }
-        try {
-            Firestore db = FirebaseService.getFirestore();
-            DocumentReference fulfilmentSessionRef = db.collection(CollectionPaths.FULFILMENT_SESSIONS_ROOT_PATH)
-                .document(fulfilmentSessionId);
-            DocumentSnapshot fulfilmentSessionSnapshot = transaction.get(fulfilmentSessionRef).get();
-            if (!fulfilmentSessionSnapshot.exists()) {
-                logger.error("Fulfilment session not found: {}. Skipping session metadata.", fulfilmentSessionId);
-                return null;
-            }
-            return FulfilmentSession.fromFirestore(fulfilmentSessionSnapshot);
-        } catch (Exception e) {
-            logger.warn("Failed to retrieve fulfilment session {}: {}. Continuing without session metadata.",
-                    fulfilmentSessionId, e.getMessage());
-            return null;
-        }
     }
 
     static List<String> extractFormResponseIds(FulfilmentSession fulfilmentSession) {
@@ -104,29 +80,17 @@ public class EventTicketPurchaseService {
     /**
      * Creates tickets and an order for one completed purchase and updates event metadata in memory.
      * The caller writes that document once, after adding its own idempotency key.
-     * A null fee, discount, phone, or payment intent is stored as zero or absent.
-     * A null capture method is approved.
-     * paymentProvider is stored on the order and each ticket. A null provider is left unset.
-     *
-     * @return the purchase, or null when the event does not exist
      */
     public static MintedPurchase fulfillCompletedEventTicketPurchase(
-            Transaction transaction,
-            String eventId,
-            boolean isPrivate,
-            int quantity,
-            long unitPriceCents,
-            String eventTicketTypeId,
-            String customerEmail,
-            String fullName,
-            String fulfilmentSessionId,
-            String phoneNumber,
-            Long applicationFees,
-            Long discounts,
-            String paymentIntentId,
-            String captureMethod,
-            PaymentProvider paymentProvider) throws Exception {
-
+            Transaction transaction, FulfilmentSession session, int quantity,
+            String eventTicketTypeId, PaymentProvider paymentProvider) throws Exception {
+        String eventId = session.getEventData().getEventId();
+        boolean isPrivate = Boolean.TRUE.equals(session.getEventData().getIsPrivate());
+        String customerEmail = session.getPurchaserEmail();
+        String fullName = session.getPurchaserName();
+        StripeMetadata stripe = session instanceof StripeFulfilmentSession checkout
+                ? Objects.requireNonNull(checkout.getStripeMetadata(), "Missing Stripe payment details")
+                : null;
         Firestore db = FirebaseService.getFirestore();
         String privacyPath = isPrivate ? CollectionPaths.PRIVATE : CollectionPaths.PUBLIC;
         DocumentReference eventRef = db.collection(CollectionPaths.EVENTS)
@@ -135,15 +99,7 @@ public class EventTicketPurchaseService {
             .document(eventId);
         DocumentReference eventMetadataRef = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId);
 
-        // Load fulfilment session once for form responses and promo discount audit data
-        FulfilmentSession fulfilmentSession = loadFulfilmentSession(transaction, fulfilmentSessionId);
-        List<String> formResponseIds = extractFormResponseIds(fulfilmentSession);
-        long sessionPromoDiscount = fulfilmentSession != null && fulfilmentSession.getDiscount() != null
-                ? Math.max(0L, fulfilmentSession.getDiscount().longValue())
-                : 0L;
-        long effectiveUnitPriceCents = fulfilmentSession != null && fulfilmentSession.getPrice() != null
-                ? fulfilmentSession.getPrice().longValue()
-                : unitPriceCents;
+        List<String> formResponseIds = extractFormResponseIds(session);
 
         // Read event data
         ApiFuture<DocumentSnapshot> eventFuture = transaction.get(eventRef);
@@ -177,18 +133,15 @@ public class EventTicketPurchaseService {
         Timestamp purchaseTime = Timestamp.now();
         DocumentReference orderRef = db.collection(CollectionPaths.ORDERS).document();
 
-        long fees = applicationFees == null ? 0L : applicationFees;
-        long discountAmount = (discounts == null ? 0L : discounts)
-                + (paymentProvider == PaymentProvider.STRIPE ? sessionPromoDiscount : 0L);
-
-        // Resolve status based on capture method
-        OrderAndTicketStatus status = resolveOrderAndTicketStatus(captureMethod);
+        // Stripe applies coupons to the amount left after the SPORTSHUB promo.
+        long promo = session.getDiscount() == null ? 0L : session.getDiscount();
+        long discountAmount = promo + (stripe == null ? 0L : stripe.getDiscountCents());
+        OrderAndTicketStatus status = stripe != null && stripe.requiresApproval()
+                ? OrderAndTicketStatus.PENDING : OrderAndTicketStatus.APPROVED;
         // completeTicketCount is used by dashboards (EventDrilldownStatBanner, AttendeeService,
         // ReservedSlotService) so it is kept up to date; purchaserMap is deprecated and no
         // longer written.
         eventMetadata.setCompleteTicketCount(eventMetadata.getCompleteTicketCount() + quantity);
-        logger.info("Incremented completeTicketCount for event {}. email={}, name={}",
-                eventId, customerEmail, fullName);
 
         List<String> ticketIds = new ArrayList<>();
 
@@ -205,7 +158,7 @@ public class EventTicketPurchaseService {
             Ticket ticket = new Ticket();
             ticket.setEventId(eventId);
             ticket.setOrderId(orderRef.getId());
-            ticket.setPrice(effectiveUnitPriceCents);
+            ticket.setPrice(session.getPrice().longValue());
             ticket.setPurchaseDate(purchaseTime);
             ticket.setStatus(status);
             ticket.setPaymentProvider(paymentProvider);
@@ -222,11 +175,11 @@ public class EventTicketPurchaseService {
         order.setDatePurchased(purchaseTime);
         order.setEmail(customerEmail);
         order.setFullName(fullName);
-        order.setPhone(phoneNumber);
-        order.setApplicationFees(fees);
+        order.setPhone(stripe == null ? null : stripe.getPhoneNumber());
+        order.setApplicationFees(stripe == null ? 0L : stripe.getShippingCents());
         order.setDiscounts(discountAmount);
         order.setTickets(ticketIds);
-        order.setStripePaymentIntentId(paymentIntentId);
+        order.setStripePaymentIntentId(stripe == null ? null : stripe.getPaymentIntentId());
         order.setPaymentProvider(paymentProvider);
         order.setStatus(status);
 

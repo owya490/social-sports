@@ -2,6 +2,7 @@ package com.functions.stripe.models.responses;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.functions.pricing.models.PriceQuote;
 
 /**
  * Response model for Stripe checkout session creation.
@@ -11,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public record CreateStripeCheckoutSessionResponse(
         @JsonProperty("url") String url,
         @JsonProperty("stripeCheckoutSessionId") String stripeCheckoutSessionId,
-        @JsonProperty("stripeAccountId") String stripeAccountId
+        @JsonProperty("stripeAccountId") String stripeAccountId,
+        PriceQuote priceQuote
 ) {
 }

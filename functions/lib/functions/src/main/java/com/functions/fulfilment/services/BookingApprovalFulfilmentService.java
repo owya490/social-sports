@@ -25,7 +25,6 @@ import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
 import com.functions.pricing.models.PriceQuote;
-import com.functions.pricing.services.PricingService;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.exceptions.CheckoutVacancyException;
 import com.functions.stripe.services.StripeService;
@@ -42,25 +41,25 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
         try {
             Timestamp sessionStartTime = Timestamp.now();
             ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, eventTicketTypeId);
-            List<SimpleEntry<String, FulfilmentEntity>> fulfilmentEntities = constructBookingApprovalFulfilmentEntities(
+            StripeCheckoutDetails checkout = constructBookingApprovalFulfilmentEntities(
                     eventId, eventData, numTickets, fulfilmentSessionId, eventTicketTypeId, scope, sessionStartTime);
             logger.info(
                     "Constructed checkout fulfilment entities for event ID: {}, numTickets: {}, fulfilmentSessionId: {}, entityTypes: {}",
                     eventId, numTickets, fulfilmentSessionId,
-                    fulfilmentEntities.stream()
+                    checkout.entities().stream()
                             .map(e -> e.getValue().getType())
                             .collect(Collectors.toList()));
             logger.debug("Constructed fulfilment entities (full): {}",
-                    fulfilmentEntities.stream()
+                    checkout.entities().stream()
                             .map(SimpleEntry::getValue)
                             .collect(Collectors.toList()));
 
             SimpleEntry<Map<String, FulfilmentEntity>, List<String>> orderedFulfilmentEntities = FulfilmentSessionService
-                    .getOrderedFulfilmentEntities(fulfilmentEntities);
+                    .getOrderedFulfilmentEntities(checkout.entities());
             Map<String, FulfilmentEntity> entityMap = orderedFulfilmentEntities.getKey();
             List<String> entityOrder = orderedFulfilmentEntities.getValue();
 
-            PriceQuote priceQuote = PricingService.quote(eventData, ticketType, numTickets, sessionStartTime, null);
+            PriceQuote priceQuote = checkout.priceQuote();
             BookingApprovalFulfilmentSession session = BookingApprovalFulfilmentSession.builder()
                     .fulfilmentSessionStartTime(sessionStartTime)
                     .eventData(eventData)
@@ -68,7 +67,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
                     .numTickets(numTickets)
                     .eventTicketTypeId(ticketType.getId())
                     .eventTicketTypeName(ticketType.getName())
-                    .price(ticketType.getPrice())
+                    .price(priceQuote.unitPriceCents())
                     .discount(priceQuote.discountCents())
                     .build();
 
@@ -91,7 +90,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
         }
     }
 
-    private static List<SimpleEntry<String, FulfilmentEntity>> constructBookingApprovalFulfilmentEntities(
+    private static StripeCheckoutDetails constructBookingApprovalFulfilmentEntities(
             String eventId, EventData eventData, Integer numTickets, String fulfilmentSessionId,
             String eventTicketTypeId, FulfilmentInitialisationScope scope, Timestamp sessionStartTime) throws Exception {
         // Pair of FulfilmentEntityId and FulfilmentEntity
@@ -130,6 +129,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
                 .type(FulfilmentEntityType.END).build());
 
         List<String> entityIds = new ArrayList<>();
+        PriceQuote priceQuote = null;
         for (int i = 0; i < tempEntities.size(); i++) {
             entityIds.add(UUID.randomUUID().toString());
         }
@@ -164,6 +164,7 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
 
                 logger.info("Created delayed Stripe checkout link for event ID {}", eventId);
                 logger.debug("Delayed Stripe checkout link: {}", delayedStripeCheckout.url());
+                priceQuote = delayedStripeCheckout.priceQuote();
                 entity = DelayedStripeFulfilmentEntity.builder().url(delayedStripeCheckout.url())
                         .stripeCheckoutSessionId(delayedStripeCheckout.stripeCheckoutSessionId())
                         .stripeAccountId(delayedStripeCheckout.stripeAccountId())
@@ -174,6 +175,9 @@ public class BookingApprovalFulfilmentService implements FulfilmentSessionServic
             }
         }
 
-        return fulfilmentEntities;
+        if (priceQuote == null) {
+            throw new IllegalStateException("Missing Stripe quote for session " + fulfilmentSessionId);
+        }
+        return new StripeCheckoutDetails(fulfilmentEntities, priceQuote);
     }
 }

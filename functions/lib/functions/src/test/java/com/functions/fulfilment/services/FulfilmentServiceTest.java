@@ -33,25 +33,27 @@ import org.mockito.MockedStatic;
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventTicketType;
 import com.functions.events.repositories.EventsRepository;
-import com.functions.fulfilment.models.PaymentProvider;
+import com.functions.firebase.services.FirebaseService;
 import com.functions.fulfilment.models.FulfilmentInitialisationScope;
 import com.functions.fulfilment.models.InitialisedFulfilmentSession;
+import com.functions.fulfilment.models.PaymentProvider;
+import com.functions.fulfilment.models.fulfilmentEntities.EndFulfilmentEntity;
+import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
+import com.functions.fulfilment.models.fulfilmentEntities.StripeFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentEntities.EndFulfilmentEntity;
-import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
-import com.functions.firebase.services.FirebaseService;
-import com.functions.global.exceptions.NotFoundException;
-import com.google.cloud.firestore.Transaction;
 import com.functions.fulfilment.models.fulfilmentSession.WaitlistFulfilmentSession;
 import com.functions.fulfilment.repositories.FulfilmentSessionRepository;
+import com.functions.global.exceptions.NotFoundException;
+import com.functions.pricing.models.PriceQuote;
 import com.functions.stripe.exceptions.CheckoutDateTimeException;
 import com.functions.stripe.models.responses.CreateStripeCheckoutSessionResponse;
 import com.functions.stripe.services.StripeService;
 import com.functions.utils.environment.Environment;
 import com.functions.utils.environment.EnvironmentUtils;
 import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.Transaction;
 
 public class FulfilmentServiceTest {
     private static final FulfilmentInitialisationScope GUEST = new FulfilmentInitialisationScope.Guest();
@@ -231,6 +233,8 @@ public class FulfilmentServiceTest {
                             "event-1", 1, "ticket-1", PaymentProvider.STRIPE, scope);
                     FulfilmentSession saved = persisted.get();
                     assertSame(event, saved.getEventData());
+                    assertEquals(Integer.valueOf(1350), saved.getPrice());
+                    assertEquals(Integer.valueOf(100), saved.getDiscount());
                     assertEquals(saved.getFulfilmentEntityIds().get(0), result.firstFulfilmentEntityId());
                     assertEquals(forms ? FulfilmentEntityType.FORMS
                             : approval ? FulfilmentEntityType.DELAYED_STRIPE : FulfilmentEntityType.STRIPE, firstEntity(saved));
@@ -363,7 +367,8 @@ public class FulfilmentServiceTest {
     }
 
     private void stubStripe() {
-        var response = new CreateStripeCheckoutSessionResponse("https://checkout.test/session", "cs_test", "acct_test");
+        var response = new CreateStripeCheckoutSessionResponse("https://checkout.test/session", "cs_test", "acct_test",
+                new PriceQuote(1350, 1, 1350, 100, 1250, List.of("promo")));
         stripe.when(() -> StripeService.getStripeCheckoutUrl(
                 anyString(), anyBoolean(), anyInt(), any(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(response);
@@ -387,18 +392,23 @@ public class FulfilmentServiceTest {
     }
 
     @Test
-    public void cleanupDeletesOldSessionsButKeepsPyngAndUnreadableOnes() throws Exception {
+    public void cleanupKeepsProviderCheckoutsAndUnreadableSessions() throws Exception {
         sessions.when(() -> FulfilmentSessionRepository.listFulfilmentSessionIdsOlderThan(any()))
-                .thenReturn(List.of("checkout-1", "pyng-1", "unreadable-1"));
-        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("checkout-1"), any()))
-                .thenReturn(Optional.of(mock(CheckoutFulfilmentSession.class)));
+                .thenReturn(List.of("waitlist-1", "pyng-1", "stripe-1", "unreadable-1"));
+        var payment = StripeFulfilmentEntity.builder().stripeCheckoutSessionId("cs").stripeAccountId("acct").build();
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("stripe-1"), any()))
+                .thenReturn(Optional.of(CheckoutFulfilmentSession.builder()
+                        .fulfilmentEntityMap(Map.of("payment", payment)).build()));
+        sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("waitlist-1"), any()))
+                .thenReturn(Optional.of(mock(WaitlistFulfilmentSession.class)));
         sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("pyng-1"), any()))
                 .thenReturn(Optional.of(mock(PyngCheckoutFulfilmentSession.class)));
         sessions.when(() -> FulfilmentSessionRepository.getFulfilmentSession(eq("unreadable-1"), any()))
                 .thenThrow(new Exception("read failed"));
 
         assertEquals(1, FulfilmentService.cleanupOldFulfilmentSessions(30));
-        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("checkout-1"));
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("waitlist-1"));
+        sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("stripe-1"), times(0));
         sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("pyng-1"), times(0));
         sessions.verify(() -> FulfilmentSessionRepository.deleteFulfilmentSession("unreadable-1"), times(0));
     }

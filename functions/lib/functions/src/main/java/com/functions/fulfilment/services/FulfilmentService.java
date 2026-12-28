@@ -20,14 +20,14 @@ import com.functions.fulfilment.exceptions.FulfilmentSessionNotFoundException;
 import com.functions.fulfilment.models.fulfilmentEntities.DelayedStripeFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.EndFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FormsFulfilmentEntity;
-import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity.FulfilmentEntityHookInput;
+import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.FulfilmentEntityType;
 import com.functions.fulfilment.models.fulfilmentEntities.PyngFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentEntities.StripeFulfilmentEntity;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSessionType;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.StripeFulfilmentSession;
 import com.functions.fulfilment.models.responses.GetFulfilmentEntityInfoResponse;
 import com.functions.fulfilment.models.responses.GetFulfilmentSessionInfoResponse;
 import com.functions.fulfilment.models.responses.GetNextFulfilmentEntityResponse;
@@ -36,18 +36,15 @@ import com.functions.fulfilment.repositories.FulfilmentSessionRepository;
 import com.functions.stripe.services.StripeService;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Transaction;
+import com.stripe.model.checkout.Session;
 
 public class FulfilmentService {
 
     private static final Logger logger = LoggerFactory.getLogger((FulfilmentService.class));
     private static final int CLEANUP_CUTOFF_MINUTES = 35;
-    /**
-     * Fulfilment sessions older than this get their Stripe Checkout Session expired
-     * via cron (webhook restocks).
-     */
     private static final int STRIPE_EXPIRY_CUTOFF_MINUTES = 15;
 
-    private record StripeCheckoutCredentials(String checkoutSessionId, String stripeAccountId) {
+    record StripeCheckoutCredentials(String checkoutSessionId, String stripeAccountId) {
     }
 
     /**
@@ -78,8 +75,8 @@ public class FulfilmentService {
             logger.info("Found old fulfilment sessions to delete: {}", oldSessionIds);
             for (String id : oldSessionIds) {
                 try {
-                    if (shouldRetainPyngCheckout(id)) {
-                        logger.info("Skipping cleanup of PYNG_CHECKOUT session {}", id);
+                    if (shouldRetainCheckout(id)) {
+                        logger.info("Skipping cleanup of checkout session {}", id);
                         continue;
                     }
                     deleteFulfilmentSessionAndTempFormResponses(id);
@@ -97,16 +94,12 @@ public class FulfilmentService {
         }
     }
 
-    /**
-     * Pyng sessions are removed by the fulfilment processor, not this cleanup.
-     * A session that cannot be read is kept, because it may be a Pyng checkout
-     * whose payment settles later.
-     */
-    private static boolean shouldRetainPyngCheckout(String fulfilmentSessionId) {
+    private static boolean shouldRetainCheckout(String fulfilmentSessionId) {
         try {
             Optional<FulfilmentSession> maybeSession = FulfilmentSessionRepository.getFulfilmentSession(
                     fulfilmentSessionId, Optional.empty());
-            return maybeSession.isPresent() && maybeSession.get() instanceof PyngCheckoutFulfilmentSession;
+            return maybeSession.isEmpty() || maybeSession.get() instanceof PyngCheckoutFulfilmentSession
+                    || maybeSession.get() instanceof StripeFulfilmentSession;
         } catch (Exception e) {
             logger.error("Could not inspect fulfilment session {} before cleanup; keeping it",
                     fulfilmentSessionId, e);
@@ -114,26 +107,11 @@ public class FulfilmentService {
         }
     }
 
-    /**
-     * Expires Stripe Checkout Sessions for CHECKOUT / BOOKING_APPROVAL fulfilment
-     * sessions older than
-     * {@link #STRIPE_EXPIRY_CUTOFF_MINUTES}. Stripe sends
-     * {@code checkout.session.expired}; existing webhook restocks.
-     * If the Stripe expiry succeeds, the fulfilment session is also deleted to
-     * avoid repeatedly scanning it.
-     *
-     * @return number of sessions for which Stripe {@code expire} succeeded and
-     *         fulfilment session deletion was attempted
-     */
+    // The processor needs the session and its temporary forms until the archive transaction commits.
     public static int expireStaleStripeCheckoutSessions() throws Exception {
         return expireStaleStripeCheckoutSessions(STRIPE_EXPIRY_CUTOFF_MINUTES);
     }
 
-    /**
-     * @param cutoffMinutes age threshold vs {@code fulfilmentSessionStartTime}
-     * @return number of sessions for which Stripe {@code expire} succeeded and
-     *         fulfilment session deletion was attempted
-     */
     public static int expireStaleStripeCheckoutSessions(int cutoffMinutes) throws Exception {
         logger.info(
                 "Starting Stripe checkout expiry scan for fulfilment sessions older than {} minutes",
@@ -154,13 +132,14 @@ public class FulfilmentService {
                     continue;
                 }
                 FulfilmentSession session = maybe.get();
-                FulfilmentSessionType type = session.getType();
-                if (type != FulfilmentSessionType.CHECKOUT && type != FulfilmentSessionType.BOOKING_APPROVAL) {
+                if (!(session instanceof StripeFulfilmentSession)
+                        || Boolean.TRUE.equals(session.getIsFulfilmentSessionCrystalised())) {
                     continue;
                 }
 
                 Optional<StripeCheckoutCredentials> creds = findStripeCheckoutCredentials(session);
                 if (creds.isEmpty()) {
+                    logger.error("Cannot reconcile Stripe session {} without checkout and account IDs", sessionId);
                     continue;
                 }
                 String checkoutSessionId = creds.get().checkoutSessionId();
@@ -169,22 +148,13 @@ public class FulfilmentService {
                     continue;
                 }
 
-                try {
-                    boolean expired = StripeService.expireCheckoutSession(checkoutSessionId, stripeAccountId);
-                    if (expired) {
-                        expiredCount++;
-                        logger.info(
-                                "Expired Stripe checkout session {} for fulfilment session {}",
-                                checkoutSessionId,
-                                sessionId);
-                        deleteFulfilmentSessionAndTempFormResponses(sessionId);
-                    }
-                } catch (Exception e) {
-                    logger.warn(
-                            "Stripe expire failed for fulfilment session {} checkout {}: {}",
-                            sessionId,
-                            checkoutSessionId,
-                            e.getMessage());
+                Session checkout = StripeService.retrieveCheckout(checkoutSessionId, stripeAccountId);
+                if ("open".equals(checkout.getStatus())) {
+                    StripeService.expireCheckoutSession(checkout, stripeAccountId);
+                    expiredCount++;
+                } else {
+                    // Recover a missed webhook from Stripe's current state.
+                    StripeCheckoutCompletion.settle(checkout, stripeAccountId);
                 }
             } catch (Exception e) {
                 logger.error("[FulfilmentService] Error processing Stripe expiry for session {}", sessionId, e);
@@ -193,7 +163,7 @@ public class FulfilmentService {
         return expiredCount;
     }
 
-    private static Optional<StripeCheckoutCredentials> findStripeCheckoutCredentials(FulfilmentSession session) {
+    static Optional<StripeCheckoutCredentials> findStripeCheckoutCredentials(FulfilmentSession session) {
         Map<String, FulfilmentEntity> map = session.getFulfilmentEntityMap();
         if (map == null) {
             return Optional.empty();
@@ -772,12 +742,9 @@ public class FulfilmentService {
                     }
 
                     FulfilmentSession fulfilmentSession = maybeFulfilmentSession.get();
-                    logger.info("Fulfilment session found for ID: {}, session: {}", fulfilmentSessionId,
-                            fulfilmentSession);
-                    // The fulfilment processor completes Pyng checkouts once Pyng settles them; deleting the
-                    // session here could lose a payment that settles later.
-                    if (fulfilmentSession instanceof PyngCheckoutFulfilmentSession) {
-                        logger.warn("completeFulfilmentSession: refusing to complete Pyng checkout session {}",
+                    if (fulfilmentSession instanceof PyngCheckoutFulfilmentSession
+                            || fulfilmentSession instanceof StripeFulfilmentSession) {
+                        logger.warn("Refusing client completion of payment session {}",
                                 fulfilmentSessionId);
                         return false;
                     }

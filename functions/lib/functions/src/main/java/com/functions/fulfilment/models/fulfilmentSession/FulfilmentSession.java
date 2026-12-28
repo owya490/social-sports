@@ -168,6 +168,8 @@ public abstract class FulfilmentSession {
         switch (sessionType) {
             case CHECKOUT:
                 return CheckoutFulfilmentSession.builder()
+                        .id(snapshot.getId())
+                        .stripeMetadata(objectMapper.convertValue(snapshot.get("stripeMetadata"), StripeMetadata.class))
                         .eventData(objectMapper.convertValue(snapshot.get("eventData"),
                                 EventData.class))
                         .fulfilmentSessionStartTime(
@@ -185,6 +187,8 @@ public abstract class FulfilmentSession {
                         .build();
             case BOOKING_APPROVAL:
                 return BookingApprovalFulfilmentSession.builder()
+                        .id(snapshot.getId())
+                        .stripeMetadata(objectMapper.convertValue(snapshot.get("stripeMetadata"), StripeMetadata.class))
                         .eventData(objectMapper.convertValue(snapshot.get("eventData"),
                                 EventData.class))
                         .fulfilmentSessionStartTime(

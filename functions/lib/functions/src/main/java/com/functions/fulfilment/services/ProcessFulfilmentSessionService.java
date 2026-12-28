@@ -5,10 +5,9 @@ import org.slf4j.LoggerFactory;
 
 import com.functions.emails.EmailService;
 import com.functions.events.models.EventData;
-import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.StripeFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.WaitlistFulfilmentSession;
 
 /**
@@ -113,12 +112,20 @@ public class ProcessFulfilmentSessionService {
                 session.getEventData().getEventId());
         EventData eventData = session.getEventData();
         String purchaserName = session.getPurchaserName() == null ? "" : session.getPurchaserName();
+        String visibility = Boolean.TRUE.equals(eventData.getIsPrivate()) ? "Private" : "Public";
+        if (session instanceof StripeFulfilmentSession checkout && checkout.getStripeMetadata().requiresApproval()) {
+            boolean buyerSent = EmailService.sendBookingPendingEmail(eventData.getEventId(), visibility,
+                    session.getPurchaserEmail(), purchaserName, orderId);
+            boolean organiserSent = EmailService.sendOrganiserPendingBookingEmail(
+                    eventData.getEventId(), visibility, purchaserName, orderId);
+            if (!buyerSent || !organiserSent) {
+                logger.error("Pending booking email failure for order {} buyerSent={} organiserSent={}",
+                        orderId, buyerSent, organiserSent);
+            }
+            return;
+        }
         boolean sent = EmailService.sendPurchaseEmailWithRetries(
-                eventData.getEventId(),
-                Boolean.TRUE.equals(eventData.getIsPrivate()) ? "Private" : "Public",
-                session.getPurchaserEmail(),
-                purchaserName,
-                orderId);
+                eventData.getEventId(), visibility, session.getPurchaserEmail(), purchaserName, orderId);
         if (!sent) {
             logger.error("Purchase email failed for fulfilment session {} order {}", session.getId(), orderId);
             return;
@@ -127,25 +134,18 @@ public class ProcessFulfilmentSessionService {
     }
 
     static RequestedTickets requestedTickets(FulfilmentSession session) {
-        if (session instanceof CheckoutFulfilmentSession checkout) {
-            return new RequestedTickets(checkout.getNumTickets(), checkout.getEventTicketTypeId(), checkout.getPrice(),
-                    checkout.getDiscount());
-        }
-        if (session instanceof BookingApprovalFulfilmentSession booking) {
-            return new RequestedTickets(booking.getNumTickets(), booking.getEventTicketTypeId(), booking.getPrice(),
-                    booking.getDiscount());
+        if (session instanceof StripeFulfilmentSession checkout) {
+            return new RequestedTickets(checkout.getNumTickets(), checkout.getEventTicketTypeId(), checkout.getPrice());
         }
         if (session instanceof WaitlistFulfilmentSession waitlist) {
-            return new RequestedTickets(waitlist.getNumTickets(), waitlist.getEventTicketTypeId(), waitlist.getPrice(),
-                    null);
+            return new RequestedTickets(waitlist.getNumTickets(), waitlist.getEventTicketTypeId(), waitlist.getPrice());
         }
         if (session instanceof PyngCheckoutFulfilmentSession pyng) {
-            return new RequestedTickets(pyng.getNumTickets(), pyng.getEventTicketTypeId(), pyng.getPrice(),
-                    pyng.getDiscount());
+            return new RequestedTickets(pyng.getNumTickets(), pyng.getEventTicketTypeId(), pyng.getPrice());
         }
         return null;
     }
 
-    record RequestedTickets(Integer count, String ticketTypeId, Integer priceCents, Integer discountCents) {
+    record RequestedTickets(Integer count, String ticketTypeId, Integer priceCents) {
     }
 }

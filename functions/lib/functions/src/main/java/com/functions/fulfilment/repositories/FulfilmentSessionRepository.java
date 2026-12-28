@@ -6,6 +6,7 @@ import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSessionStatus;
 import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSessionType;
 import com.functions.fulfilment.models.fulfilmentSession.PyngMetadata;
+import com.functions.fulfilment.models.fulfilmentSession.StripeFulfilmentSession;
 import com.functions.fulfilment.payment.PaymentStatus;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.*;
@@ -51,6 +52,10 @@ public class FulfilmentSessionRepository {
         Firestore db = FirebaseService.getFirestore();
         return db.collection(FirebaseService.CollectionPaths.ARCHIVED_FULFILMENT_SESSIONS_ROOT_PATH)
                 .document(sessionId);
+    }
+
+    public static boolean isArchived(String id, Transaction transaction) throws Exception {
+        return transaction.get(getArchivedFulfilmentSessionDocRef(id)).get().exists();
     }
 
     /**
@@ -178,6 +183,25 @@ public class FulfilmentSessionRepository {
             logger.error("Failed to update purchaser for sessionId: {}", sessionId, e);
             throw new Exception("Failed to update purchaser for sessionId: " + sessionId, e);
         }
+    }
+
+    public static void updateStripeSettlement(StripeFulfilmentSession session) throws Exception {
+        DocumentReference live = getFulfilmentSessionDocRef(session.getId());
+        FirebaseService.createFirestoreTransaction(transaction -> {
+            // The processor can archive the session before the publish call returns.
+            if (transaction.get(live).get().exists()) {
+                Map<String, Object> updates = new HashMap<>();
+                updates.put("status", session.getStatus().name());
+                updates.put("isFulfilmentSessionCrystalised", true);
+                updates.put("stripeMetadata", session.getStripeMetadata());
+                updates.put("purchaserName", session.getPurchaserName());
+                updates.put("purchaserEmail", session.getPurchaserEmail());
+                transaction.update(live, updates);
+            } else if (!isArchived(session.getId(), transaction)) {
+                throw new IllegalStateException("Missing Stripe session " + session.getId());
+            }
+            return true;
+        });
     }
 
     /**

@@ -51,15 +51,20 @@ class FulfilmentSessionTicketWriter {
         RequestedTickets tickets = ProcessFulfilmentSessionService.requestedTickets(session);
         String eventId = session.getEventData().getEventId();
         Boolean refunded = FirebaseService.createFirestoreTransaction(transaction -> {
-            DocumentReference eventRef = EventsRepository.getEventDocumentReferenceInTransaction(eventId, transaction);
-            EventData event = requireEvent(transaction, eventId);
             if (sessionAlreadyRecorded(transaction, eventId, session.getId())) {
                 return false;
             }
-
-            ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(event, tickets.ticketTypeId());
-            EventTicketTypeRepository.incrementVacancy(transaction, eventRef, ticketType, tickets.count());
-            recordSessionOnEvent(transaction, eventId, session.getId());
+            Optional<EventData> event = EventsRepository.getEventById(eventId, Optional.of(transaction));
+            if (event.isPresent()) {
+                DocumentReference eventRef = EventsRepository.getEventDocumentReferenceInTransaction(eventId, transaction);
+                ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(event.get(), tickets.ticketTypeId());
+                EventTicketTypeRepository.incrementVacancy(transaction, eventRef, ticketType, tickets.count());
+                recordSessionOnEvent(transaction, eventId, session.getId());
+            } else if (FulfilmentSessionRepository.isArchived(session.getId(), transaction)) {
+                return false;
+            } else if (!EventsRepository.deletedEventExists(eventId, Optional.of(transaction))) {
+                throw new IllegalStateException("Event not found: " + eventId);
+            }
             deleteTempFormResponses(session, transaction);
             FulfilmentSessionRepository.archiveFulfilmentSession(session, transaction);
             return true;
@@ -111,21 +116,7 @@ class FulfilmentSessionTicketWriter {
         Map<String, FormResponse> tempFormResponses = readTempForms(session, transaction);
         EventTicketPurchaseService.MintedPurchase minted =
                 EventTicketPurchaseService.fulfillCompletedEventTicketPurchase(
-                        transaction,
-                        eventId,
-                        Boolean.TRUE.equals(session.getEventData().getIsPrivate()),
-                        tickets.count(),
-                        tickets.priceCents().longValue(),
-                        tickets.ticketTypeId(),
-                        session.getPurchaserEmail(),
-                        session.getPurchaserName(),
-                        session.getId(),
-                        null,
-                        null,
-                        tickets.discountCents() != null ? tickets.discountCents().longValue() : null,
-                        null,
-                        null,
-                        paymentProvider(session));
+                        transaction, session, tickets.count(), tickets.ticketTypeId(), paymentProvider(session));
         if (minted == null) {
             throw new IllegalStateException(
                     "Fulfillment of event ticket purchase was unsuccessful. session=" + session.getId());
@@ -227,16 +218,6 @@ class FulfilmentSessionTicketWriter {
 
     private static String formKey(FormsFulfilmentEntity formsEntity) {
         return formsEntity.getFormId() + ":" + formsEntity.getEventId() + ":" + formsEntity.getFormResponseId();
-    }
-
-    private static EventData requireEvent(Transaction transaction, String eventId) throws Exception {
-        Optional<EventData> maybeEvent = EventsRepository.getEventById(eventId, Optional.of(transaction));
-        if (maybeEvent.isEmpty()) {
-            throw new IllegalStateException("Event not found: " + eventId);
-        }
-        EventData event = maybeEvent.get();
-        event.setEventId(eventId);
-        return event;
     }
 
     private static boolean sessionAlreadyRecorded(Transaction transaction, String eventId, String sessionId)

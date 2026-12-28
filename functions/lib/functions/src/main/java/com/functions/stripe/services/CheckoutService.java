@@ -127,7 +127,8 @@ public class CheckoutService {
         return new CreateStripeCheckoutSessionResponse(
                 sessionResult.checkoutUrl(),
                 sessionResult.sessionId(),
-                checkoutTransactionResult.stripeAccountId());
+                checkoutTransactionResult.stripeAccountId(),
+                checkoutTransactionResult.priceQuote());
     }
 
     private static void validateEventForCheckout(EventData eventData, ResolvedEventTicketType ticketType,
@@ -341,6 +342,7 @@ public class CheckoutService {
                 .setExpiresAt(Instant.now().getEpochSecond() + StripeConfig.CHECKOUT_SESSION_EXPIRY_SECONDS)
                 .setPaymentIntentData(SessionCreateParams.PaymentIntentData.builder()
                         .setApplicationFeeAmount(PricingService.calculateSportsHubFee(totalOrderPrice, eventData.getOrganiserId()))
+                        .putMetadata("fulfilmentSessionId", request.fulfilmentSessionId())
                         .setCaptureMethod(request.captureMethod())
                         .build());
 

@@ -67,6 +67,7 @@ final class FulfilmentSessionParser {
         switch (type) {
             case CHECKOUT:
                 return CheckoutFulfilmentSession.builder()
+                        .stripeMetadata(objectMapper.treeToValue(root.get("stripeMetadata"), StripeMetadata.class))
                         .numTickets(numTickets)
                         .eventTicketTypeId(eventTicketTypeId)
                         .eventTicketTypeName(text(root, "eventTicketTypeName"))
@@ -75,6 +76,7 @@ final class FulfilmentSessionParser {
                         .build();
             case BOOKING_APPROVAL:
                 return BookingApprovalFulfilmentSession.builder()
+                        .stripeMetadata(objectMapper.treeToValue(root.get("stripeMetadata"), StripeMetadata.class))
                         .numTickets(numTickets)
                         .eventTicketTypeId(eventTicketTypeId)
                         .eventTicketTypeName(text(root, "eventTicketTypeName"))

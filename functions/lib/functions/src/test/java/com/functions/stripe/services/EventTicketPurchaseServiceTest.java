@@ -22,10 +22,12 @@ import com.functions.events.models.EventData;
 import com.functions.events.models.EventTicketType;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.fulfilment.models.PaymentProvider;
+import com.functions.fulfilment.models.fulfilmentSession.BookingApprovalFulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.CheckoutFulfilmentSession;
-import com.functions.fulfilment.models.fulfilmentSession.FulfilmentSession;
 import com.functions.fulfilment.models.fulfilmentSession.PyngCheckoutFulfilmentSession;
+import com.functions.fulfilment.models.fulfilmentSession.StripeMetadata;
 import com.functions.tickets.models.Order;
+import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
 import com.google.api.core.ApiFutures;
 import com.google.cloud.firestore.CollectionReference;
@@ -36,10 +38,8 @@ import com.google.cloud.firestore.Transaction;
 
 public class EventTicketPurchaseServiceTest {
     private MockedStatic<FirebaseService> firebase;
-    private MockedStatic<FulfilmentSession> fulfilmentSessions;
+    private EventData event;
     private Transaction transaction;
-    private DocumentReference sessionRef;
-    private DocumentSnapshot sessionSnapshot;
     private DocumentReference orderRef;
     private DocumentReference ticketRef;
 
@@ -52,8 +52,6 @@ public class EventTicketPurchaseServiceTest {
         DocumentReference eventRef = mock(DocumentReference.class);
         CollectionReference metadataCol = mock(CollectionReference.class);
         DocumentReference metadataRef = mock(DocumentReference.class);
-        CollectionReference sessionsCol = mock(CollectionReference.class);
-        sessionRef = mock(DocumentReference.class);
         CollectionReference ordersCol = mock(CollectionReference.class);
         orderRef = mock(DocumentReference.class);
         CollectionReference ticketsCol = mock(CollectionReference.class);
@@ -62,7 +60,6 @@ public class EventTicketPurchaseServiceTest {
         transaction = mock(Transaction.class);
         DocumentSnapshot eventSnapshot = mock(DocumentSnapshot.class);
         DocumentSnapshot metadataSnapshot = mock(DocumentSnapshot.class);
-        sessionSnapshot = mock(DocumentSnapshot.class);
 
         EventTicketType ticketType = new EventTicketType();
         ticketType.setId("ticket-1");
@@ -70,13 +67,12 @@ public class EventTicketPurchaseServiceTest {
         ticketType.setPrice(2000);
         ticketType.setCapacity(10);
         ticketType.setVacancy(8);
-        EventData event = new EventData();
+        event = new EventData();
         event.setEventId("event-1");
         event.setOrganiserId("organiser-1");
         event.setEventTicketTypes(Map.of("ticket-1", ticketType));
 
         firebase = mockStatic(FirebaseService.class, CALLS_REAL_METHODS);
-        fulfilmentSessions = mockStatic(FulfilmentSession.class);
         firebase.when(FirebaseService::getFirestore).thenReturn(db);
 
         when(db.collection("Events")).thenReturn(eventsCol);
@@ -85,8 +81,6 @@ public class EventTicketPurchaseServiceTest {
         when(publicEventsCol.document("event-1")).thenReturn(eventRef);
         when(db.collection("EventsMetadata")).thenReturn(metadataCol);
         when(metadataCol.document("event-1")).thenReturn(metadataRef);
-        when(db.collection("FulfilmentSessions")).thenReturn(sessionsCol);
-        when(sessionsCol.document("session-1")).thenReturn(sessionRef);
         when(db.collection("Orders")).thenReturn(ordersCol);
         when(ordersCol.document()).thenReturn(orderRef);
         when(orderRef.getId()).thenReturn("order-1");
@@ -99,37 +93,37 @@ public class EventTicketPurchaseServiceTest {
         when(eventSnapshot.toObject(EventData.class)).thenReturn(event);
         when(transaction.get(metadataRef)).thenReturn(ApiFutures.immediateFuture(metadataSnapshot));
         when(metadataSnapshot.exists()).thenReturn(false);
-        when(transaction.get(sessionRef)).thenReturn(ApiFutures.immediateFuture(sessionSnapshot));
     }
 
     @After
     public void tearDown() {
-        fulfilmentSessions.close();
         firebase.close();
     }
 
     @Test
     public void stripePurchaseRecordsSessionOriginalPriceAndCombinedDiscounts() throws Exception {
         CheckoutFulfilmentSession session = CheckoutFulfilmentSession.builder()
+                .eventData(event)
                 .price(2000)
                 .discount(500)
                 .fulfilmentEntityIds(List.of())
                 .fulfilmentEntityMap(Map.of())
                 .build();
-        when(sessionSnapshot.exists()).thenReturn(true);
-        fulfilmentSessions.when(() -> FulfilmentSession.fromFirestore(sessionSnapshot)).thenReturn(session);
 
-        // Stripe line item already has discounted unit price (1750c) plus a 100c Stripe coupon.
+        session.setStripeMetadata(StripeMetadata.builder().discountCents(100).shippingCents(120)
+                .paymentIntentId("pi_1").captureMethod("automatic").phoneNumber("0400000000").build());
         EventTicketPurchaseService.MintedPurchase minted = EventTicketPurchaseService
-                .fulfillCompletedEventTicketPurchase(
-                        transaction, "event-1", false, 2, 1750L, "ticket-1",
-                        "ada@example.com", "Ada", "session-1", "0400000000",
-                        120L, 100L, "pi_1", "automatic", PaymentProvider.STRIPE);
+                .fulfillCompletedEventTicketPurchase(transaction, session, 2, "ticket-1", PaymentProvider.STRIPE);
 
         assertNotNull(minted);
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(transaction).set(any(DocumentReference.class), orderCaptor.capture());
-        assertEquals(600L, orderCaptor.getValue().getDiscounts());
+        Order order = orderCaptor.getValue();
+        assertEquals(600L, order.getDiscounts());
+        assertEquals(120L, order.getApplicationFees());
+        assertEquals("pi_1", order.getStripePaymentIntentId());
+        assertEquals("0400000000", order.getPhone());
+        assertEquals(OrderAndTicketStatus.APPROVED, order.getStatus());
 
         ArgumentCaptor<Ticket> ticketCaptor = ArgumentCaptor.forClass(Ticket.class);
         verify(transaction, org.mockito.Mockito.times(2)).create(any(DocumentReference.class), ticketCaptor.capture());
@@ -141,19 +135,15 @@ public class EventTicketPurchaseServiceTest {
     @Test
     public void pyngPurchaseDoesNotDoubleCountSessionPromoDiscount() throws Exception {
         PyngCheckoutFulfilmentSession session = PyngCheckoutFulfilmentSession.builder()
+                .eventData(event)
                 .price(2000)
                 .discount(500)
                 .fulfilmentEntityIds(List.of())
                 .fulfilmentEntityMap(Map.of())
                 .build();
-        when(sessionSnapshot.exists()).thenReturn(true);
-        fulfilmentSessions.when(() -> FulfilmentSession.fromFirestore(sessionSnapshot)).thenReturn(session);
 
-        // FulfilmentSessionTicketWriter passes session discount in the discounts argument.
         EventTicketPurchaseService.fulfillCompletedEventTicketPurchase(
-                transaction, "event-1", false, 2, 2000L, "ticket-1",
-                "ada@example.com", "Ada", "session-1", null,
-                null, 500L, null, null, PaymentProvider.PYNG);
+                transaction, session, 2, "ticket-1", PaymentProvider.PYNG);
 
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
         verify(transaction).set(any(DocumentReference.class), orderCaptor.capture());
@@ -161,20 +151,49 @@ public class EventTicketPurchaseServiceTest {
     }
 
     @Test
-    public void missingFulfilmentSessionFallsBackToProvidedUnitPriceAndDiscounts() throws Exception {
-        when(sessionSnapshot.exists()).thenReturn(false);
-
+    public void manualCaptureLeavesOrderAndTicketsPending() throws Exception {
+        var session = BookingApprovalFulfilmentSession.builder().eventData(event).price(2000)
+                .stripeMetadata(StripeMetadata.builder().captureMethod("manual").paymentIntentId("pi").build())
+                .build();
         EventTicketPurchaseService.fulfillCompletedEventTicketPurchase(
-                transaction, "event-1", false, 1, 1500L, "ticket-1",
-                "ada@example.com", "Ada", "session-1", null,
-                0L, 100L, "pi_1", "automatic", PaymentProvider.STRIPE);
+                transaction, session, 1, "ticket-1", PaymentProvider.STRIPE);
+        ArgumentCaptor<Order> order = ArgumentCaptor.forClass(Order.class);
+        verify(transaction).set(any(DocumentReference.class), order.capture());
+        ArgumentCaptor<Ticket> ticket = ArgumentCaptor.forClass(Ticket.class);
+        verify(transaction).create(any(DocumentReference.class), ticket.capture());
+        assertEquals(OrderAndTicketStatus.PENDING, order.getValue().getStatus());
+        assertEquals(OrderAndTicketStatus.PENDING, ticket.getValue().getStatus());
+    }
 
-        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
-        verify(transaction).set(any(DocumentReference.class), orderCaptor.capture());
-        assertEquals(100L, orderCaptor.getValue().getDiscounts());
+    @Test
+    public void stripePromoOnly() throws Exception {
+        assertDiscount(500, 0, 500);
+    }
 
-        ArgumentCaptor<Ticket> ticketCaptor = ArgumentCaptor.forClass(Ticket.class);
-        verify(transaction).create(any(DocumentReference.class), ticketCaptor.capture());
-        assertEquals(1500L, ticketCaptor.getValue().getPrice());
+    @Test
+    public void stripeCouponOnly() throws Exception {
+        assertDiscount(0, 300, 300);
+    }
+
+    @Test
+    public void noDiscount() throws Exception {
+        assertDiscount(0, 0, 0);
+    }
+
+    @Test
+    public void freeAfterPromo() throws Exception {
+        assertDiscount(2000, 0, 2000);
+    }
+
+    private void assertDiscount(int promo, long coupon, long expected) throws Exception {
+        CheckoutFulfilmentSession session = CheckoutFulfilmentSession.builder()
+                .eventData(event).price(2000).discount(promo)
+                .stripeMetadata(StripeMetadata.builder().discountCents(coupon).build())
+                .build();
+        EventTicketPurchaseService.fulfillCompletedEventTicketPurchase(
+                transaction, session, 1, "ticket-1", PaymentProvider.STRIPE);
+        ArgumentCaptor<Order> order = ArgumentCaptor.forClass(Order.class);
+        verify(transaction).set(any(DocumentReference.class), order.capture());
+        assertEquals(expected, order.getValue().getDiscounts());
     }
 }

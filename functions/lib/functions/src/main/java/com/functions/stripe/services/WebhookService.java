@@ -1,89 +1,43 @@
 package com.functions.stripe.services;
 
-import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.functions.emails.EmailService;
-import com.functions.utils.TimeUtils;
-import com.functions.events.models.Attendee;
 import com.functions.events.models.EventData;
 import com.functions.events.models.EventMetadata;
-import com.functions.events.models.Purchaser;
 import com.functions.events.models.ResolvedEventTicketType;
-import com.functions.events.repositories.EventsRepository;
 import com.functions.events.repositories.EventTicketTypeRepository;
+import com.functions.events.repositories.EventsRepository;
 import com.functions.events.services.EventTicketTypeService;
-import com.functions.firebase.services.FirebaseService;
 import com.functions.firebase.services.FirebaseService.CollectionPaths;
-import com.functions.fulfilment.models.PaymentProvider;
-import com.functions.fulfilment.services.FulfilmentService;
+import com.functions.firebase.services.FirebaseService;
+import com.functions.fulfilment.repositories.FulfilmentSessionRepository;
 import com.functions.tickets.models.Order;
 import com.functions.tickets.models.OrderAndTicketStatus;
 import com.functions.tickets.models.Ticket;
 import com.functions.tickets.repositories.OrdersRepository;
 import com.functions.tickets.repositories.TicketsRepository;
-import com.google.api.core.ApiFuture;
+import com.functions.utils.TimeUtils;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
-import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Transaction;
-import com.stripe.model.LineItem;
-import com.stripe.model.checkout.Session;
 
 /**
  * Service class for handling Stripe webhook processing.
- * Manages ticket purchases and stripe session completions.
  */
 public class WebhookService {
     private static final Logger logger = LoggerFactory.getLogger(WebhookService.class);
-    private static final int MAX_FULFILMENT_RETRIES = 3;
-    private static final long FULFILMENT_RETRY_DELAY_MS = 2000;
 
     private enum PaymentIntentCancellationTransactionResult {
         PROCESSED,
         ALREADY_PROCESSED
-    }
-
-    /**
-     * Checks if a checkout session has already been processed.
-     * 
-     * @param transaction The Firestore transaction
-     * @param checkoutSessionId The checkout session ID to check
-     * @param eventId The event ID
-     * @return true if already processed, false otherwise
-     */
-    private static boolean checkIfSessionHasBeenProcessedAlready(
-            Transaction transaction, String checkoutSessionId, String eventId) throws Exception {
-        
-        Firestore db = FirebaseService.getFirestore();
-        DocumentReference eventMetadataRef = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId);
-        
-        DocumentSnapshot eventMetadataSnapshot = transaction.get(eventMetadataRef).get();
-        
-        if (!eventMetadataSnapshot.exists()) {
-            logger.error("Unable to find event provided in datastore to fulfill purchase. eventId={}", eventId);
-            return false;
-        }
-        
-        EventMetadata eventMetadata = eventMetadataSnapshot.toObject(EventMetadata.class);
-        if (eventMetadata == null) {
-            return false;
-        }
-        
-        return getProcessedCheckoutSessionIds(eventMetadata).contains(checkoutSessionId);
     }
 
     /**
@@ -119,70 +73,6 @@ public class WebhookService {
         return completedPaymentIntents.contains(paymentIntentId);
     }
 
-    private static List<String> getProcessedCheckoutSessionIds(EventMetadata eventMetadata) {
-        List<String> processedSessionIds = new ArrayList<>();
-        if (eventMetadata == null) {
-            return processedSessionIds;
-        }
-
-        if (eventMetadata.getCompletedStripeCheckoutSessionIds() != null) {
-            processedSessionIds.addAll(eventMetadata.getCompletedStripeCheckoutSessionIds());
-        }
-        return processedSessionIds;
-    }
-
-    private static String hashEmail(String email) {
-        if (email == null) {
-            throw new IllegalArgumentException("Email cannot be null");
-        }
-
-        try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-            byte[] hash = md.digest(email.getBytes(StandardCharsets.UTF_8));
-            return new BigInteger(1, hash).toString();
-        } catch (NoSuchAlgorithmException e) {
-            logger.error("Failed to hash email: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to hash email", e);
-        }
-    }
-
-    private static Map<String, Object> serializeCheckoutSessionForFirestore(Session checkoutSession) {
-        if (checkoutSession == null) {
-            return new HashMap<>();
-        }
-
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> serializedSession = com.functions.utils.JavaUtils.objectMapper.readValue(
-                    checkoutSession.toJson(),
-                    Map.class);
-            return serializedSession != null ? serializedSession : new HashMap<>();
-        } catch (Exception e) {
-            logger.warn("Failed to serialize checkout session {} for Firestore compatibility: {}",
-                    checkoutSession.getId(), e.getMessage());
-            Map<String, Object> fallbackSession = new HashMap<>();
-            fallbackSession.put("id", checkoutSession.getId());
-            return fallbackSession;
-        }
-    }
-
-    /**
-     * Resolves the order and ticket status based on the capture method.
-     * 
-     * @param captureMethod The Stripe payment intent capture method
-     * @return PENDING if manual capture, APPROVED otherwise
-     */
-    static OrderAndTicketStatus resolveOrderAndTicketStatus(String captureMethod) {
-        if ("manual".equalsIgnoreCase(captureMethod)) {
-            return OrderAndTicketStatus.PENDING;
-        }
-        return OrderAndTicketStatus.APPROVED;
-    }
-
-    static boolean shouldSendPurchaseEmailAfterCheckout(String captureMethod) {
-        return resolveOrderAndTicketStatus(captureMethod) == OrderAndTicketStatus.APPROVED;
-    }
-
     static EventMetadata initializeEventMetadata(EventMetadata eventMetadata, String organiserId) {
         EventMetadata resolvedMetadata = eventMetadata != null ? eventMetadata : new EventMetadata();
 
@@ -203,165 +93,6 @@ public class WebhookService {
         }
         if (resolvedMetadata.getOrderIds() == null) {
             resolvedMetadata.setOrderIds(new ArrayList<>());
-        }
-
-        return resolvedMetadata;
-    }
-
-    /**
-     * @deprecated purchaserMap is deprecated — orders/tickets are the source of truth
-     *     for ticket activity. This helper is retained only because frontend attendee
-     *     dialogs (AddAttendeeDialog, EditAttendeeTicketsDialog, RemoveAttendeeDialog,
-     *     ViewAttendeeFormResponsesDialog) still read purchaserMap; it is no longer
-     *     called from the checkout flow.
-     */
-    @Deprecated
-    static EventMetadata applyAttendanceToEventMetadata(
-            EventMetadata eventMetadata,
-            String organiserId,
-            String customerEmail,
-            String fullName,
-            String phoneNumber,
-            int ticketCount,
-            List<String> formResponseIds) {
-
-        if (customerEmail == null || customerEmail.isBlank()) {
-            throw new IllegalArgumentException("Customer email is required to update event metadata.");
-        }
-        if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("Attendee full name is required to update event metadata.");
-        }
-        if (ticketCount <= 0) {
-            throw new IllegalArgumentException("Ticket count must be positive to update event metadata.");
-        }
-
-        EventMetadata resolvedMetadata = initializeEventMetadata(eventMetadata, organiserId);
-        Map<String, Purchaser> purchaserMap = resolvedMetadata.getPurchaserMap();
-
-        String emailHash = hashEmail(customerEmail);
-        Purchaser purchaser = purchaserMap.get(emailHash);
-        if (purchaser == null) {
-            purchaser = new Purchaser();
-            purchaser.setEmail(customerEmail);
-            purchaser.setAttendees(new HashMap<>());
-            purchaser.setTotalTicketCount(0);
-        }
-
-        purchaser.setEmail(customerEmail);
-        int currentPurchaserTicketCount = Optional.ofNullable(purchaser.getTotalTicketCount()).orElse(0);
-        purchaser.setTotalTicketCount(currentPurchaserTicketCount + ticketCount);
-
-        Map<String, Attendee> attendees = purchaser.getAttendees();
-        if (attendees == null) {
-            attendees = new HashMap<>();
-            purchaser.setAttendees(attendees);
-        }
-
-        Attendee attendee = attendees.get(fullName);
-        if (attendee == null) {
-            attendee = new Attendee();
-            attendee.setPhone(phoneNumber);
-            attendee.setTicketCount(ticketCount);
-            attendee.setFormResponseIds(formResponseIds != null ? new ArrayList<>(formResponseIds) : new ArrayList<>());
-        } else {
-            attendee.setPhone(phoneNumber);
-            int currentAttendeeTicketCount = Optional.ofNullable(attendee.getTicketCount()).orElse(0);
-            attendee.setTicketCount(currentAttendeeTicketCount + ticketCount);
-
-            Set<String> existingFormResponses = new LinkedHashSet<>();
-            if (attendee.getFormResponseIds() != null) {
-                existingFormResponses.addAll(attendee.getFormResponseIds());
-            }
-            if (formResponseIds != null && !formResponseIds.isEmpty()) {
-                for (String formResponseId : formResponseIds) {
-                    if (formResponseId != null && !formResponseId.isBlank()) {
-                        existingFormResponses.add(formResponseId);
-                    }
-                }
-            }
-            attendee.setFormResponseIds(new ArrayList<>(existingFormResponses));
-        }
-
-        attendees.put(fullName, attendee);
-        purchaserMap.put(emailHash, purchaser);
-        resolvedMetadata.setCompleteTicketCount(resolvedMetadata.getCompleteTicketCount() + ticketCount);
-
-        return resolvedMetadata;
-    }
-
-    /**
-     * @deprecated purchaserMap is deprecated — orders/tickets are the source of truth
-     *     for ticket activity. This helper is retained only because frontend attendee
-     *     dialogs still read purchaserMap; it is no longer called from cancellation flow.
-     */
-    @Deprecated
-    static EventMetadata rollbackAttendanceFromEventMetadata(
-            EventMetadata eventMetadata,
-            String organiserId,
-            String customerEmail,
-            String fullName,
-            List<Ticket> tickets) {
-
-        EventMetadata resolvedMetadata = initializeEventMetadata(eventMetadata, organiserId);
-        int canceledTicketCount = tickets != null ? tickets.size() : 0;
-        if (canceledTicketCount <= 0) {
-            return resolvedMetadata;
-        }
-
-        Integer completeTicketCount = resolvedMetadata.getCompleteTicketCount();
-        int currentCompleteTicketCount = completeTicketCount != null ? completeTicketCount : 0;
-        resolvedMetadata.setCompleteTicketCount(Math.max(0, currentCompleteTicketCount - canceledTicketCount));
-
-        if (customerEmail == null || customerEmail.isBlank() || fullName == null || fullName.isBlank()) {
-            return resolvedMetadata;
-        }
-
-        Map<String, Purchaser> purchaserMap = resolvedMetadata.getPurchaserMap();
-        if (purchaserMap == null) {
-            return resolvedMetadata;
-        }
-
-        String emailHash = hashEmail(customerEmail);
-        Purchaser purchaser = purchaserMap.get(emailHash);
-        if (purchaser == null) {
-            return resolvedMetadata;
-        }
-
-        int currentPurchaserTicketCount = purchaser.getTotalTicketCount() != null ? purchaser.getTotalTicketCount() : 0;
-        purchaser.setTotalTicketCount(Math.max(0, currentPurchaserTicketCount - canceledTicketCount));
-
-        Map<String, Attendee> attendees = purchaser.getAttendees();
-        if (attendees != null) {
-            Attendee attendee = attendees.get(fullName);
-            if (attendee != null) {
-                int currentAttendeeTicketCount = attendee.getTicketCount() != null ? attendee.getTicketCount() : 0;
-                attendee.setTicketCount(Math.max(0, currentAttendeeTicketCount - canceledTicketCount));
-
-                List<String> remainingFormResponseIds = attendee.getFormResponseIds() != null
-                        ? new ArrayList<>(attendee.getFormResponseIds())
-                        : new ArrayList<>();
-                for (Ticket ticket : tickets) {
-                    String formResponseId = ticket.getFormResponseId();
-                    if (formResponseId != null && !formResponseId.isBlank()) {
-                        remainingFormResponseIds.remove(formResponseId);
-                    }
-                }
-                attendee.setFormResponseIds(remainingFormResponseIds);
-
-                if (attendee.getTicketCount() != null && attendee.getTicketCount() <= 0) {
-                    attendees.remove(fullName);
-                } else {
-                    attendees.put(fullName, attendee);
-                }
-            }
-        }
-
-        if ((purchaser.getAttendees() == null || purchaser.getAttendees().isEmpty())
-                && purchaser.getTotalTicketCount() != null
-                && purchaser.getTotalTicketCount() <= 0) {
-            purchaserMap.remove(emailHash);
-        } else {
-            purchaserMap.put(emailHash, purchaser);
         }
 
         return resolvedMetadata;
@@ -388,96 +119,6 @@ public class WebhookService {
         return initializeEventMetadata(existingEventMetadata, organiserId);
     }
     
-    /**
-     * Fulfills a completed event ticket purchase within a transaction.
-     * Creates tickets, orders, and updates event metadata.
-     * 
-     * @param transaction The Firestore transaction
-     * @param checkoutSessionId The checkout session ID
-     * @param eventId The event ID
-     * @param isPrivate Whether the event is private
-     * @param lineItems The Stripe line items from the checkout
-     * @param customerEmail The customer's email
-     * @param fullName The customer's full name
-     * @param phoneNumber The customer's phone number
-     * @param totalDetails The payment details from Stripe
-     * @param fulfilmentSessionId The fulfilment session ID (can be null)
-     * @param paymentIntentId The Stripe payment intent ID
-     * @param captureMethod The Stripe payment intent capture method
-     * @return The order ID if successful, null otherwise
-     */
-    private static String fulfillCompletedEventTicketPurchase(
-            Transaction transaction,
-            String checkoutSessionId,
-            String eventId,
-            boolean isPrivate,
-            List<LineItem> lineItems,
-            String customerEmail,
-            String fullName,
-            String phoneNumber,
-            Session.TotalDetails totalDetails,
-            String fulfilmentSessionId,
-            String paymentIntentId,
-            String captureMethod,
-            String eventTicketTypeId) throws Exception {
-
-        LineItem item = getSingleCheckoutLineItem(lineItems, checkoutSessionId, false);
-        if (item == null) {
-            return null;
-        }
-
-        Long quantity = item.getQuantity();
-        if (quantity == null) {
-            logger.error("Item quantity is null for checkout session {}", checkoutSessionId);
-            return null;
-        }
-
-        Long unitAmount = item.getPrice() != null ? item.getPrice().getUnitAmount() : null;
-        if (unitAmount == null) {
-            logger.error("Item unit amount is null for checkout session {}", checkoutSessionId);
-            return null;
-        }
-
-        EventTicketPurchaseService.MintedPurchase minted =
-                EventTicketPurchaseService.fulfillCompletedEventTicketPurchase(
-                        transaction,
-                        eventId,
-                        isPrivate,
-                        quantity.intValue(),
-                        unitAmount,
-                        eventTicketTypeId,
-                        customerEmail,
-                        fullName,
-                        fulfilmentSessionId,
-                        phoneNumber,
-                        resolveApplicationFees(totalDetails),
-                        resolveDiscounts(totalDetails),
-                        paymentIntentId,
-                        captureMethod,
-                        PaymentProvider.STRIPE);
-        if (minted == null) {
-            return null;
-        }
-
-        appendUniqueValue(minted.eventMetadata().getCompletedStripeCheckoutSessionIds(), checkoutSessionId);
-        transaction.set(minted.eventMetadataRef(), minted.eventMetadata());
-        return minted.orderId();
-    }
-
-    static long resolveApplicationFees(Session.TotalDetails totalDetails) {
-        if (totalDetails == null || totalDetails.getAmountShipping() == null) {
-            return 0L;
-        }
-        return totalDetails.getAmountShipping();
-    }
-
-    static long resolveDiscounts(Session.TotalDetails totalDetails) {
-        if (totalDetails == null || totalDetails.getAmountDiscount() == null) {
-            return 0L;
-        }
-        return totalDetails.getAmountDiscount();
-    }
-
     private static String resolveEventTicketTypeIdFromTickets(List<Ticket> tickets) {
         if (tickets == null || tickets.isEmpty()) {
             throw new IllegalArgumentException("Cannot resolve eventTicketTypeId from empty ticket list");
@@ -580,370 +221,6 @@ public class WebhookService {
                 paymentIntentId, eventId);
     }
 
-    public static boolean sendPurchaseEmailWithRetries(
-            String eventId,
-            String visibility,
-            String customerEmail,
-            String fullName,
-            String orderId) {
-
-        return EmailService.sendPurchaseEmailWithRetries(
-                eventId,
-                visibility,
-                customerEmail,
-                fullName,
-                orderId);
-    }
-    
-    /**
-     * Records a checkout session by customer email for tracking purposes.
-     * 
-     * @param transaction The Firestore transaction
-     * @param eventId The event ID
-     * @param checkoutSession The Stripe checkout session
-     * @param customerEmail The customer's email
-     */
-    private static void recordCheckoutSessionByCustomerEmail(
-            Transaction transaction,
-            String eventId,
-            Session checkoutSession,
-            String customerEmail) throws Exception {
-        
-        Firestore db = FirebaseService.getFirestore();
-        
-        String emailHash = hashEmail(customerEmail);
-        DocumentReference attendeeRef = db.collection(CollectionPaths.ATTENDEES).document("emails")
-            .collection(emailHash).document(eventId);
-        
-        Map<String, Object> data = new HashMap<>();
-        data.put("checkout_sessions", FieldValue.arrayUnion(serializeCheckoutSessionForFirestore(checkoutSession)));
-        
-        transaction.set(attendeeRef, data, com.google.cloud.firestore.SetOptions.merge());
-    }
-
-    private static LineItem getSingleCheckoutLineItem(
-            List<LineItem> lineItems,
-            String checkoutSessionId,
-            boolean expiredCheckout) {
-
-        String checkoutType = expiredCheckout ? "expired checkout" : "checkout";
-        if (lineItems == null || lineItems.isEmpty()) {
-            logger.error("Line items are empty for {} session {}", checkoutType, checkoutSessionId);
-            return null;
-        }
-
-        // CheckoutService creates one Stripe line item per event purchase and stores ticket count
-        // on that item's quantity. Reject any other payload shape so multi-item checkouts cannot
-        // quietly under-restock or mis-price tickets.
-        if (lineItems.size() != 1) {
-            logger.error("Expected exactly 1 line item for {} session {} but found {}",
-                    checkoutType, checkoutSessionId, lineItems.size());
-            return null;
-        }
-
-        return lineItems.get(0);
-    }
-
-    static long getRequiredCheckoutQuantity(
-            List<LineItem> lineItems,
-            String checkoutSessionId,
-            boolean expiredCheckout) {
-
-        LineItem item = getSingleCheckoutLineItem(lineItems, checkoutSessionId, expiredCheckout);
-        String checkoutType = expiredCheckout ? "expired checkout" : "checkout";
-        if (item == null) {
-            throw new IllegalStateException(
-                    String.format("Unable to read line item for %s session %s", checkoutType, checkoutSessionId));
-        }
-
-        Long quantity = item.getQuantity();
-        if (quantity == null) {
-            logger.error("Item quantity is null for {} session {}", checkoutType, checkoutSessionId);
-            throw new IllegalStateException(
-                    String.format("Missing quantity for %s session %s", checkoutType, checkoutSessionId));
-        }
-
-        return quantity;
-    }
-    
-    /**
-     * Restocks tickets after a checkout session expires.
-     * 
-     * @param transaction The Firestore transaction
-     * @param checkoutSessionId The checkout session ID
-     * @param eventId The event ID
-     * @param isPrivate Whether the event is private
-     * @param lineItems The line items from the expired session
-     */
-    private static void restockTicketsAfterExpiredCheckout(
-            Transaction transaction,
-            String checkoutSessionId,
-            String eventId,
-            boolean isPrivate,
-            List<LineItem> lineItems,
-            String eventTicketTypeId) throws Exception {
-        
-        Firestore db = FirebaseService.getFirestore();
-        String privacyPath = isPrivate ? CollectionPaths.PRIVATE : CollectionPaths.PUBLIC;
-
-        DocumentReference eventRef = db.collection(CollectionPaths.EVENTS)
-            .document(CollectionPaths.ACTIVE)
-            .collection(privacyPath)
-            .document(eventId);
-        DocumentReference eventMetadataRef = db.collection(CollectionPaths.EVENTS_METADATA).document(eventId);
-        
-        // Verify event exists before updating vacancy to avoid transaction commit failures
-        ApiFuture<DocumentSnapshot> eventFuture = transaction.get(eventRef);
-        DocumentSnapshot eventSnapshot = eventFuture.get();
-        
-        if (!eventSnapshot.exists()) {
-            boolean deletedEventExists = EventsRepository.deletedEventExists(eventId, Optional.of(transaction));
-            if (shouldAcknowledgeExpiredCheckoutForDeletedEvent(eventSnapshot.exists(), deletedEventExists)) {
-                logger.info("Event {} is already deleted; acknowledging expired checkout session {} without restocking",
-                        eventId, checkoutSessionId);
-                return;
-            }
-            logger.error("Unable to find event to restock tickets for expired checkout. eventId={}, isPrivate={}", 
-                        eventId, isPrivate);
-            throw new IllegalStateException("Event does not exist: eventId=" + eventId);
-        }
-
-        long quantity = getRequiredCheckoutQuantity(lineItems, checkoutSessionId, true);
-
-        EventData eventData = eventSnapshot.toObject(EventData.class);
-        if (eventData == null) {
-            throw new IllegalStateException("Event data is null for expired checkout restock. eventId=" + eventId);
-        }
-        eventData.setEventId(eventId);
-        ResolvedEventTicketType ticketType = EventTicketTypeService.resolveById(eventData, eventTicketTypeId);
-        
-        // Firestore transactions require all reads to complete before the first write.
-        EventMetadata eventMetadata = getOrInitializeEventMetadata(
-                transaction,
-                eventMetadataRef,
-                eventSnapshot.getString("organiserId"));
-        appendUniqueValue(eventMetadata.getCompletedStripeCheckoutSessionIds(), checkoutSessionId);
-
-        // Restock General Admission vacancy
-        EventTicketTypeRepository.incrementVacancy(transaction, eventRef, ticketType, quantity);
-        transaction.set(eventMetadataRef, eventMetadata);
-    }
-
-    /**
-     * Stripe retries checkout.session.expired until this webhook returns 200.
-     * If the SportsHub event is already in DeletedEvents, there is nothing left to restock.
-     */
-    static boolean shouldAcknowledgeExpiredCheckoutForDeletedEvent(
-            boolean activeEventExists, boolean deletedEventExists) {
-        return !activeEventExists && deletedEventExists;
-    }
-    
-    /**
-     * Orchestrates the entire workflow for processing a completed ticket purchase.
-     * Runs within a Firestore transaction to ensure atomicity.
-     * 
-     * @param checkoutSessionId The checkout session ID
-     * @param eventId The event ID
-     * @param isPrivate Whether the event is private
-     * @param lineItems The line items from the checkout
-     * @param customerEmail The customer's email
-     * @param checkoutSession The full checkout session
-     * @param fullName The customer's full name
-     * @param phoneNumber The customer's phone number
-     * @param fulfilmentSessionId The fulfilment session ID
-     * @param endFulfilmentEntityId The end fulfilment entity ID
-     * @param paymentIntentId The Stripe payment intent ID
-     * @param captureMethod The Stripe payment intent capture method
-     * @return true if successful, false otherwise
-     */
-    public static boolean fulfilmentWorkflowOnTicketPurchase(
-            String checkoutSessionId,
-            String eventId,
-            boolean isPrivate,
-            List<LineItem> lineItems,
-            String customerEmail,
-            Session checkoutSession,
-            String fullName,
-            String phoneNumber,
-            String fulfilmentSessionId,
-            String endFulfilmentEntityId,
-            String paymentIntentId,
-            String captureMethod,
-            String eventTicketTypeId) {
-        
-        try {
-            // Run the fulfillment logic in a transaction
-            String orderId = FirebaseService.createFirestoreTransaction(transaction -> {
-                try {
-                    // Check if already processed
-                    if (checkIfSessionHasBeenProcessedAlready(transaction, checkoutSessionId, eventId)) {
-                        logger.info("Current webhook event checkout session has been already processed. " +
-                                   "Returning early. session={}", checkoutSessionId);
-                        return null;
-                    }
-                    
-                    String orderIdResult = fulfillCompletedEventTicketPurchase(
-                        transaction,
-                        checkoutSessionId,
-                        eventId,
-                        isPrivate,
-                        lineItems,
-                        customerEmail,
-                        fullName,
-                        phoneNumber,
-                        checkoutSession.getTotalDetails(),
-                        fulfilmentSessionId,
-                        paymentIntentId,
-                        captureMethod,
-                        eventTicketTypeId
-                    );
-                    
-                    if (orderIdResult == null) {
-                        logger.error("Fulfillment of event ticket purchase was unsuccessful. session={}, eventId={}, " +
-                                    "customer={}", checkoutSessionId, eventId,
-                                customerEmail);
-                        throw new RuntimeException("Fulfillment failed");
-                    }
-                    
-                    // Record checkout session by customer email
-                    recordCheckoutSessionByCustomerEmail(transaction, eventId, checkoutSession, customerEmail);
-                    
-                    return orderIdResult;
-                } catch (Exception e) {
-                    logger.error("Error in fulfillment transaction. session={}: {}",
-                            checkoutSessionId, e.getMessage(), e);
-                    throw new RuntimeException("Transaction failed", e);
-                }
-            });
-            
-            if (orderId == null) {
-                // Already processed
-                return true;
-            }
-            
-            // Keep fulfilment completion out of the checkout transaction. It opens its own
-            // Firestore transaction and touches additional workflow state, so coupling it to
-            // the payment write path would increase contention and could roll back the critical
-            // order/ticket persistence after Stripe has already told us the checkout succeeded.
-            // TODO: look into how we can robustly not have hanging fulfilment sessions when the initial webhook
-            // payment process has gone through.
-            boolean fulfilmentCompleted = EmailService.retryBooleanOperation(
-                    "complete fulfilment session",
-                    MAX_FULFILMENT_RETRIES,
-                    FULFILMENT_RETRY_DELAY_MS,
-                    false,
-                    () -> FulfilmentService.completeFulfilmentSession(fulfilmentSessionId, endFulfilmentEntityId));
-            if (!fulfilmentCompleted) {
-                logger.warn("Was unable to complete fulfilment session {} after {} attempts",
-                        fulfilmentSessionId, MAX_FULFILMENT_RETRIES);
-            }
-            
-            String visibility = isPrivate ? "Private" : "Public";
-            if (shouldSendPurchaseEmailAfterCheckout(captureMethod)) {
-                boolean emailSuccess = sendPurchaseEmailWithRetries(
-                        eventId,
-                        visibility,
-                        customerEmail,
-                        fullName,
-                        orderId);
-
-                if (!emailSuccess) {
-                    logger.warn("Was unable to send purchase email after EmailClient retries. orderId={}, customer={}",
-                            orderId, customerEmail);
-                }
-            } else if ("manual".equalsIgnoreCase(captureMethod)) {
-                // Booking-approval flow: buyer is pending organiser approval, so send the
-                // pending booking email rather than a purchase confirmation.
-                boolean pendingEmailSuccess = EmailService.sendBookingPendingEmail(
-                        eventId,
-                        visibility,
-                        customerEmail,
-                        fullName,
-                        orderId);
-                if (!pendingEmailSuccess) {
-                    logger.warn("Was unable to send pending booking email. orderId={}, customer={}",
-                            orderId, customerEmail);
-                }
-
-                // Also notify the organiser that a new booking request is awaiting approval.
-                try {
-                    boolean organiserEmailSuccess = EmailService.sendOrganiserPendingBookingEmail(
-                            eventId,
-                            visibility,
-                            fullName,
-                            orderId);
-                    if (!organiserEmailSuccess) {
-                        logger.warn("Was unable to send organiser pending booking notification. orderId={}, session={}",
-                                orderId, checkoutSessionId);
-                    }
-                } catch (Exception e) {
-                    logger.warn("Failed to send organiser pending booking notification. orderId={}, session={}",
-                            orderId, checkoutSessionId, e);
-                }
-            }
-            
-            logger.info("Successfully handled checkout.session.completed webhook event. session={}", checkoutSessionId);
-            return true;
-            
-        } catch (Exception e) {
-            logger.error("Error processing ticket purchase workflow. session={}: {}",
-                    checkoutSessionId, e.getMessage(), e);
-            return false;
-        }
-    }
-    
-    /**
-     * Orchestrates the workflow for processing an expired checkout session.
-     * Runs within a Firestore transaction to ensure atomicity.
-     * 
-     * @param checkoutSessionId The checkout session ID
-     * @param eventId The event ID
-     * @param isPrivate Whether the event is private
-     * @param lineItems The line items from the expired session
-     * @return true if successful, false otherwise
-     */
-    public static boolean fulfilmentWorkflowOnExpiredSession(
-            String checkoutSessionId,
-            String eventId,
-            boolean isPrivate,
-            List<LineItem> lineItems,
-            String eventTicketTypeId) {
-        
-        try {
-            Boolean result = FirebaseService.createFirestoreTransaction(transaction -> {
-                try {
-                    // Check if already processed
-                    if (checkIfSessionHasBeenProcessedAlready(transaction, checkoutSessionId, eventId)) {
-                        logger.info("Current webhook event checkout session has been already processed. " +
-                                   "Returning early. session={}", checkoutSessionId);
-                        return true;
-                    }
-                    
-                    // Restock tickets
-                    restockTicketsAfterExpiredCheckout(transaction, checkoutSessionId, eventId, isPrivate, lineItems,
-                            eventTicketTypeId);
-                    
-                    return true;
-                } catch (Exception e) {
-                    logger.error("Error in expired session transaction. session={}: {}",
-                            checkoutSessionId, e.getMessage(), e);
-                    throw new RuntimeException("Transaction failed", e);
-                }
-            });
-            
-            if (result) {
-                logger.info("Successfully handled checkout.session.expired webhook event. session={}", checkoutSessionId);
-            } else {
-                logger.error("Failed to handle checkout.session.expired webhook event. session={}", checkoutSessionId);
-            }
-            return result;
-            
-        } catch (Exception e) {
-            logger.error("Error processing expired session workflow. session={}: {}",
-                    checkoutSessionId, e.getMessage(), e);
-            return false;
-        }
-    }
 
     /**
      * Handles payment_intent.canceled webhook workflow:
@@ -956,7 +233,17 @@ public class WebhookService {
      * @return true if webhook should be considered successfully processed
      */
     public static boolean fulfilmentWorkflowOnPaymentIntentCanceled(String paymentIntentId) {
+        return fulfilmentWorkflowOnPaymentIntentCanceled(paymentIntentId, null);
+    }
+
+    public static boolean fulfilmentWorkflowOnPaymentIntentCanceled(String paymentIntentId, String sessionId) {
         try {
+            // A live checkout can still create the order. Ask Stripe to retry after the processor commits.
+            if (sessionId != null && !sessionId.isBlank()
+                    && FulfilmentSessionRepository.getFulfilmentSession(sessionId, Optional.empty()).isPresent()) {
+                logger.info("Deferring cancellation {} until session {} is archived", paymentIntentId, sessionId);
+                return false;
+            }
             Optional<Order> maybeOrder = OrdersRepository.getOrderByStripePaymentIntentId(paymentIntentId);
             if (maybeOrder.isEmpty()) {
                 logger.warn("No order found with payment intent ID: {}", paymentIntentId);
