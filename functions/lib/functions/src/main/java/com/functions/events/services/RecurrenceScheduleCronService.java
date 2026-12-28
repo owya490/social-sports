@@ -56,7 +56,8 @@ import com.google.cloud.firestore.Transaction;
 public class RecurrenceScheduleCronService {
     private static final Logger logger = LoggerFactory.getLogger(RecurrenceScheduleCronService.class);
     static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
-    // Add the production cutover date at release.
+    // Production needs a date: the first Sydney date on which this job runs, never later. A series that is held
+    // or missed on that run converts later, and a later date cancels the sessions that fell due in between.
     private static final Map<String, LocalDate> CUTOVER_DATES = Map.of(
             "socialsports-44162", LocalDate.of(2026, 12, 21));
     // A series never has this many dates; the bound only stops a loop that a defect could cause.

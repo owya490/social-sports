@@ -784,16 +784,18 @@ public class RecurringEventsService {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);
             }
             if (copies.size() > 1) {
-                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId, "The series is held. Contact support");
             }
             SeriesCopy copy = copies.get(0);
             NewEventData eventData = copy.template().getEventData();
             EventAuthorizationService.requireMatchingUser(organiserId, eventData == null ? null : eventData.getOrganiserId(),
                     "You are not allowed to delete this recurrence template");
-            if (copy.schedule() == null
-                    || RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).isPresent()) {
-                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
+            if (copy.schedule() == null) {
+                // Conversion can be pending or held, and the series document does not say which.
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId,
+                        "The series is not converted yet. Try again later, or contact support");
             }
+            requireUnchangedOldFields(copy);
             // Collections store their own list of series ids.
             List<DocumentReference> collections = EventCollectionsService
                     .getEventCollectionDocumentsContainingRecurringTemplate(recurrenceTemplateId, transaction);

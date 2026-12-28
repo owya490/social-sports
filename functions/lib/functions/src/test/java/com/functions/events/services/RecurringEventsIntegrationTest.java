@@ -378,9 +378,9 @@ public class RecurringEventsIntegrationTest {
         Map<String, Object> convertedBefore = doc(convertedPath);
         Map<String, Object> legacyBefore = doc(legacyPath);
 
-        assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+        assertEndpointError(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
                 {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
-                """);
+                """, 409, "The series is held. Contact support");
 
         assertEquals(convertedBefore, doc(convertedPath));
         assertEquals(legacyBefore, doc(legacyPath));
@@ -416,9 +416,10 @@ public class RecurringEventsIntegrationTest {
                 db.document(path).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
             }
             Map<String, Object> before = doc(path);
-            assertRecurrenceRefreshConflict(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+            assertEndpointError(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
                     {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
-                    """);
+                    """, 409, converted ? "The series is held. Contact support"
+                    : "The series is not converted yet. Try again later, or contact support");
             assertEquals(before, doc(path));
             assertEquals(List.of(TEMPLATE_ID), doc(organiserPath).get("recurrenceTemplates"));
         }
@@ -440,7 +441,36 @@ public class RecurringEventsIntegrationTest {
         }
     }
 
+    @Test
+    public void deleteOfAMissingSeriesReturnsNotFound() throws Exception {
+        seedOrganiser();
+
+        assertEndpointError(EndpointType.DELETE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"DELETE_RECURRENCE_TEMPLATE","data":{"recurrenceTemplateId":"template-1"}}
+                """, 404, "Recurrence template not found: template-1");
+    }
+
+    @Test
+    public void createRequestWithoutASeriesIdIsRejectedWithoutWrites() throws Exception {
+        seedOrganiser();
+
+        assertEndpointError(EndpointType.CREATE_RECURRENCE_TEMPLATE, """
+                {"endpointType":"CREATE_RECURRENCE_TEMPLATE","data":{"eventData":{"organiserId":"organiser-1"},
+                 "recurrenceData":{"frequency":"WEEKLY","recurrenceAmount":1,"recurrenceEnabled":true,"createDaysBefore":2}}}
+                """, 400, "A valid recurrenceTemplateId is required");
+
+        for (String path : List.of("RecurringEvents/Active/Public", "RecurringEvents/Active/Private",
+                "Events/Active/Public", "Events/Active/Private")) {
+            assertTrue(collectionIds(path).isEmpty());
+        }
+    }
+
     private static void assertRecurrenceRefreshConflict(EndpointType endpoint, String requestBody) throws Exception {
+        assertEndpointError(endpoint, requestBody, 409, "This page is out of date. Refresh the page and try again.");
+    }
+
+    private static void assertEndpointError(EndpointType endpoint, String requestBody, int status, String message)
+            throws Exception {
         var request = mock(com.google.cloud.functions.HttpRequest.class);
         var response = mock(com.google.cloud.functions.HttpResponse.class);
         when(request.getMethod()).thenReturn("POST");
@@ -456,11 +486,8 @@ public class RecurringEventsIntegrationTest {
             new GlobalAppController().service(request, response);
         }
 
-        verify(response).setStatusCode(409);
+        verify(response).setStatusCode(status);
         writer.flush();
-        String message = endpoint == EndpointType.UPDATE_RECURRENCE_TEMPLATE
-                ? "This page is out of date. Refresh the page and try again."
-                : "This series is being updated. Refresh the page and try again.";
         assertEquals(message, JavaUtils.objectMapper.readTree(body.toString()).get("errorMessage").asText());
     }
 
