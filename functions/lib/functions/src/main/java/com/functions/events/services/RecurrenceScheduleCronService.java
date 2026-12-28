@@ -166,6 +166,10 @@ public class RecurrenceScheduleCronService {
                     }
                     converted = true;
                     logger.info("Series {}: converted to the date map", seriesId);
+                    if (!attempt.missedDates().isEmpty()) {
+                        logger.warn("Series {}: conversion cancelled dates {}, because the old cron missed them",
+                                seriesId, attempt.missedDates());
+                    }
                 }
                 case CREATED -> {
                     created.add(attempt.eventId());
@@ -224,6 +228,11 @@ public class RecurrenceScheduleCronService {
                     List.of(), List.of(), false);
         }
 
+        static Attempt converted(List<String> missedDates) {
+            return new Attempt(Outcome.CONVERTED, null, null, null, null, List.of(), List.of(), missedDates,
+                    List.of(), List.of(), false);
+        }
+
         static Attempt created(String date, String eventId, List<String> changedLinks,
                 List<String> cancelledDates) {
             return new Attempt(Outcome.CREATED, null, null, date, eventId, changedLinks,
@@ -268,15 +277,20 @@ public class RecurrenceScheduleCronService {
                 recurrenceData.getPastRecurrences().values().stream().filter(Objects::nonNull)
                         .forEach(pastEventIds::add);
             }
+            // A cutover date after today would cancel dates that are still to be created.
             RecurrenceScheduleConversion.Result result = RecurrenceScheduleConversion.convert(List.of(template),
                     sessionLocations(EventsRepository.getStoredEventsInTransaction(pastEventIds, transaction)),
-                    cutoverDate);
+                    cutoverDate.isBefore(today) ? cutoverDate : today);
             if (result.isHeld()) {
                 return Attempt.held(result.holdReason(), result.holdDetail());
             }
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(result.schedule(), now, Map.of(), Map.of()),
                     transaction);
-            return Attempt.of(Outcome.CONVERTED);
+            // A cancelled date without an event ID is one that the old cron missed.
+            return Attempt.converted(result.schedule().getDates().entrySet().stream()
+                    .filter(entry -> entry.getValue().getStatus() == RecurrenceDateStatus.CANCELLED
+                            && entry.getValue().getEventId() == null)
+                    .map(Map.Entry::getKey).sorted().toList());
         }
 
         Optional<String> oldFieldsChange = RecurrenceScheduleConversion.oldFieldsChanged(template, schedule);

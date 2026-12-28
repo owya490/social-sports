@@ -258,6 +258,18 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void conversionBeforeTheCutoverDateKeepsADateDueOnTheRunDay() throws Exception {
+        seedOrganiser();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23), LocalDate.of(2026, 8, 24)).runAll();
+
+        assertEquals(1, result.createdEventIds().size());
+        assertEquals(RecurrenceDateStatus.CREATED, schedule(SERIES_ID, true, false).getDates().get(FIRST_DATE).getStatus());
+    }
+
+    @Test
     public void conversionWithoutACutoverDateFailsTheSeriesWithoutWrites() throws Exception {
         seedOrganiser();
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
