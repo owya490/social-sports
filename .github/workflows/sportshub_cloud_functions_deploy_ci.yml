@@ -119,6 +119,7 @@ jobs:
           (gcloud functions deploy recurringEventsCron \
             --entry-point com.functions.events.controllers.RecurringEventsCronEndpoint \
             --runtime java17 \
+            --timeout 540s \
             --trigger-http \
             --allow-unauthenticated \
             --region australia-southeast1 \

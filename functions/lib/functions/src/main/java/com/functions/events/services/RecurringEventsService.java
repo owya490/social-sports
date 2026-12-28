@@ -779,12 +779,20 @@ public class RecurringEventsService {
 
     public static void deleteRecurrenceTemplate(String recurrenceTemplateId, String organiserId) throws Exception {
         FirebaseService.createFirestoreTransaction(transaction -> {
-            // Reads first. A retried transaction must not write before these queries finish.
-            // The same template id can exist in more than one active/private location.
-            List<DocumentReference> templateRefs = RecurrenceTemplateRepository
-                    .findRecurrenceTemplateRefs(recurrenceTemplateId, transaction);
-            if (templateRefs.isEmpty()) {
+            List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(recurrenceTemplateId, transaction);
+            if (copies.isEmpty()) {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);
+            }
+            if (copies.size() > 1) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
+            }
+            SeriesCopy copy = copies.get(0);
+            NewEventData eventData = copy.template().getEventData();
+            EventAuthorizationService.requireMatchingUser(organiserId, eventData == null ? null : eventData.getOrganiserId(),
+                    "You are not allowed to delete this recurrence template");
+            if (copy.schedule() == null
+                    || RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).isPresent()) {
+                throw new RecurrenceTemplateConflictException(recurrenceTemplateId);
             }
             // Collections store their own list of series ids.
             List<DocumentReference> collections = EventCollectionsService
@@ -793,10 +801,7 @@ public class RecurringEventsService {
             List<DocumentSnapshot> links = CustomEventLinksService
                     .getEventLinkDocumentsPointedToRecurrence(organiserId, recurrenceTemplateId, transaction);
 
-            // Delete every copy of the template.
-            for (DocumentReference templateRef : templateRefs) {
-                transaction.delete(templateRef);
-            }
+            transaction.delete(copy.ref());
             // Leave each collection in place and drop this series from its list.
             for (DocumentReference collection : collections) {
                 EventCollectionsRepository.removeRecurringTemplateId(collection, recurrenceTemplateId, transaction);

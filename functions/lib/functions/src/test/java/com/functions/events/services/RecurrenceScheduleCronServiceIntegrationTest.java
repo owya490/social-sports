@@ -12,8 +12,11 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.BufferedWriter;
+import java.io.StringWriter;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,6 +42,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.controllers.RecurringEventsCronEndpoint;
 import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
 import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
@@ -60,13 +64,17 @@ import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
 import com.functions.global.exceptions.AuthorizationException;
+import com.functions.global.handlers.Global;
 import com.functions.global.models.AuthContext;
+import com.functions.stripe.config.StripeConfig;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
+import com.google.cloud.functions.HttpRequest;
+import com.google.cloud.functions.HttpResponse;
 
 /**
  * Runs the date-map cron against the Firestore emulator: real transactions, retries and commits.
@@ -261,6 +269,34 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
 
         assertEquals(List.of(SERIES_ID), result.failedSeriesIds());
         assertEquals(before, doc("RecurringEvents/Active/Public/" + SERIES_ID));
+    }
+
+    @Test
+    public void cronEndpointReturns500ForFailuresAnd200ForHoldsWithIdsOnly() throws Exception {
+        RecurrenceTemplate template = legacyTemplate(eventData(false), List.of());
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false, template);
+
+        assertEquals(new RunResult(List.of(), List.of(), List.of(SERIES_ID), List.of()), runEndpoint(500));
+
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, false, false, template);
+        assertEquals(new RunResult(List.of(), List.of(SERIES_ID), List.of(), List.of()), runEndpoint(200));
+    }
+
+    private static RunResult runEndpoint(int status) throws Exception {
+        var request = mock(HttpRequest.class);
+        var response = mock(HttpResponse.class);
+        var body = new StringWriter();
+        var writer = new BufferedWriter(body);
+        when(request.getMethod()).thenReturn("GET");
+        when(response.getWriter()).thenReturn(writer);
+        try (var stripe = mockStatic(StripeConfig.class); var env = mockStatic(Global.class)) {
+            new RecurringEventsCronEndpoint().service(request, response);
+        }
+        verify(response).setStatusCode(status);
+        writer.flush();
+        var json = JavaUtils.objectMapper.readTree(body.toString());
+        assertEquals(4, json.size());
+        return JavaUtils.objectMapper.treeToValue(json, RunResult.class);
     }
 
     @Test

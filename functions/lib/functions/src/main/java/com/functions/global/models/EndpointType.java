@@ -17,10 +17,10 @@ import com.functions.events.models.requests.GetPartnerEventCollectionRequest;
 import com.functions.events.models.requests.GetPartnerEventRequest;
 import com.functions.events.models.requests.GetPartnerEventsRequest;
 import com.functions.events.models.requests.GetSyrioEventsRequest;
-import com.functions.events.models.requests.CreateRecurrenceTemplateRequest;
+import com.functions.events.models.requests.CreateRecurrenceSeriesRequest;
 import com.functions.events.models.requests.DeleteRecurrenceTemplateRequest;
-import com.functions.events.models.requests.UpdateRecurrenceTemplateRequest;
-import com.functions.events.models.responses.CreateRecurrenceTemplateResponse;
+import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
+import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
 import com.functions.events.models.responses.DeleteRecurrenceTemplateResponse;
 import com.functions.events.models.responses.GetEventByIdResponse;
 import com.functions.events.models.responses.GetPartnerEventCollectionResponse;
@@ -28,7 +28,7 @@ import com.functions.events.models.responses.GetPartnerEventResponse;
 import com.functions.events.models.responses.GetPartnerEventsResponse;
 import com.functions.events.models.responses.GetSyrioEventsResponse;
 import com.functions.events.models.responses.CreateEventResponse;
-import com.functions.events.models.responses.UpdateRecurrenceTemplateResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
 import com.functions.forms.models.requests.SaveTempFormResponseRequest;
 import com.functions.forms.models.responses.SaveTempFormResponseResponse;
 import com.functions.fulfilment.models.requests.CompleteFulfilmentSessionRequest;
@@ -92,9 +92,9 @@ public enum EndpointType {
     SAVE_TEMP_FORM_RESPONSE(SaveTempFormResponseRequest.class, SaveTempFormResponseResponse.class, AuthLevel.PUBLIC),
     UPDATE_EVENT_TICKET_TYPE(UpdateEventTicketTypeRequest.class, Map.class, AuthLevel.AUTHENTICATED),
     CREATE_EVENT(NewEventData.class, CreateEventResponse.class, AuthLevel.AUTHENTICATED),
-    CREATE_RECURRENCE_TEMPLATE(CreateRecurrenceTemplateRequest.class, CreateRecurrenceTemplateResponse.class,
+    CREATE_RECURRENCE_TEMPLATE(CreateRecurrenceSeriesRequest.class, CreateRecurrenceSeriesResponse.class,
             AuthLevel.AUTHENTICATED),
-    UPDATE_RECURRENCE_TEMPLATE(UpdateRecurrenceTemplateRequest.class, UpdateRecurrenceTemplateResponse.class,
+    UPDATE_RECURRENCE_TEMPLATE(UpdateRecurrenceSeriesRequest.class, UpdateRecurrenceSeriesResponse.class,
             AuthLevel.AUTHENTICATED),
     DELETE_RECURRENCE_TEMPLATE(DeleteRecurrenceTemplateRequest.class, DeleteRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),
