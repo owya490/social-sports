@@ -397,7 +397,13 @@ describe("sessionStartInstant", () => {
     expect(dateKeyInTimeZone(instant, "Australia/Sydney")).toBe("2027-10-03");
   });
 
-  it.each(["7:00", "24:00", "19:60", "19:00:00", ""])("rejects start time %p", (startTime) => {
+  it("preserves seconds in an existing series start time", () => {
+    expect(sessionStartInstant("2027-02-22", "19:00:30", "Australia/Sydney").toISOString()).toBe(
+      "2027-02-22T08:00:30.000Z"
+    );
+  });
+
+  it.each(["7:00", "24:00", "19:60", "19:00:60", ""])("rejects start time %p", (startTime) => {
     expect(() => sessionStartInstant("2027-02-22", startTime, "Australia/Sydney")).toThrow("Invalid start time");
   });
 

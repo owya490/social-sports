@@ -5,6 +5,7 @@ import {
   RecurrenceDateStatus,
   RecurrenceSchedule,
 } from "@/interfaces/RecurringEventTypes";
+import { replaceScheduledDatesFromPattern } from "@/services/src/recurringEvents/recurrenceDates";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EventHubGhostButton, EventHubPrimaryButton } from "../event-hub/EventHubStage";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -58,6 +59,7 @@ describe("SeriesSaveDiff", () => {
     before: schedule,
     after: schedule,
     recurrenceEnabled: true,
+    seriesActive: true,
     paused: false,
     sessionDurationMs: 2 * 60 * 60 * 1000,
     registrationDeadlineBeforeStartMs: 60 * 60 * 1000,
@@ -153,6 +155,14 @@ describe("SeriesSaveDiff", () => {
     expect(markup).toContain("Sessions are created 1 day before instead of 6.");
   });
 
+  it("shows immediate creation without promising booking when payments are off", () => {
+    const after = { ...schedule, dates: { "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} acceptsBookings={false} />);
+
+    expect(dateRow(markup, "2027-03-09")).toContain("Created immediately");
+    expect(markup).not.toContain(opensImmediately);
+  });
+
   it("allows a start-time change for a schedule that already has 100 dates", () => {
     const markup = renderToStaticMarkup(
       <SeriesSaveDiff
@@ -189,6 +199,48 @@ describe("SeriesSaveDiff", () => {
     expect(actionButton.mock.calls[0][0].disabled).toBe(false);
     actionButton.mock.calls[0][0].onClick();
     expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-08", eventId);
+  });
+
+  it("shows the actual day for a published session moved to today", () => {
+    const eventId = "moved-event" as EventId;
+    const before = {
+      ...schedule,
+      dates: { "2027-03-02": { status: RecurrenceDateStatus.CREATED, eventId } },
+    };
+    const sessionStarts = new Map([[eventId, new Date("2027-03-03T08:00:00Z")]]);
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-10"]} sessionStarts={sessionStarts} />
+    );
+
+    expect(dateRow(markup, "2027-03-03")).toContain("Wed 3 Mar is already published and stays.");
+    actionButton.mock.calls[0][0].onClick();
+    expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-02", eventId);
+  });
+
+  it("warns when the pattern adds or keeps a date at the start of a moved session", () => {
+    const eventId = "moved-event" as EventId;
+    const patternDates = ["2026-12-23"];
+    const sessionStarts = new Map([[eventId, new Date("2026-12-23T08:00:00Z")]]);
+    const before = {
+      ...schedule,
+      dates: { "2026-12-22": { status: RecurrenceDateStatus.CREATED, eventId } },
+    };
+    const after = {
+      ...before,
+      dates: replaceScheduledDatesFromPattern(before.dates, patternDates, "2026-12-20"),
+    };
+    const preview = { ...props, before, after, sessionStarts, patternDates, now: new Date("2026-12-20T00:00:00Z") };
+
+    for (const current of [before, after]) {
+      const markup = renderToStaticMarkup(<SeriesSaveDiff {...preview} before={current} />);
+      expect(markup).toMatch(/role="alert"[^>]*>A scheduled session starts at the same time\./);
+      expect(markup).toContain("Wed 23 Dec is already published and stays.");
+    }
+    actionButton.mock.calls[0][0].onClick();
+    expect(props.onCancelSession).toHaveBeenCalledWith("2026-12-22", eventId);
+
+    const differentTime = renderToStaticMarkup(<SeriesSaveDiff {...preview} after={{ ...after, startTime: "20:00" }} />);
+    expect(differentTime).not.toContain("A scheduled session starts at the same time.");
   });
 
   it("calls onConfirm and onBack from the enabled buttons", () => {
@@ -242,5 +294,16 @@ describe("SeriesSaveDiff", () => {
 
     expect(dateRow(markup, "2027-03-09")).toContain(opensImmediately);
     expect(markup).not.toContain("This save does not change any dates.");
+  });
+
+  it("does not promise immediate publication when enabling an inactive series without adding dates", () => {
+    const before = { ...schedule, createDaysBefore: 0, dates: { "2027-03-09": scheduled } };
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} before={before} after={{ ...before, createDaysBefore: 6 }} seriesActive={false} />
+    );
+
+    expect(markup).not.toContain(opensImmediately);
+    expect(markup).toContain("Add or restore a date to create sessions again.");
+    expect(saveButton.mock.calls[0][0].disabled).toBe(false);
   });
 });

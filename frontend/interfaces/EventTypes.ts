@@ -4,6 +4,7 @@ import { PaymentProvider } from "./FulfilmentTypes";
 import { FormId } from "./FormTypes";
 import { Branded } from "./index";
 import { EventPromosMap } from "./PromoTypes";
+import type { RecurrenceDateKey, RecurrenceTemplateId } from "./RecurringEventTypes";
 import { EmptyPublicUserData, PublicUserData, UserId } from "./UserTypes";
 
 export type EventId = Branded<string, "EventId">;
@@ -73,6 +74,8 @@ export interface NewEventData extends AbstractEventData {}
 export interface EventData extends AbstractEventData {
   eventId: EventId;
   organiser: PublicUserData;
+  recurrenceTemplateId?: RecurrenceTemplateId;
+  recurrenceDate?: RecurrenceDateKey;
 }
 
 export interface EventDataWithoutOrganiser extends AbstractEventData {
