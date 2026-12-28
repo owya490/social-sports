@@ -88,8 +88,7 @@ public class UpdateRecurrenceSeriesHandler
     }
 
     protected SeriesResult publish(String recurrenceTemplateId) throws Exception {
-        return new RecurrenceScheduleCronService(Clock.systemUTC(), RecurrenceScheduleCronService.configuredCutoverDate())
-                .runSeries(recurrenceTemplateId);
+        return new RecurrenceScheduleCronService(Clock.systemUTC(), null).runSeries(recurrenceTemplateId);
     }
 
     protected RecurrenceSchedule readSchedule(String recurrenceTemplateId, String uid) throws Exception {

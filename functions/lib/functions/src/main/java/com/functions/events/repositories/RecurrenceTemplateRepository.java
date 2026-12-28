@@ -41,20 +41,6 @@ public class RecurrenceTemplateRepository {
         return Optional.empty();
     }
 
-    public static List<DocumentSnapshot> getRecurrenceTemplateSnapshots(String recurrenceTemplateId) {
-        List<DocumentReference> refs = getRecurrenceTemplateRefs(recurrenceTemplateId);
-        try {
-            return FirebaseService.getFirestore().getAll(refs.toArray(DocumentReference[]::new)).get()
-                    .stream().filter(DocumentSnapshot::exists).toList();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while loading recurrence template "
-                    + recurrenceTemplateId, e);
-        } catch (ExecutionException e) {
-            throw new IllegalStateException("Failed to load recurrence template " + recurrenceTemplateId, e);
-        }
-    }
-
     public static Optional<DocumentSnapshot> getRecurrenceTemplateSnapshotInTransaction(
             String recurrenceTemplateId, Transaction transaction) throws Exception {
         for (DocumentReference ref : getRecurrenceTemplateRefs(recurrenceTemplateId)) {

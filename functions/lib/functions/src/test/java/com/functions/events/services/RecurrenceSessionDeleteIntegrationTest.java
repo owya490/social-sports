@@ -264,6 +264,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
         var before = updateTimes();
         assertEquals(DELETED, delete(Clock.offset(CLOCK, Duration.ofMinutes(6))));
         assertEquals(before, updateTimes());
+        assertEquals(EMAIL_INCOMPLETE, delete(Clock.offset(CLOCK, Duration.ofMinutes(6))));
     }
 
     @Test

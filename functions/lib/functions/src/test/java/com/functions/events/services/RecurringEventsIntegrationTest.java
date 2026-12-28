@@ -2,6 +2,7 @@ package com.functions.events.services;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
@@ -393,11 +394,17 @@ public class RecurringEventsIntegrationTest {
         RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
                 template(eventData(true), recurrenceData(Map.of(), List.of())));
         db.document(seriesPath).update("schedule", Map.of("version", 1, "dates", Map.of())).get();
+        String collectionPath = "EventCollections/Active/Public/collection";
+        String linkPath = "CustomLinks/Events/" + ORGANISER_ID + "/link";
+        doc(collectionPath, Map.of("recurringEventTemplateIds", List.of(TEMPLATE_ID, "other-template")));
+        doc(linkPath, Map.of("eventReference", "event-first", "referenceId", TEMPLATE_ID, "type", "recurring"));
 
         RecurringEventsService.deleteRecurrenceTemplate(TEMPLATE_ID, ORGANISER_ID);
 
         assertFalse(db.document(seriesPath).get().get().exists());
         assertEquals(List.of(), doc(organiserPath).get("recurrenceTemplates"));
+        assertEquals(List.of("other-template"), doc(collectionPath).get("recurringEventTemplateIds"));
+        assertNull(doc(linkPath).get("referenceId"));
     }
 
     @Test
