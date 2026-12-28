@@ -81,7 +81,15 @@ describe("RecurringHubRecurrence draft", () => {
     };
   }
 
-  afterEach(() => jest.restoreAllMocks());
+  const addListener = jest.fn();
+  beforeEach(() => {
+    addListener.mockClear();
+    Object.assign(global, { window: { addEventListener: addListener, removeEventListener: jest.fn() } });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    Reflect.deleteProperty(global, "window");
+  });
 
   it("discards every unsaved edit, including removed dates", () => {
     const { render, apply, calendar, setEndDate } = mount();
@@ -132,6 +140,16 @@ describe("RecurringHubRecurrence draft", () => {
     expect([edit.key, review.key]).toEqual([".$edit", ".$review"]);
     findAll(render(), SeriesSaveDiff)[0].props.onBack();
     expect(refOf(view())).toBe(refOf(edit));
+  });
+
+  it("warns before the page unloads only while there are unsaved edits", () => {
+    const { render, setEndDate } = mount();
+    render();
+    expect(addListener).not.toHaveBeenCalled();
+
+    setEndDate("2099-03-20");
+    render();
+    expect(addListener).toHaveBeenCalledWith("beforeunload", expect.any(Function));
   });
 
   it("explains why an unapplied pattern cannot be reviewed", () => {

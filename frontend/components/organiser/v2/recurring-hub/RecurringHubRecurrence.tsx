@@ -71,6 +71,16 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
 
   useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
 
+  useEffect(() => {
+    if (!unsaved) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [unsaved]);
+
   function discard() {
     setDraft(schedule);
     setPattern(initialPattern);

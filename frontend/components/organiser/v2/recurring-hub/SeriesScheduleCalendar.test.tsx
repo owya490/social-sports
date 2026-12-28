@@ -86,6 +86,8 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
     expect(markup.match(/Open session/g)).toHaveLength(1);
+    const sessionLinks = markup.match(/<a [^>]*href="\/organiser\/v2\/event\/[^>]*>/g)!;
+    expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
     expect(markup).not.toContain("February");
   });
 
