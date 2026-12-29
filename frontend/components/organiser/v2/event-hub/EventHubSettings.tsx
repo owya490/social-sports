@@ -171,7 +171,8 @@ export function EventHubSettings({
       if (result === "EMAIL_INCOMPLETE") {
         setRetryEmails(true);
         setDeleteError(
-          "Some cancellation emails are still pending. Try again in five minutes. " +
+          "Some cancellation emails are still pending. Retry them now. " +
+            "If this message stays, wait five minutes and try again. " +
             "Keep this page open. If you refresh or close it, contact support to retry."
         );
         return;
