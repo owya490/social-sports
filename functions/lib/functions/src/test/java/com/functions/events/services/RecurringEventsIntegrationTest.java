@@ -272,6 +272,23 @@ public class RecurringEventsIntegrationTest {
     }
 
     @Test
+    public void cronMarksTheDateAsCreatedInTheScheduleOfAConvertedSeries() throws Exception {
+        seedOrganiser();
+        RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, false,
+                template(eventData(false), recurrenceData(Map.of(), List.of())));
+        String path = "RecurringEvents/Active/Public/" + TEMPLATE_ID;
+        Map<String, Object> scheduled = Map.of("status", "SCHEDULED");
+        db.document(path).update("schedule", Map.of("version", 1L, "timeZone", "Australia/Sydney", "startTime", "19:00",
+                "dates", Map.of("2026-08-25", scheduled, "2026-09-01", scheduled))).get();
+
+        String eventId = RecurringEventsCronService.createEventsFromRecurrenceTemplates(FIRST_CREATION_DAY).get(0);
+
+        assertEquals(Map.of("version", 2L, "timeZone", "Australia/Sydney", "startTime", "19:00",
+                "dates", Map.of("2026-08-25", Map.of("status", "CREATED", "eventId", eventId), "2026-09-01", scheduled)),
+                doc(path).get("schedule"));
+    }
+
+    @Test
     public void cronKeepsScheduleWhenItMovesAConvertedSeriesToInactive() throws Exception {
         RecurrenceTemplateRepository.createRecurrenceTemplate(TEMPLATE_ID, true, true,
                 template(eventData(true), recurrenceData(Map.of(), List.of())));
