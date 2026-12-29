@@ -16,6 +16,8 @@ import org.slf4j.LoggerFactory;
 import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
+import com.functions.events.models.RecurrenceDateStatus;
+import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
@@ -26,6 +28,8 @@ import com.functions.utils.TimeUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldPath;
+import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Transaction;
 
 public class RecurringEventsCronService {
@@ -77,17 +81,17 @@ public class RecurringEventsCronService {
 
         do {
             RecurrenceTransactionResult transactionResult = FirebaseService.createFirestoreTransaction(transaction -> {
-                    Optional<RecurrenceTemplate> maybeRecurrenceTemplate =
+                    Optional<DocumentSnapshot> maybeSnapshot =
                             RecurrenceTemplateRepository.getRecurrenceTemplateSnapshotInTransaction(
-                                    recurrenceTemplateId, transaction)
-                                    .map(snapshot -> snapshot.toObject(RecurrenceTemplate.class));
-                    if (maybeRecurrenceTemplate.isEmpty()) {
+                                    recurrenceTemplateId, transaction);
+                    if (maybeSnapshot.isEmpty()) {
                         logger.warn("Recurrence template not found for id: {} during transaction. Skipping processing of this recurring event to avoid TOCTOU failures.",
                                 recurrenceTemplateId);
                         return new RecurrenceTransactionResult(null, false);
                     }
 
-                    RecurrenceTemplate recurrenceTemplate = maybeRecurrenceTemplate.get();
+                    DocumentSnapshot snapshot = maybeSnapshot.get();
+                    RecurrenceTemplate recurrenceTemplate = snapshot.toObject(RecurrenceTemplate.class);
                     RecurrenceData recurrenceData = recurrenceTemplate.getRecurrenceData();
                     Map<String, String> pastRecurrences = recurrenceData.getPastRecurrences() == null
                             ? new HashMap<>()
@@ -124,6 +128,16 @@ public class RecurringEventsCronService {
                             .pastRecurrences(pastRecurrences).build();
                     RecurrenceTemplateRepository.updateRecurrenceTemplate(recurrenceTemplateId,
                             recurrenceTemplate.toBuilder().recurrenceData(newRecurrenceData).build(), transaction);
+
+                    RecurrenceSchedule schedule = snapshot.get("schedule", RecurrenceSchedule.class);
+                    if (schedule != null) {
+                        // Session deletion looks up the event ID only in the date map.
+                        String date = recurrenceTimestamp.toSqlTimestamp().toInstant()
+                                .atZone(ZoneId.of(schedule.getTimeZone())).toLocalDate().toString();
+                        transaction.update(snapshot.getReference(), FieldPath.of("schedule", "dates", date),
+                                Map.of("status", RecurrenceDateStatus.CREATED.name(), "eventId", newEventId),
+                                FieldPath.of("schedule", "version"), FieldValue.increment(1));
+                    }
 
                     List<ReservedSlot> reservedSlots = recurrenceData.getReservedSlots();
                     return new RecurrenceTransactionResult(new CreatedRecurringEvent(newEventId,
