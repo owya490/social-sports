@@ -75,6 +75,8 @@ public class RecurringEventsService {
     private static final ObjectMapper seriesEventDataMapper = JavaUtils.objectMapper.copy()
             .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
     private static final DateTimeFormatter deletedAtFormat = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
+    // Keep at least as long as the globalAppController --timeout in the deploy workflow and script.
+    private static final long DELETE_REQUEST_SECONDS = 300;
 
     // Returns Map.Entry<RecurrenceTemplateId, EventId>
     public static Optional<Map.Entry<String, String>> createRecurrenceTemplate(NewEventData newEventData, NewRecurrenceData newRecurrenceData) {
@@ -404,7 +406,7 @@ public class RecurringEventsService {
         Instant now = clock.instant();
         // Loops retains keys for 24 hours. Leave time for the full batch after a lost acknowledgement.
         if (Boolean.TRUE.equals(progress.getBoolean("reviewRequired"))
-                || !now.plusSeconds(300).isBefore(Instant.parse(progress.getString("deletedAt")).plus(Duration.ofDays(1)))) {
+                || !now.plusSeconds(DELETE_REQUEST_SECONDS).isBefore(Instant.parse(progress.getString("deletedAt")).plus(Duration.ofDays(1)))) {
             return DeleteRecurrenceSessionResponse.EMAIL_REVIEW_REQUIRED;
         }
         Timestamp retryAt = progress.getTimestamp("retryAt");
@@ -417,7 +419,7 @@ public class RecurringEventsService {
 
     private static Timestamp retryTime(Instant now) {
         // Allow recovery after the function timeout without starting two senders at once.
-        return RecurrenceScheduleTimes.toTimestamp(now.plusSeconds(300));
+        return RecurrenceScheduleTimes.toTimestamp(now.plusSeconds(DELETE_REQUEST_SECONDS));
     }
 
     private static Map.Entry<SeriesCopy, String> findSessionSeries(DocumentSnapshot event, DocumentSnapshot privateUser,
