@@ -1,18 +1,23 @@
 import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EventId } from "@/interfaces/EventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { EndpointType } from "@/interfaces/FunctionsTypes";
 import { PublicUserData, UserId } from "@/interfaces/UserTypes";
-import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
 import { archiveAndDeleteEvent, updateEventTicketType, updateTicketTypeForm } from "@/services/src/events/eventsService";
+import { auth } from "@/services/src/firebase";
 import { findEventDocRef } from "@/services/src/events/eventsUtils/commonEventsUtils";
+import { executeGlobalAppControllerFunction } from "@/services/src/functions/functionsUtils";
+import { sendEmailOnDeleteEventV2 } from "@/services/src/loops/loopsService";
 import { getPublicUserById } from "@/services/src/users/usersService";
-import { DocumentData, DocumentReference, getDoc, writeBatch } from "firebase/firestore";
+import { DocumentData, DocumentReference, getDocFromServer, writeBatch } from "firebase/firestore";
 
-jest.mock("@/services/src/functions/functionsUtils", () => ({ executeGlobalAppControllerFunction: jest.fn() }));
-jest.mock("@/services/src/firebase", () => ({ db: {} }));
+jest.mock("@/services/src/firebase", () => ({ db: {}, auth: { currentUser: {} } }));
 jest.mock("@/observability/logger", () => ({
   Logger: jest.fn(() => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn() })),
 }));
 jest.mock("@/services/src/firebaseFunctionsService", () => ({}));
+jest.mock("@/services/src/functions/functionsUtils", () => ({ executeGlobalAppControllerFunction: jest.fn() }));
+jest.mock("@/services/src/loops/loopsService", () => ({ sendEmailOnDeleteEventV2: jest.fn() }));
 jest.mock("@/services/src/users/usersService", () => ({
   getPrivateUserById: jest.fn(),
   getPublicUserById: jest.fn(),
@@ -25,7 +30,7 @@ jest.mock("@/services/src/events/eventsUtils/getEventsUtils", () => ({}));
 jest.mock("firebase/firestore", () => ({
   ...jest.requireActual("firebase/firestore"),
   doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join("/") }),
-  getDoc: jest.fn(),
+  getDocFromServer: jest.fn(),
   writeBatch: jest.fn(),
   arrayRemove: (...values: unknown[]) => ({ arrayRemove: values }),
   arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
@@ -60,16 +65,19 @@ describe("archiveAndDeleteEvent", () => {
   const eventId = "event-1" as EventId;
   const userId = "organiser-1" as UserId;
   const eventData = { name: "Weekly Social", organiserId: userId, isPrivate: false };
+  const eventPath = "Events/Active/Public/event-1";
+  const organiserPath = "Users/Active/Private/organiser-1";
   let operations: unknown[][];
   let commit: jest.Mock;
 
   const mockDocuments = (documents: Record<string, object>) => {
-    (getDoc as jest.Mock).mockImplementation(({ path }: { path: string }) =>
-      Promise.resolve({ exists: () => path in documents, data: () => documents[path] })
-    );
+    (getDocFromServer as jest.Mock).mockImplementation(({ path }: { path: string }) => {
+      return Promise.resolve({ exists: () => path in documents, data: () => documents[path] });
+    });
   };
 
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.useFakeTimers({ now: new Date("2026-08-25T00:00:00.000Z") });
     operations = [];
     commit = jest.fn().mockResolvedValue(undefined);
@@ -80,8 +88,10 @@ describe("archiveAndDeleteEvent", () => {
       commit,
     });
     (findEventDocRef as jest.Mock).mockResolvedValue({
-      path: "Events/Active/Public/event-1",
+      path: eventPath,
     } as unknown as DocumentReference<DocumentData, DocumentData>);
+    jest.mocked(getPublicUserById).mockResolvedValue({ publicUpcomingOrganiserEvents: [] } as unknown as PublicUserData);
+    jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue("ORDINARY_EVENT");
   });
 
   afterEach(() => {
@@ -90,8 +100,8 @@ describe("archiveAndDeleteEvent", () => {
 
   it("archives the event and removes it from the organiser lists in one batch", async () => {
     mockDocuments({
-      "Events/Active/Public/event-1": eventData,
-      "Users/Active/Private/organiser-1": { contactInformation: { email: "contact@example.com" } },
+      [eventPath]: eventData,
+      [organiserPath]: { contactInformation: { email: "contact@example.com" }, recurrenceTemplates: ["series-1", "deleted-series"] },
     });
     (getPublicUserById as jest.Mock).mockResolvedValue({
       publicUpcomingOrganiserEvents: ["event-1", "event-2"],
@@ -119,10 +129,13 @@ describe("archiveAndDeleteEvent", () => {
       ],
     ]);
     expect(commit).toHaveBeenCalledTimes(1);
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledTimes(1);
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledWith(eventId);
+    expect(executeGlobalAppControllerFunction).toHaveBeenCalledTimes(1);
   });
 
-  it("uses the given email and leaves the public user when the event is not listed there", async () => {
-    mockDocuments({ "Events/Active/Public/event-1": eventData });
+  it("uses the browser batch for a session whose series was deleted", async () => {
+    mockDocuments({ [eventPath]: { ...eventData, recurrenceTemplateId: "removed-series" }, [organiserPath]: {} });
     (getPublicUserById as jest.Mock).mockResolvedValue({
       publicUpcomingOrganiserEvents: ["event-2"],
     } as unknown as PublicUserData);
@@ -135,7 +148,60 @@ describe("archiveAndDeleteEvent", () => {
       ["update", "Users/Active/Private/organiser-1"],
     ]);
     expect(operations[0][2]).toEqual(expect.objectContaining({ userEmail: "login@example.com" }));
+    expect(sendEmailOnDeleteEventV2).toHaveBeenCalledWith(eventId);
+    expect(executeGlobalAppControllerFunction).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["DELETED", "ALREADY_DELETED", "EMAIL_INCOMPLETE", "EMAIL_REVIEW_REQUIRED"])(
+    "uses only authenticated GAC for %s, even after the live event is gone", async (result) => {
+      jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue(result);
+      await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).resolves.toBe(result);
+      expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
+        EndpointType.DELETE_RECURRENCE_SESSION, { eventId }, { attachAuth: true }
+      );
+      expect(findEventDocRef).not.toHaveBeenCalled();
+      expect(getDocFromServer).not.toHaveBeenCalled();
+      expect(writeBatch).not.toHaveBeenCalled();
+      expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+    }
+  );
+
+  it("does not retry a series conflict as an ordinary delete", async () => {
+    jest.mocked(executeGlobalAppControllerFunction).mockRejectedValue(new ConflictError("held"));
+    await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow("Contact support");
+    expect(writeBatch).not.toHaveBeenCalled();
+  });
+
+  it.each([null, false, true, "UNKNOWN", new Error("not found")])(
+    "never falls back to browser deletion after an invalid or failed result %p",
+    async (result) => {
+      if (result instanceof Error) {
+        jest.mocked(executeGlobalAppControllerFunction).mockRejectedValue(result);
+      } else {
+        jest.mocked(executeGlobalAppControllerFunction).mockResolvedValue(result);
+      }
+      await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow(
+        "Could not confirm the deletion. Try again."
+      );
+      expect(findEventDocRef).not.toHaveBeenCalled();
+      expect(writeBatch).not.toHaveBeenCalled();
+      expect(sendEmailOnDeleteEventV2).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["auth/user-token-expired", "auth/network-request-failed", "no user"])(
+    "asks for a new sign-in only when the login is the problem: %s",
+    async (failure) => {
+      const login = auth as unknown as { currentUser: object | null };
+      if (failure === "no user") login.currentUser = null;
+      jest.mocked(executeGlobalAppControllerFunction).mockRejectedValue(Object.assign(new Error(), { code: failure }));
+      await expect(archiveAndDeleteEvent(eventId, userId, "login@example.com")).rejects.toThrow(
+        failure === "auth/network-request-failed" ? "Try again." : "Sign in again to delete this event."
+      );
+      expect(writeBatch).not.toHaveBeenCalled();
+      login.currentUser = {};
+    }
+  );
 
   it("throws and commits nothing when the event does not exist", async () => {
     mockDocuments({});
