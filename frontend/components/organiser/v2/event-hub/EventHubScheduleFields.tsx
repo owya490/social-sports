@@ -30,6 +30,7 @@ type EventHubScheduleFieldsProps = {
   eventEndDate: Timestamp;
   eventRegistrationDeadline: Timestamp;
   readOnly?: boolean;
+  series?: boolean;
   onChange: (value: EventHubScheduleValue) => void;
 };
 
@@ -48,6 +49,7 @@ export function EventHubScheduleFields({
   eventEndDate,
   eventRegistrationDeadline,
   readOnly = false,
+  series = false,
   onChange,
 }: EventHubScheduleFieldsProps) {
   const [startDate, setStartDate] = useState(timestampToDateString(eventStartDate));
@@ -115,24 +117,26 @@ export function EventHubScheduleFields({
     );
 
     return {
-      dateWarning: currentDateTime > selectedEndDateTime ? "Event end date and time is in the past!" : null,
+      dateWarning: !series && currentDateTime > selectedEndDateTime ? "Event end date and time is in the past!" : null,
       timeWarning: selectedEndDateTime < selectedStartDateTime ? "Event must end after it starts!" : null,
       registrationDeadlineWarning:
         selectedRegistrationDeadline > selectedEndDateTime ? "Registration deadline is after event end!" : null,
     };
-  }, [startDate, startTime, endDate, endTime, registrationDeadlineDate, registrationDeadlineTime]);
+  }, [startDate, startTime, endDate, endTime, registrationDeadlineDate, registrationDeadlineTime, series]);
 
   useLayoutEffect(() => {
     const hasBlockingWarning =
       !readOnly &&
       Boolean(warnings.dateWarning || warnings.timeWarning || warnings.registrationDeadlineWarning);
+    const endUnchanged = endDate === timestampToDateString(eventEndDate) && endTime === timestampToTimeOfDay(eventEndDate);
+    const deadlineUnchanged = registrationDeadlineDate === timestampToDateString(eventRegistrationDeadline) &&
+      registrationDeadlineTime === timestampToTimeOfDay(eventRegistrationDeadline);
     onChange({
       startDate: dateAndTimeInLocalToTimestamp(formatStringToDate(startDate), formatTimeTo24Hour(startTime)),
-      endDate: dateAndTimeInLocalToTimestamp(formatStringToDate(endDate), formatTimeTo24Hour(endTime)),
-      registrationDeadline: dateAndTimeInLocalToTimestamp(
-        formatStringToDate(registrationDeadlineDate),
-        formatTimeTo24Hour(registrationDeadlineTime)
-      ),
+      endDate: series && endUnchanged ? eventEndDate
+        : dateAndTimeInLocalToTimestamp(formatStringToDate(endDate), formatTimeTo24Hour(endTime)),
+      registrationDeadline: series && deadlineUnchanged ? eventRegistrationDeadline
+        : dateAndTimeInLocalToTimestamp(formatStringToDate(registrationDeadlineDate), formatTimeTo24Hour(registrationDeadlineTime)),
       hasBlockingWarning,
     });
   }, [
@@ -145,6 +149,9 @@ export function EventHubScheduleFields({
     registrationDeadlineTime,
     warnings,
     readOnly,
+    series,
+    eventEndDate,
+    eventRegistrationDeadline,
   ]);
 
   return (
@@ -158,7 +165,7 @@ export function EventHubScheduleFields({
           timeValue={formatTimeTo24Hour(startTime)}
           onDateChange={(v) => setStartDate(formatDateToString(v))}
           onTimeChange={(v) => setStartTime(formatTimeTo12Hour(v))}
-          readOnly={readOnly}
+          readOnly={readOnly || series}
         />
         <TimeRow
           label="End"

@@ -29,6 +29,7 @@ type EventHubTicketTypesEditorProps = {
   eventPromos?: EventPromosMap;
   orderTicketsMap: Map<Order, Ticket[]>;
   isActive: boolean;
+  saveBlocked?: boolean;
   setEventTicketTypes: (types: EventTicketTypesMap | undefined) => void;
   setEventPromos?: (promos: EventPromosMap | undefined) => void;
   /** When set (e.g. recurring templates), saves via this instead of updateEventTicketType. */
@@ -43,6 +44,7 @@ export function EventHubTicketTypesEditor({
   eventPromos,
   orderTicketsMap,
   isActive,
+  saveBlocked = false,
   setEventTicketTypes,
   setEventPromos,
   onPersistTicketTypes,
@@ -225,7 +227,8 @@ export function EventHubTicketTypesEditor({
       {error ? <p className="text-sm text-danger font-sans">{error}</p> : null}
 
       <EventTicketTypeFormDialog
-        open={dialogOpen && isActive}
+        open={dialogOpen && (isActive || saveBlocked)}
+        saveBlocked={saveBlocked}
         onClose={() => {
           setDialogOpen(false);
           setEditingId(null);

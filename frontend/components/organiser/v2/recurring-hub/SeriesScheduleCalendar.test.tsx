@@ -136,6 +136,16 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain("Open session");
   });
 
+  it("can restore a session in progress", () => {
+    renderToStaticMarkup(
+      <SeriesScheduleCalendar
+        {...props}
+        schedule={{ ...schedule, startTime: "09:30", dates: { "2027-03-03": cancelled } }}
+      />
+    );
+    expect(buttons().map(({ ariaLabel }) => ariaLabel)).toEqual(["Undo cancel for Wednesday 3 March 2027"]);
+  });
+
   it("shows an empty month", () => {
     const markup = renderToStaticMarkup(<SeriesScheduleCalendar {...props} month="2027-05" />);
 

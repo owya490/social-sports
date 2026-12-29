@@ -35,6 +35,7 @@ export interface RecurrenceTemplate {
   recurrenceTemplateId: RecurrenceTemplateId;
   eventData: NewEventData;
   recurrenceData: RecurrenceData;
+  schedule?: RecurrenceSchedule;
 }
 
 export interface NewRecurrenceData extends RecurrenceData {}
@@ -73,9 +74,7 @@ export interface RecurrencePattern {
  */
 export interface RecurrenceSchedule {
   dates: Record<RecurrenceDateKey, RecurrenceDate>;
-  /**
-   * Local time, formatted as HH:mm.
-   */
+  /** Local time in HH:mm or HH:mm:ss. New edits use HH:mm. */
   startTime: string;
   /**
    * IANA time zone ID, for example Australia/Sydney.
