@@ -210,6 +210,7 @@ jobs:
               --entry-point com.functions.global.controllers.GlobalAppController \
               --runtime java17 \
               --trigger-http \
+              --timeout 300s \
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \
@@ -225,6 +226,7 @@ jobs:
               --entry-point com.functions.global.controllers.GlobalAppController \
               --runtime java17 \
               --trigger-http \
+              --timeout 300s \
               --allow-unauthenticated \
               --region australia-southeast1 \
               --project $PROJECT_ID \

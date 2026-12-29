@@ -227,10 +227,12 @@ public class RecurrenceSeriesEditServiceTest {
     @Test
     public void reservationsMustFitTheReservedSlotTicketType() {
         EventTicketType general = new EventTicketType();
+        general.setId("general");
         general.setName("General Admission");
         general.setCapacity(6);
         general.setVacancy(6);
         EventTicketType other = new EventTicketType();
+        other.setId("other");
         other.setName("Other");
         other.setCapacity(4);
         other.setVacancy(4);
@@ -238,6 +240,13 @@ public class RecurrenceSeriesEditServiceTest {
         List<ReservedSlot> slots = List.of(new ReservedSlot("player@example.com", "Player", 6));
         ReservedSlotService.validateReservedCapacity(slots, tickets);
 
+        general.setId(null);
+        assertInvalidEdit(() -> ReservedSlotService.validateReservedCapacity(slots, tickets),
+                "Accepted reservations without a ticket type ID");
+        general.setId("a.b");
+        assertInvalidEdit(() -> ReservedSlotService.validateReservedCapacity(slots, Map.of("a.b", general)),
+                "Accepted a ticket type ID that changes the vacancy path");
+        general.setId("general");
         general.setCapacity(5);
         general.setVacancy(5);
         assertInvalidEdit(() -> ReservedSlotService.validateReservedCapacity(slots, tickets),
