@@ -94,6 +94,9 @@ jobs:
       - name: Deploy all Java Cloud Run functions in parallel
         working-directory: functions/lib/functions
         run: |
+          # Without pipefail, each deploy returns the exit code of sed, not of gcloud
+          set -o pipefail
+
           # Set variables for reuse
           PROJECT_ID="${{ matrix.env == 'prod' && 'socialsportsprod' || 'socialsports-44162' }}"
 
@@ -271,8 +274,9 @@ jobs:
           FAILED=0
           for i in "${!PIDS[@]}"; do
             PID=${PIDS[$i]}  # Extract each PID from array
-            wait $PID # Wait blocks until process $PID finishes; returns its exit code
-            EXIT_CODE=$?
+            # GitHub runs this step with bash -e, so a bare failed wait would stop it before the other jobs are reported
+            EXIT_CODE=0
+            wait $PID || EXIT_CODE=$? # Wait blocks until process $PID finishes; returns its exit code
             if [ $EXIT_CODE -eq 0 ]; then
               echo "✓ Deployment $((i+1)) completed successfully (PID: $PID)"
             else

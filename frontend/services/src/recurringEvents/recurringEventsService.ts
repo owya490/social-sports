@@ -3,6 +3,8 @@ import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
   Frequency,
   NewRecurrenceFormData,
+  RecurrenceDateStatus,
+  RecurrenceSchedule,
   RecurrenceTemplate,
   RecurrenceTemplateId,
 } from "@/interfaces/RecurringEventTypes";
@@ -15,6 +17,7 @@ import {
   mergeInventoryIntoEventData,
 } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
+import { sessionStartInstant } from "./recurrenceDates";
 import { findRecurrenceTemplateDoc } from "./recurringEventsUtils";
 
 export const recurringEventsServiceLogger = new Logger("recurringEventsServiceLogger");
@@ -212,4 +215,45 @@ export function calculateRecurrenceEnded(recurrenceTemplate: RecurrenceTemplate)
   const pastLastRecurrence = todaysDate > lastRecurrence.toMillis();
 
   return lastPastRecurrenceCreated || pastLastRecurrence || !recurrenceTemplate.eventData.isActive;
+}
+
+export function getRecurrenceOverview(
+  template: RecurrenceTemplate,
+  now = Date.now(),
+  sessionStarts?: ReadonlyMap<EventId, Date>
+): { status: "Updating" | "Ended" | "Active" | "Paused"; upcoming: Date[]; latest?: Date } {
+  const { schedule, eventData } = template;
+  if (!schedule) return { status: "Updating", upcoming: [] };
+
+  const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
+  let latest: Date | undefined;
+  let hasAvailableDate = false;
+  const upcoming: Date[] = [];
+  for (const [date, { status, eventId }] of Object.entries(schedule.dates)) {
+    if (status === RecurrenceDateStatus.CANCELLED) continue;
+    const actualStart = status === RecurrenceDateStatus.CREATED && eventId ? sessionStarts?.get(eventId) : undefined;
+    const start = actualStart ?? sessionStartInstant(date, schedule.startTime, schedule.timeZone);
+    if (!latest || start > latest) latest = start;
+    const endOfAvailability = start.getTime() + (status === RecurrenceDateStatus.SCHEDULED ? sessionDurationMs : 0);
+    if (endOfAvailability > now) {
+      hasAvailableDate = true;
+      if (start.getTime() > now) upcoming.push(start);
+    }
+  }
+  upcoming.sort((a, b) => a.getTime() - b.getTime());
+  const status = !hasAvailableDate ? "Ended" : template.recurrenceData.recurrenceEnabled ? "Active" : "Paused";
+  return { status, upcoming, latest };
+}
+
+export function getRecurrencePatternLabel(schedule: RecurrenceSchedule): string {
+  switch (schedule.lastPattern?.frequency) {
+    case Frequency.WEEKLY:
+      return "Weekly";
+    case Frequency.FORTNIGHTLY:
+      return "Fortnightly";
+    case Frequency.MONTHLY:
+      return "Monthly";
+    default:
+      return "Custom dates";
+  }
 }

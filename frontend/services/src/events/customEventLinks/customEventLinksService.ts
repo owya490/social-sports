@@ -44,13 +44,13 @@ export async function deleteCustomEventLink(userId: UserId, customEventLink: Cus
   }
 }
 
-export async function getCustomEventLink(userId: UserId, customEventLink: string): Promise<CustomEventLink> {
+export async function getCustomEventLink(userId: UserId, customEventLink: string): Promise<CustomEventLink | null> {
   customEventLinksServiceLogger.info(`getCustomEventLink, ${customEventLink}`);
   try {
     const customEventLinkDocRef = doc(db, "CustomLinks", "Events", userId, customEventLink);
     const customEventLinkDoc = await getDoc(customEventLinkDocRef);
     if (!customEventLinkDoc.exists()) {
-      throw new Error("Custom event link not found");
+      return null;
     }
     const data = customEventLinkDoc.data() as CustomEventLink;
     return { ...EMPTY_CUSTOM_EVENT_LINK, ...data };
@@ -60,16 +60,8 @@ export async function getCustomEventLink(userId: UserId, customEventLink: string
   }
 }
 
-export async function getEventIdFromCustomEventLink(userId: UserId, customEventLink: string): Promise<EventId> {
-  customEventLinksServiceLogger.info(`getEventIdFromCustomEventLink, ${customEventLink}`);
-  try {
-    const customEventLinkDoc = await getCustomEventLink(userId, customEventLink);
-    if (customEventLinkDoc.eventReference === null) {
-      throw new Error("EventId is undefined");
-    }
-    return customEventLinkDoc.eventReference as EventId;
-  } catch (error) {
-    customEventLinksServiceLogger.error(`getEventIdFromCustomEventLink ${error}`);
-    throw error;
-  }
+export async function getEventIdFromCustomEventLink(userId: UserId, customEventLink: string): Promise<EventId | null> {
+  const link = await getCustomEventLink(userId, customEventLink);
+  const eventId = link?.eventReference?.trim();
+  return eventId ? (eventId as EventId) : null;
 }

@@ -12,10 +12,12 @@ import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDi
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   paused: boolean;
   registrationDeadlineBeforeStartMs: number;
+  acceptsBookings?: boolean;
   saving?: boolean;
+  readOnly?: boolean;
   onConfirm: () => void;
   onBack: () => void;
-  onCancelSession: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCancelSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
 };
 
 function CreatedImmediatelyLabel({ text }: { text: string }) {
@@ -41,7 +43,9 @@ function DiffSection({ title, count, children }: { title: string; count: number;
 export function SeriesSaveDiff({
   paused,
   registrationDeadlineBeforeStartMs,
+  acceptsBookings = true,
   saving = false,
+  readOnly = false,
   onConfirm,
   onBack,
   onCancelSession,
@@ -56,10 +60,12 @@ export function SeriesSaveDiff({
     if (paused) return "Created immediately, bookings paused";
     // Reservations can fill the session before it opens. The schedule has no ticket inventory.
     if (input.after.reservedSlots?.length) return "Created immediately";
+    if (!acceptsBookings) return "Created immediately";
     return "Opens for booking immediately";
   }
 
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
+  const publishedSessions = [...diff.createdCollisions, ...diff.createdOutsidePattern];
   const { createDaysBefore } = input.after;
   const reservedSlotsChanged =
     JSON.stringify(input.before.reservedSlots) !== JSON.stringify(input.after.reservedSlots);
@@ -109,6 +115,12 @@ export function SeriesSaveDiff({
         </p>
       ) : null}
 
+      {input.recurrenceEnabled && !input.seriesActive && diff.added.length === 0 ? (
+        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
+          This series is inactive. Add or restore a date to create sessions again.
+        </p>
+      ) : null}
+
       {diff.added.length > 0 ? (
         <DiffSection title="Dates added" count={diff.added.length}>
           {diff.added.map((date) => (
@@ -144,20 +156,26 @@ export function SeriesSaveDiff({
         </DiffSection>
       ) : null}
 
-      {diff.createdOutsidePattern.length > 0 ? (
-        <DiffSection title="Published sessions outside the new pattern" count={diff.createdOutsidePattern.length}>
-          {diff.createdOutsidePattern.map(({ date, eventId }) => (
-            <li key={date} data-date={date} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+      {publishedSessions.length > 0 ? (
+        <DiffSection
+          title={diff.createdCollisions.length > 0 ? "Published sessions that stay" : "Published sessions outside the new pattern"}
+          count={publishedSessions.length}
+        >
+          {publishedSessions.map((session) => (
+            <li key={session.date} data-date={session.sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">
-                {formatSeriesDate(date, "short")} is already published and stays.
+                {formatSeriesDate(session.sessionDate, "short")} is already published and stays.
+                {diff.createdCollisions.includes(session) && (
+                  <span role="alert" className="block text-danger">A scheduled session starts at the same time.</span>
+                )}
               </span>
-              <SeriesDateActionButton
+              {onCancelSession && <SeriesDateActionButton
                 label="Cancel session"
-                ariaLabel={`Cancel the session on ${formatSeriesDate(date, "long")}`}
+                ariaLabel={`Cancel the session on ${formatSeriesDate(session.sessionDate, "long")}`}
                 tone="danger"
-                disabled={saving}
-                onClick={() => onCancelSession(date, eventId)}
-              />
+                disabled={saving || readOnly}
+                onClick={() => onCancelSession(session.date, session.eventId)}
+              />}
             </li>
           ))}
         </DiffSection>
@@ -167,7 +185,7 @@ export function SeriesSaveDiff({
         <EventHubGhostButton onClick={onBack} disabled={saving}>
           Back
         </EventHubGhostButton>
-        <EventHubPrimaryButton onClick={onConfirm} disabled={saving || diff.tooManyDates}>
+        <EventHubPrimaryButton onClick={onConfirm} disabled={saving || readOnly || diff.tooManyDates}>
           <CheckIcon className="h-4 w-4" aria-hidden />
           {saving ? "Saving…" : "Save schedule"}
         </EventHubPrimaryButton>
