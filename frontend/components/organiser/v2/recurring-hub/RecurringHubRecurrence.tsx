@@ -191,7 +191,12 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
 
   return (
     <EventHubStage className="space-y-6">
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && (
+        // Sticky, because the buttons that cause the message can be a full screen below it.
+        <p role="alert" className="sticky top-20 z-10 rounded-lg border border-border bg-background px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
       {preview ? (
         <div key="review" ref={focusView} tabIndex={-1} role="group" aria-label="Review changes" className="outline-none">
           <SeriesSaveDiff
