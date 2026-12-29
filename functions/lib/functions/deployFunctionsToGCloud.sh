@@ -118,6 +118,10 @@ elif [ "$ENVIRONMENT" == "prod" ] && [ "$FUNCTION_NAME" == "stripeWebhookEndpoin
     )
 fi
 
+if [ "$FUNCTION_NAME" == "globalAppController" ]; then
+    EXTRA_DEPLOY_ARGS+=(--timeout 300s)
+fi
+
 if [ "$FUNCTION_NAME" == "processFulfilmentSession" ]; then
     TRIGGER_ARGS=(--trigger-topic "$PROCESS_FULFILMENT_SESSIONS_TOPIC" --retry --no-allow-unauthenticated)
 fi

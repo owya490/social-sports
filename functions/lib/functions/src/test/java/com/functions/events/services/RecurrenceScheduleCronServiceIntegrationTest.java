@@ -39,6 +39,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.SaveRecurrenceCustomLinkHandler;
 import com.functions.events.handlers.UpdateRecurrenceSeriesHandler;
 import com.functions.events.models.CustomEventLink;
@@ -435,39 +436,50 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
-    public void reservedSlotsThatCannotBePlacedLeaveTheSessionWithoutThemAndLogAnError() throws Exception {
+    public void missingTicketsHoldPublicationUntilInventoryIsRepaired() throws Exception {
         seedOrganiser();
         NewEventData eventData = eventData(true);
         eventData.setEventTicketTypes(null);
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, true,
                 legacyTemplate(eventData, List.of(new ReservedSlot("a@example.com", "A", 1))));
 
-        List<String> created = cron(LocalDate.of(2026, 8, 23)).runAll().createdEventIds();
+        assertReservationsHeld();
 
-        assertEquals(created, collectionIds("Events/Active/Private"));
-        assertEquals(0L, doc("EventsMetadata/" + created.get(0)).get("completeTicketCount"));
-        assertTrue(db.collection("Orders").get().get().isEmpty());
-        assertEquals(1, logs(Level.SEVERE).size());
-        assertTrue(logs(Level.SEVERE).get(0).contains("without its reserved slots"));
+        db.document(seriesPath(SERIES_ID, true, true)).update("eventData.eventTicketTypes",
+                eventData(true).getEventTicketTypes()).get();
+        var cron = cron(LocalDate.of(2026, 8, 23));
+        assertEquals(1, cron.runSeries(SERIES_ID).createdEventIds().size());
+        assertTrue(cron.runSeries(SERIES_ID).createdEventIds().isEmpty());
+        assertEquals(1, collectionIds("Tickets").size());
     }
 
     @Test
-    public void reservedSlotsAreCappedToGeneralAdmissionVacancy() throws Exception {
+    public void insufficientOrInconsistentInventoryCannotPartiallyPublishReservations() throws Exception {
         seedOrganiser();
         NewEventData eventData = eventData(true);
         eventData.getEventTicketTypes().get("ga").setVacancy(1);
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, true, legacyTemplate(eventData, List.of(
                 new ReservedSlot("alice@example.com", "Alice", 2), new ReservedSlot("bob@example.com", "Bob", 1))));
 
-        String eventId = cron(LocalDate.of(2026, 8, 23)).runAll().createdEventIds().get(0);
+        assertReservationsHeld();
 
-        @SuppressWarnings("unchecked")
-        Map<String, Map<String, Object>> ticketTypes = (Map<String, Map<String, Object>>) doc(
-                "Events/Active/Private/" + eventId).get("eventTicketTypes");
-        assertEquals(0L, ticketTypes.get("ga").get("vacancy"));
-        assertEquals(1L, doc("EventsMetadata/" + eventId).get("completeTicketCount"));
-        assertEquals(1, db.collection("Orders").get().get().size());
-        assertEquals(1, db.collection("Tickets").get().get().size());
+        db.document(seriesPath(SERIES_ID, true, true)).update("eventData.eventTicketTypes.ga.capacity", 2,
+                "eventData.eventTicketTypes.ga.vacancy", 4).get();
+        assertReservationsHeld();
+
+        db.document(seriesPath(SERIES_ID, true, true)).update("eventData.eventTicketTypes.ga.capacity", 4,
+                "eventData.eventTicketTypes.ga.id", "vip").get();
+        assertReservationsHeld();
+    }
+
+    private void assertReservationsHeld() throws Exception {
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+        assertEquals(List.of(SERIES_ID), result.heldSeriesIds());
+        assertTrue(result.createdEventIds().isEmpty());
+        assertEquals(scheduled(), schedule(SERIES_ID, true, true).getDates().get(FIRST_DATE));
+        for (String path : List.of("Events/Active/Private", "EventsMetadata", "Orders", "Tickets")) {
+            assertTrue(path, collectionIds(path).isEmpty());
+        }
     }
 
     @Test
@@ -528,6 +540,22 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         cron(LocalDate.of(2026, 8, 27)).runAll();
         assertEquals(List.of(), logs(Level.SEVERE));
         assertEquals(List.of(SERIES_ID), collectionIds("RecurringEvents/Active/Public"));
+    }
+
+    @Test
+    public void heldReservationsDoNotHideAMissedDate() throws Exception {
+        seedOrganiser();
+        seedConvertedSeries(true, 0, Map.of(FIRST_DATE, scheduled(), "2026-08-26", scheduled()),
+                LocalDate.of(2026, 8, 20));
+        var slots = List.of(new ReservedSlot("a@example.com", "A", 1));
+        db.document(seriesPath(SERIES_ID, true, false)).update("schedule.reservedSlots", slots,
+                "recurrenceData.reservedSlots", slots, "eventData.eventTicketTypes.ga.vacancy", 0).get();
+
+        RunResult result = cron(LocalDate.of(2026, 8, 26)).runAll();
+
+        assertEquals(List.of(SERIES_ID), result.heldSeriesIds());
+        assertEquals(1, logs(Level.SEVERE).stream()
+                .filter(log -> log.contains("date " + FIRST_DATE + " was not created")).count());
     }
 
     @Test
@@ -630,6 +658,15 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
 
     @Test
     public void cancelsDatesWhoseSessionWasDeletedAndPointsLinksToTheLatestLiveSession() throws Exception {
+        checkDeletedSessionAndLink(false);
+    }
+
+    @Test
+    public void heldReservationsDoNotBlockDeletedSessionAndLinkUpdates() throws Exception {
+        checkDeletedSessionAndLink(true);
+    }
+
+    private void checkDeletedSessionAndLink(boolean holdReservations) throws Exception {
         seedOrganiser();
         doc("Events/InActive/Public/event-live", Map.of("startDate", timestamp("2026-08-11T09:00:00Z")));
         doc("DeletedEvents/event-deleted", Map.of("startDate", timestamp("2026-08-18T09:00:00Z")));
@@ -638,9 +675,17 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         doc("CustomLinks/Events/" + ORGANISER_ID + "/link-1", Map.of("customEventLink", "/e/weekly",
                 "id", "link-1", "eventReference", "event-deleted", "referenceId", SERIES_ID, "type", "recurring"));
 
-        assertEquals(List.of(), cron(LocalDate.of(2026, 8, 20)).runAll().createdEventIds());
+        if (holdReservations) {
+            var slots = List.of(new ReservedSlot("a@example.com", "A", 1));
+            db.document(seriesPath(SERIES_ID, true, false)).update("schedule.reservedSlots", slots,
+                    "recurrenceData.reservedSlots", slots, "eventData.eventTicketTypes.ga.vacancy", 0).get();
+        }
+        RunResult result = cron(LocalDate.of(2026, 8, holdReservations ? 23 : 20)).runAll();
+        assertEquals(holdReservations ? List.of(SERIES_ID) : List.of(), result.heldSeriesIds());
+        assertTrue(result.createdEventIds().isEmpty());
 
         RecurrenceSchedule schedule = schedule(SERIES_ID, true, false);
+        assertEquals(scheduled(), schedule.getDates().get(FIRST_DATE));
         assertEquals(RecurrenceDate.builder().status(RecurrenceDateStatus.CANCELLED).eventId("event-deleted").build(),
                 schedule.getDates().get("2026-08-18"));
         assertEquals(created("event-live"), schedule.getDates().get("2026-08-11"));
@@ -721,6 +766,21 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals("New weekly name", updatedLink.getCustomEventLinkName());
         assertEquals("event-next", updatedLink.getEventReference());
         assertEquals(updatedLink, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
+    }
+
+    @Test
+    public void renamingALinkRemovesThePreviousSlug() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        SaveRecurrenceCustomLinkHandler handler = new SaveRecurrenceCustomLinkHandler();
+        AuthContext owner = AuthContext.authenticated(ORGANISER_ID);
+        CustomEventLink link = recurringLink();
+        handler.handle(link, owner);
+
+        link.setCustomEventLink("weekly-social");
+        CustomEventLink renamed = handler.handle(link, owner);
+
+        assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+        assertEquals(renamed, db.document(SERIES_LINK_PATH + "-social").get().get().toObject(CustomEventLink.class));
     }
 
     @Test
@@ -830,9 +890,26 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         try {
             new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
             fail("Expected the save to reject an unconverted series");
-        } catch (IllegalStateException expected) {
-            assertEquals("Series is being updated", expected.getMessage());
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals("This series is being updated. Refresh the page and try again.", expected.getMessage());
             assertFalse(db.document(SERIES_LINK_PATH).get().get().exists());
+        }
+    }
+
+    @Test
+    public void linkSaveKeepsTheNewerTargetWhenLegacyHistoryHasChanged() throws Exception {
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 24));
+        CustomEventLink existing = recurringLink();
+        existing.setEventReference("event-from-old-cron");
+        db.document(SERIES_LINK_PATH).set(existing).get();
+        db.document("RecurringEvents/Active/Public/" + SERIES_ID)
+                .update("recurrenceData.pastRecurrences", Map.of(FIRST_KEY, "event-from-old-cron")).get();
+
+        try {
+            new SaveRecurrenceCustomLinkHandler().handle(recurringLink(), AuthContext.authenticated(ORGANISER_ID));
+            fail("Expected the save to preserve the newer target");
+        } catch (RecurrenceTemplateConflictException expected) {
+            assertEquals(existing, db.document(SERIES_LINK_PATH).get().get().toObject(CustomEventLink.class));
         }
     }
 

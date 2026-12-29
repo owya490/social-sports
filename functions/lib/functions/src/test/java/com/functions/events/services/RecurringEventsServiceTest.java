@@ -27,10 +27,12 @@ public class RecurringEventsServiceTest {
         event.setEndDate(Timestamp.parseTimestamp("2027-02-01T09:00:00Z"));
         event.setRegistrationDeadline(Timestamp.parseTimestamp("2027-02-01T06:00:00Z"));
         EventTicketType general = new EventTicketType();
+        general.setId("general");
         general.setName("General Admission");
         general.setCapacity(6);
         general.setVacancy(6);
         EventTicketType other = new EventTicketType();
+        other.setId("other");
         other.setName("Other");
         other.setCapacity(4);
         other.setVacancy(4);
