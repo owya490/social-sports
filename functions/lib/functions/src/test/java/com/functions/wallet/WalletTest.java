@@ -23,6 +23,7 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.Timestamp;
 import java.io.BufferedWriter;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigInteger;
 import java.net.http.HttpClient;
@@ -389,6 +390,49 @@ public class WalletTest {
                 assertEquals(photo.background(), ticket.get("hexBackgroundColor").asText());
                 assertEquals(photo.posterUrl(), ticket.at("/heroImage/sourceUri/uri").asText());
             }
+        }
+    }
+
+    @Test
+    public void googleReportsOnlyKnownErrorCodesAndTheFailedOperation() throws Exception {
+        var client = mock(HttpClient.class);
+        var google = google(client);
+        var response = mock(HttpResponse.class);
+        when(client.send(any(), any())).thenReturn(response);
+        when(response.statusCode()).thenReturn(403, 409, 400, 502);
+        when(response.body()).thenReturn(
+                """
+                {"error":{"status":"PERMISSION_DENIED","message":"private",
+                          "details":[{"reason":"SERVICE_DISABLED"}]}}
+                """,
+                """
+                {"error":{"status":"INVALID_ARGUMENT","errors":[{"reason":"private"}]}}
+                """,
+                "<html>private</html>");
+
+        assertGoogleFailure(google, "operation=eventTicketClass googleHttpStatus=403 reason=SERVICE_DISABLED");
+        assertGoogleFailure(google, "operation=eventTicketObject googleHttpStatus=400 reason=INVALID_ARGUMENT");
+        assertGoogleFailure(google, "operation=eventTicketClass googleHttpStatus=502 reason=unknown");
+    }
+
+    @Test
+    public void googleDistinguishesNetworkAndTokenErrorsWithoutLoggingMessages() throws Exception {
+        var client = mock(HttpClient.class);
+        var google = google(client);
+        when(client.send(any(), any())).thenThrow(new java.net.http.HttpTimeoutException("private"));
+        assertGoogleFailure(google, "operation=eventTicketClass error=HttpTimeoutException");
+
+        var scoped = google.account().createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"));
+        when(scoped.refreshAccessToken()).thenThrow(new IOException("private"));
+        assertGoogleFailure(google, "operation=refreshAccessToken error=IOException");
+    }
+
+    private void assertGoogleFailure(GooglePasses google, String expected) throws Exception {
+        try {
+            google.saveUrl(sample());
+            fail("Expected Google Wallet to fail");
+        } catch (GooglePasses.Failure failure) {
+            assertEquals(expected, failure.getMessage());
         }
     }
 

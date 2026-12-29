@@ -39,8 +39,13 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
     }
 
     String saveUrl(WalletOrder data) throws IOException, InterruptedException {
-        String access = account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))
-                .refreshAccessToken().getTokenValue();
+        String access;
+        try {
+            access = account.createScoped(List.of("https://www.googleapis.com/auth/wallet_object.issuer"))
+                    .refreshAccessToken().getTokenValue();
+        } catch (IOException e) {
+            throw new Failure("refreshAccessToken", e);
+        }
         var photo = PassPhoto.find(data.event().getOrganiserId());
         boolean blackLogo = photo.map(image -> "#000000".equals(image.foreground())).orElse(false);
         // Google keeps the original class on repeat saves. Each logo needs its own class.
@@ -73,10 +78,52 @@ record GooglePasses(ServiceAccountCredentials account, String issuer, HttpClient
                 .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer " + access)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(value))).build();
-        int status = client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        HttpResponse<String> response;
+        try {
+            response = client.send(request, info -> failed(info.statusCode())
+                    ? HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8)
+                    : HttpResponse.BodySubscribers.replacing(""));
+        } catch (IOException e) {
+            throw new Failure(resource, e);
+        }
+        int status = response.statusCode();
+        if (failed(status)) {
+            throw new Failure(resource, status, response.body());
+        }
+    }
+
+    private static boolean failed(int status) {
         // Repeat saves reuse stable IDs. Never reactivate an existing ticket.
-        if (status != 409 && (status < 200 || status >= 300)) {
-            throw new IOException("Wallet API failed with status " + status);
+        return status != 409 && (status < 200 || status >= 300);
+    }
+
+    static final class Failure extends IOException {
+        private Failure(String operation, IOException cause) {
+            super("operation=" + operation + " error=" + cause.getClass().getSimpleName(), cause);
+        }
+
+        private Failure(String operation, int status, String body) {
+            super("operation=" + operation + " googleHttpStatus=" + status + " reason=" + reason(body));
+        }
+
+        // Google can include ticket data in messages. Only log known error codes.
+        private static String reason(String body) {
+            if (body == null) return "unknown";
+            try {
+                var error = JSON.readTree(body).path("error");
+                for (String path : List.of("/details/0/reason", "/errors/0/reason", "/status")) {
+                    String code = error.at(path).asText();
+                    switch (code) {
+                        case "SERVICE_DISABLED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "accessNotConfigured",
+                                "forbidden", "authError", "invalid", "badRequest", "notFound", "rateLimitExceeded",
+                                "INVALID_ARGUMENT", "PERMISSION_DENIED", "UNAUTHENTICATED", "RESOURCE_EXHAUSTED",
+                                "NOT_FOUND", "FAILED_PRECONDITION", "INTERNAL", "UNAVAILABLE" -> { return code; }
+                    }
+                }
+            } catch (IOException ignored) {
+                // A proxy can return a non-JSON error page.
+            }
+            return "unknown";
         }
     }
 

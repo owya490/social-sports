@@ -30,6 +30,7 @@ public final class WalletPassEndpoint implements HttpFunction {
             unavailable(response, 403);
             return;
         }
+        String operation = "loadOrder";
         try {
             WalletOrder data = WalletOrder.load(id).orElse(null);
             if (data == null) {
@@ -37,13 +38,18 @@ public final class WalletPassEndpoint implements HttpFunction {
                 return;
             }
             if ("apple".equals(platform)) {
+                operation = "downloadApplePass";
                 byte[] bytes = ApplePasses.configured().download(data);
                 String extension = data.tickets().size() == 1 ? "pkpass" : "pkpasses";
                 response.setContentType("application/vnd.apple." + extension);
                 response.appendHeader("Content-Disposition", "attachment; filename=\"sportshub-" + id + "." + extension + "\"");
                 response.getOutputStream().write(bytes);
             } else {
-                String saveUrl = GooglePasses.configured().saveUrl(data);
+                operation = "configureGoogleWallet";
+                var google = GooglePasses.configured();
+                operation = "createSaveUrl";
+                String saveUrl = google.saveUrl(data);
+                operation = "sendSaveUrl";
                 if ("json".equals(request.getFirstQueryParameter("format").orElse(""))) {
                     response.setContentType("application/json");
                     response.getWriter().write(JSON.writeValueAsString(Map.of("saveUrl", saveUrl)));
@@ -55,7 +61,9 @@ public final class WalletPassEndpoint implements HttpFunction {
             logger.info("Issued {} wallet passes orderId={} count={}", platform, id, data.tickets().size());
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            logger.error("Wallet failed orderId={} platform={} error={}", id, platform, e.getClass().getSimpleName());
+            String detail = e instanceof GooglePasses.Failure failure ? failure.getMessage()
+                    : "operation=" + operation + " error=" + e.getClass().getSimpleName();
+            logger.error("Wallet failed orderId={} platform={} {}", id, platform, detail);
             unavailable(response, 503);
         }
     }
