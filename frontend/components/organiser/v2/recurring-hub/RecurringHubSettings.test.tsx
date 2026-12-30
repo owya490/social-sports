@@ -224,7 +224,7 @@ describe("Recurring series saves", () => {
 
   it.each([
     ["The series changed. Refresh the page and try again", "This series changed since you opened it. Refresh the page."],
-    ["The series is held. Contact support", "You cannot save changes to this series. Contact support."],
+    ["The series is held. Contact support", "You cannot change this series. Contact support."],
   ])("blocks edits after the conflict %p", async (serverMessage, shown) => {
     const { eventId, updateData, setState } = renderSeries();
     jest.mocked(updateRecurrenceTemplate).mockRejectedValueOnce(new ConflictError(serverMessage));
@@ -317,6 +317,10 @@ describe("Recurring series saves", () => {
     const { markup } = renderSeries();
     expect(RecurringHubRecurrence).toHaveBeenCalled();
     expect(markup).toContain('<div hidden="">');
+  });
+
+  it("renders a refusal banner that can take focus", () => {
+    expect(renderSeries(refreshMessage).markup).toContain('<div tabindex="-1" role="alert"');
   });
 
   it.each([false, true])("holds other edits while the schedule has unsaved edits: %s", (unsaved) => {

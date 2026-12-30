@@ -64,7 +64,7 @@ const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
 const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
-const SERIES_ON_HOLD = "You cannot save changes to this series. Contact support.";
+const SERIES_ON_HOLD = "You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
     "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",
@@ -72,6 +72,9 @@ const SAVE_WARNINGS = {
   // The page reloads the series after each save and asks for a refresh when that fails.
   REFRESH_REQUIRED: "",
 };
+
+// The organiser can be far down the page when a write is refused. A stable function runs only when the banner mounts.
+const focusBanner = (banner: HTMLDivElement | null) => banner?.focus();
 
 function createdSessionIds(schedule: RecurrenceTemplate["schedule"]) {
   return new Set(Object.values(schedule?.dates ?? {}).flatMap(({ status, eventId }) =>
@@ -260,7 +263,9 @@ export default function OrganiserRecurringHubV2Page() {
           </div>
         )}
         {saveBlocked && (
-          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+          // The margin keeps the banner below the sticky site header.
+          <div ref={focusBanner} tabIndex={-1} role="alert"
+            className="mb-4 scroll-mt-24 rounded-xl border border-border bg-background px-4 py-3 text-sm">
             {saveBlocked}{" "}
             <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh</button>
           </div>
