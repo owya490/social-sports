@@ -346,7 +346,7 @@ export default function OrganiserRecurringHubV2Page() {
           <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
         )}
 
-        {section === "Recurrence" && schedule && !saveBlocked && <RecurringWalkthrough />}
+        {section === "Recurrence" && schedule && !saveBlocked && <RecurringWalkthrough bookable={!eventData.paused && eventData.paymentsActive} />}
 
         {template && schedule && (
           // Stays mounted so that a tab change keeps unsaved edits. A new version starts a new draft.

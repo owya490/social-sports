@@ -212,7 +212,7 @@ describe("RecurringHubRecurrence draft", () => {
     const review = findAll(render(), EventHubPrimaryButton)[0].props;
     expect(review.disabled).toBe(false);
     review.onClick();
-    expect(findAll(render(), "p")[0].props.children).toBe("Apply the pattern or reset it before you review.");
+    expect(findAll(render(), "p")[0].props.children).toBe('Select "Update dates" or "Reset pattern" before you review.');
   });
 
   it("does not review until typed pattern edits are applied or reset", () => {

@@ -274,6 +274,14 @@ export function diffSeriesSchedule({
   };
 }
 
+/** "Open bookings" is false while bookings are paused or payments are off, so these say "Create" then. */
+export function scheduleLabels(bookable: boolean) {
+  return {
+    daysBefore: bookable ? "Open bookings (days before)" : "Create sessions (days before)",
+    automatic: bookable ? "Open new sessions automatically" : "Create new sessions automatically",
+  };
+}
+
 export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
 
 /** What people can do with a session that is created now. */

@@ -3,13 +3,16 @@
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { useEffect, useState } from "react";
+import { scheduleLabels } from "./seriesSchedule";
 
 const SEEN_KEY = "organiser-recurring-walkthrough-seen";
 
 const RING = ["outline", "outline-4", "outline-offset-4", "outline-foreground", "scroll-mt-20"];
 
 // Each target is a data-tour value in the Recurrence tab.
-export const RECURRING_WALKTHROUGH_STEPS = [
+export function walkthroughSteps(bookable: boolean) {
+  const labels = scheduleLabels(bookable);
+  return [
   {
     title: "Your series calendar",
     target: "series-calendar",
@@ -23,19 +26,20 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Change the pattern",
     target: "series-pattern",
-    body: "\"Apply pattern\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
+    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
   },
   {
     title: "Choose when sessions are created",
     target: "series-timing",
-    body: "\"Create days before\" sets how many days before a date its session is created. \"Create session now\" creates one session at once. Clear \"Create new sessions\" to stop new sessions.",
+    body: `"${labels.daysBefore}" sets how many days before a date its session is created. "Create session now" creates one session at once. Clear "${labels.automatic}" to stop new sessions.`,
   },
   {
     title: "Save your changes",
     target: "series-review",
-    body: "Schedule edits wait until you select \"Review changes\" and then \"Save schedule\". When \"Create new sessions\" is on, saving also creates the sessions that are due.",
+    body: `Schedule edits wait until you select "Review changes" and then "Save schedule". When "${labels.automatic}" is on, saving also creates the sessions that are due.`,
   },
-];
+  ];
+}
 
 function hasSeen() {
   try {
@@ -69,11 +73,12 @@ function highlight(target: string) {
   };
 }
 
-export function RecurringWalkthrough() {
+export function RecurringWalkthrough({ bookable }: { bookable: boolean }) {
   const [open, setOpen] = useState(() => !hasSeen());
   const [step, setStep] = useState(0);
-  const { title, body, target } = RECURRING_WALKTHROUGH_STEPS[step];
-  const last = step === RECURRING_WALKTHROUGH_STEPS.length - 1;
+  const steps = walkthroughSteps(bookable);
+  const { title, body, target } = steps[step];
+  const last = step === steps.length - 1;
 
   useEffect(() => {
     if (open) return highlight(target);
@@ -106,7 +111,7 @@ export function RecurringWalkthrough() {
             {/* The key starts each step at its top when the text needs to scroll. */}
             <div key={step} className="overflow-y-auto">
               <p className="text-xs text-foreground-muted">
-                Step {step + 1} of {RECURRING_WALKTHROUGH_STEPS.length}
+                Step {step + 1} of {steps.length}
               </p>
               <h3 className="mt-1 font-sans text-sm font-semibold text-foreground">{title}</h3>
               <p className="mt-1 leading-relaxed text-foreground-secondary">{body}</p>
