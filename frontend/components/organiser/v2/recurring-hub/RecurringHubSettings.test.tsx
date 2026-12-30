@@ -1,4 +1,4 @@
-import { ComponentProps } from "react";
+import { ComponentProps, isValidElement, ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import OrganiserRecurringHubV2Page from "@/app/(no-footer)/organiser/v2/event/recurring-events/[id]/page";
 import { EmptyEventData, EventId } from "@/interfaces/EventTypes";
@@ -239,18 +239,78 @@ describe("Recurring series saves", () => {
     const refreshed = { ...template, schedule: saved };
     const events = ["session-1", "session-2"].map((id) => ({ ...EmptyEventData, eventId: id as EventId }));
     jest.mocked(createRecurrenceSession).mockResolvedValueOnce(
-      { recurrenceTemplateId, eventId: "session-1" as EventId, version: 2, schedule: saved }
+      { recurrenceTemplateId, version: 2, schedule: saved }
     );
     jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(refreshed);
     jest.mocked(getOrganiserEvents).mockResolvedValueOnce(events);
     const { onCreateSession } = jest.mocked(RecurringHubRecurrence).mock.calls[0][0];
 
-    await onCreateSession(1, "2026-12-23", "2026-12");
+    await onCreateSession(1, "2026-12-23");
 
     expect(createRecurrenceSession).toHaveBeenCalledWith(recurrenceTemplateId, "2026-12-23", 1);
-    expect(setState).toHaveBeenCalledWith("2026-12");
     expect(setState).toHaveBeenCalledWith(events);
     expect(setState).toHaveBeenCalledWith(refreshed);
+  });
+
+  // Calls the page as a function, with state that lasts between calls.
+  function mountPage() {
+    jest.clearAllMocks();
+    const react = jest.requireActual<typeof import("react")>("react");
+    const state: unknown[] = [];
+    let index = 0;
+    let loaded = false;
+    const spies = [
+      jest.spyOn(react, "useState").mockImplementation((initial?: unknown) => {
+        const slot = index++;
+        if (!(slot in state)) {
+          // The first state with no initial value is the loaded series.
+          state[slot] = initial === undefined && !loaded ? template : initial;
+          loaded ||= initial === undefined;
+        }
+        return [state[slot], (next: unknown) => {
+          state[slot] = typeof next === "function" ? next(state[slot]) : next;
+        }];
+      }),
+      jest.spyOn(react, "useEffect").mockImplementation(() => {}),
+      jest.spyOn(react, "useRef").mockImplementation((initial?: unknown) => ({ current: initial })),
+      jest.spyOn(react, "useCallback").mockImplementation((callback) => callback),
+    ];
+    const find = (node: unknown): ReactElement<ComponentProps<typeof RecurringHubRecurrence>> | undefined => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean);
+      if (!isValidElement<{ children?: unknown }>(node)) return undefined;
+      return node.type === RecurringHubRecurrence
+        ? node as ReactElement<ComponentProps<typeof RecurringHubRecurrence>>
+        : find(node.props.children);
+    };
+    return {
+      schedule: () => {
+        index = 0;
+        return find(OrganiserRecurringHubV2Page())!;
+      },
+      restore: () => spies.forEach((spy) => spy.mockRestore()),
+    };
+  }
+
+  it.each(["save", "create"])("keeps the month the organiser is on after a %s", async (write) => {
+    const page = mountPage();
+    try {
+      const updated = { ...schedule, version: 2 };
+      const response = { recurrenceTemplateId, version: 2, schedule: updated };
+      jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce(response);
+      jest.mocked(createRecurrenceSession).mockResolvedValueOnce(response);
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: updated });
+      page.schedule().props.onMonthChange("2027-03");
+      const before = page.schedule();
+
+      if (write === "save") await before.props.onSave(1, {});
+      else await before.props.onCreateSession(1, "2027-03-08");
+
+      const after = page.schedule();
+      expect(after.key).not.toBe(before.key);
+      expect(after.props.month).toBe("2027-03");
+    } finally {
+      page.restore();
+    }
   });
 
   it("keeps the schedule draft mounted on other tabs", () => {

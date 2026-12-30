@@ -33,7 +33,7 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Save your changes",
     target: "series-review",
-    body: "Changes on this tab wait until you select \"Review changes\" and then \"Save schedule\". When \"Create new sessions\" is on, saving also creates the sessions that are due.",
+    body: "Schedule edits wait until you select \"Review changes\" and then \"Save schedule\". When \"Create new sessions\" is on, saving also creates the sessions that are due.",
   },
 ];
 

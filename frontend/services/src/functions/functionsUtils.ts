@@ -3,6 +3,7 @@ import { AuthenticationError } from "@/interfaces/exceptions/AuthenticationError
 import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { NotFoundError } from "@/interfaces/exceptions/NotFoundError";
+import { ValidationError } from "@/interfaces/exceptions/ValidationError";
 import { EndpointType, UnifiedRequest, UnifiedResponse } from "@/interfaces/FunctionsTypes";
 import { Logger } from "@/observability/logger";
 import { auth } from "@/services/src/firebase";
@@ -70,6 +71,9 @@ export async function executeGlobalAppControllerFunction<S, T>(
       // Keep the generic message when the body is not a structured ErrorResponse.
     }
 
+    if (rawResponse.status === 400) {
+      throw new ValidationError(errorMessage);
+    }
     if (rawResponse.status === 401) {
       throw new AuthenticationError(errorMessage);
     }

@@ -115,6 +115,7 @@ it("has a target on the Recurrence tab for each step", () => {
       readOnly={false}
       onSave={jest.fn()}
       onCreateSession={jest.fn()}
+      onMonthChange={jest.fn()}
       onUnsavedChange={jest.fn()}
     />
   );

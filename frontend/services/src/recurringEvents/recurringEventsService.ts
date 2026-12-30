@@ -160,7 +160,7 @@ export async function createRecurrenceSession(
 ) {
   recurringEventsServiceLogger.info(`Creating the session on ${date} of series ${recurrenceTemplateId}`);
   const content = { recurrenceTemplateId, date, version };
-  return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate & { eventId: EventId }>(
+  return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate>(
     EndpointType.CREATE_RECURRENCE_SESSION,
     content,
     { attachAuth: true }

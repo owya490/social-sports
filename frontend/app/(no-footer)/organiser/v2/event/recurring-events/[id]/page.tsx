@@ -92,7 +92,7 @@ export default function OrganiserRecurringHubV2Page() {
   const [saveBlocked, setSaveBlocked] = useState("");
   const [saveWarning, setSaveWarning] = useState("");
   const [unsavedSchedule, setUnsavedSchedule] = useState(false);
-  // A new schedule version remounts the schedule tab, which must stay on the month of the new session.
+  // A new schedule version remounts the schedule tab, which must stay on the month the organiser is on.
   const [scheduleMonth, setScheduleMonth] = useState<string>();
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
@@ -218,10 +218,8 @@ export default function OrganiserRecurringHubV2Page() {
   const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
     writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
 
-  const createSession = (version: number, date: RecurrenceDateKey, month: string) => {
-    setScheduleMonth(month);
-    return writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
-  };
+  const createSession = (version: number, date: RecurrenceDateKey) =>
+    writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
 
   const saveEventData = (data: Partial<NewEventData>) => {
     if (!schedule) throw new Error("This series is being updated.");
@@ -339,7 +337,8 @@ export default function OrganiserRecurringHubV2Page() {
               readOnly={readOnly}
               onSave={save}
               onCreateSession={createSession}
-              initialMonth={scheduleMonth}
+              month={scheduleMonth}
+              onMonthChange={setScheduleMonth}
               onUnsavedChange={setUnsavedSchedule}
             />
           </div>

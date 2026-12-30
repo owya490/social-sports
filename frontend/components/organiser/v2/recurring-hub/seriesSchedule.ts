@@ -4,6 +4,7 @@ import {
   RecurrenceDateKey,
   RecurrenceDateStatus,
   RecurrenceSchedule,
+  ReservedSlot,
 } from "@/interfaces/RecurringEventTypes";
 import {
   addDays,
@@ -252,4 +253,23 @@ export function diffSeriesSchedule({
       startTimeChanged ||
       before.createDaysBefore !== after.createDaysBefore,
   };
+}
+
+export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
+
+/** What people can do with a session that is created now. */
+export function newSessionBooking({ startMs, deadlineBeforeStartMs, nowMs, paused, acceptsBookings, soldOut, reservedSlots }: {
+  startMs: number;
+  deadlineBeforeStartMs: number;
+  nowMs: number;
+  paused: boolean;
+  acceptsBookings: boolean;
+  soldOut: boolean;
+  reservedSlots?: ReservedSlot[];
+}): NewSessionBooking {
+  if (startMs - deadlineBeforeStartMs <= nowMs) return "closed";
+  if (paused) return "paused";
+  if (!acceptsBookings) return "paymentsOff";
+  // Reservations can fill the session before it opens. The schedule has no ticket inventory.
+  return soldOut || reservedSlots?.length ? "mayBeFull" : "open";
 }

@@ -34,7 +34,6 @@ export type SeriesScheduleCalendarProps = {
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
   onCreateSession?: (date: RecurrenceDateKey) => void;
-  creatableDates?: ReadonlySet<RecurrenceDateKey>;
   creatingDate?: RecurrenceDateKey;
   createBlockedReason?: string;
 };
@@ -198,7 +197,6 @@ export function SeriesScheduleCalendar({
   onUndoCancelDate,
   onDeleteSession,
   onCreateSession,
-  creatableDates,
   creatingDate,
   createBlockedReason,
 }: SeriesScheduleCalendarProps) {
@@ -223,8 +221,6 @@ export function SeriesScheduleCalendar({
     .sort((a, b) => a.date.localeCompare(b.date));
   const weeks = Array.from({ length: gridDates.length / 7 }, (_, week) => gridDates.slice(week * 7, week * 7 + 7));
   const title = formatSeriesDate(`${month}-01`, "month");
-  const canCreate = (entry: SeriesDateEntry) =>
-    Boolean(onCreateSession) && entry.kind === "scheduled" && Boolean(creatableDates?.has(entry.date));
 
   return (
     <div className="space-y-4" data-tour="series-calendar">
@@ -323,7 +319,7 @@ export function SeriesScheduleCalendar({
       </div>
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
-        {createBlockedReason && !readOnly && monthEntries.some(({ entry }) => canCreate(entry)) ? (
+        {createBlockedReason && !readOnly && onCreateSession && monthEntries.some(({ entry }) => entry.kind === "scheduled") ? (
           <p id={CREATE_BLOCKED_ID} className="mb-2 text-sm text-foreground-secondary font-sans">
             {createBlockedReason}
           </p>
@@ -342,7 +338,7 @@ export function SeriesScheduleCalendar({
                 onCancelDate={onCancelDate}
                 onUndoCancelDate={onUndoCancelDate}
                 onDeleteSession={onDeleteSession}
-                onCreateSession={canCreate(entry) ? onCreateSession : undefined}
+                onCreateSession={entry.kind === "scheduled" ? onCreateSession : undefined}
                 creating={entry.date === creatingDate}
                 busy={Boolean(creatingDate)}
                 createBlocked={Boolean(createBlockedReason)}

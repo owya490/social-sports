@@ -1,4 +1,7 @@
 import { Children, ComponentProps, EffectCallback, isValidElement, ReactElement, ReactNode } from "react";
+import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
+import { ValidationError } from "@/interfaces/exceptions/ValidationError";
+import { Timestamp } from "firebase/firestore";
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
@@ -14,7 +17,7 @@ type AnyElement = ReactElement<{
   onConfirm: () => void;
   onUndoCancelDate: (date: string) => void;
   onCreateSession: (date: string) => void;
-  creatableDates: Set<string>;
+  month: string;
   creatingDate?: string;
   createBlockedReason?: string;
   readOnly?: boolean;
@@ -60,6 +63,7 @@ describe("RecurringHubRecurrence draft", () => {
     readOnly: false,
     onSave: jest.fn(),
     onCreateSession: jest.fn(),
+    onMonthChange: jest.fn(),
     onUnsavedChange: jest.fn(),
   };
 
@@ -264,6 +268,7 @@ describe("RecurringHubRecurrence draft", () => {
       isPrivate: false,
       paused: false,
       paymentsActive: true,
+      vacancy: 10,
     },
     schedule: {
       ...props.template.schedule,
@@ -279,7 +284,6 @@ describe("RecurringHubRecurrence draft", () => {
     Object.assign(window, { confirm });
     const { render, calendar } = mount({ onCreateSession, template: savedDate });
 
-    expect([...calendar().creatableDates]).toEqual(["2099-03-06"]);
     calendar().onCreateSession("2099-03-06");
     expect(onCreateSession).not.toHaveBeenCalled();
     expect(confirm).toHaveBeenLastCalledWith(
@@ -293,7 +297,7 @@ describe("RecurringHubRecurrence draft", () => {
     calendar().onCreateSession("2099-03-06");
     expect(findAll(render(), "fieldset").every((fieldset) => fieldset.props.disabled)).toBe(true);
     expect(onCreateSession).toHaveBeenCalledTimes(1);
-    expect(onCreateSession).toHaveBeenCalledWith(4, "2099-03-06", expect.any(String));
+    expect(onCreateSession).toHaveBeenCalledWith(4, "2099-03-06");
 
     finish();
     await new Promise(setImmediate);
@@ -312,10 +316,60 @@ describe("RecurringHubRecurrence draft", () => {
     await new Promise(setImmediate);
 
     expect(confirm.mock.calls[0][0]).toContain("It is private. People with the link can book it at once.");
-    expect(findAll(render(), "p")[0].props.children).toBe("Could not create the session. Try again.");
+    expect(findAll(render(), "p")[0].props.children)
+      .toBe("Could not confirm the new session. Refresh the page to check.");
   });
 
-  it("does not create while there are unsaved changes, and offers no date of an inactive series", () => {
+  it.each([
+    ["a validation error", new ValidationError("The session on 2099-03-06 has ended")],
+    ["a refused user", new AuthorizationError("You are not allowed to update this recurrence series")],
+  ])("shows the message of %s", async (_case, failure) => {
+    Object.assign(window, { confirm: () => true });
+    const { render, calendar } = mount({ onCreateSession: jest.fn().mockRejectedValue(failure), template: savedDate });
+
+    calendar().onCreateSession("2099-03-06");
+    await new Promise(setImmediate);
+
+    expect(findAll(render(), "p")[0].props.children).toBe(failure.message);
+  });
+
+  const reserved = [{ name: "A", email: "a@example.com", slots: 1 }];
+  it.each([
+    ["registration is closed", { registrationDeadline: Timestamp.fromMillis(-1e13) }, [], "Registration for it has closed."],
+    ["bookings are paused", { paused: true }, [], "Bookings are paused."],
+    ["payments are off", { paymentsActive: false }, [], "People cannot book it yet."],
+    ["a private session has payments off", { paymentsActive: false, isPrivate: true }, [],
+      "It is private. People cannot book it yet."],
+    ["places are reserved", {}, reserved, ""],
+    ["no place is free", { vacancy: 0 }, [], ""],
+  ])("makes the correct booking claim when %s", (_case, eventData, reservedSlots, notice) => {
+    const confirm = jest.fn().mockReturnValue(false);
+    Object.assign(window, { confirm });
+    const { calendar } = mount({
+      template: {
+        ...savedDate,
+        eventData: { ...savedDate.eventData, ...eventData },
+        schedule: { ...savedDate.schedule, reservedSlots },
+      },
+    });
+
+    calendar().onCreateSession("2099-03-06");
+
+    expect(confirm).toHaveBeenCalledWith(
+      `Create the session for Friday 6 March 2099 at 7:00 pm now? ${notice}`.trim()
+    );
+  });
+
+  it("shows the month that the page keeps, and tells the page when it changes", () => {
+    const onMonthChange = jest.fn();
+    const { apply, calendar } = mount({ month: "2099-05", onMonthChange });
+
+    expect(calendar().month).toBe("2099-05");
+    apply();
+    expect(onMonthChange).toHaveBeenCalledWith("2099-03");
+  });
+
+  it("does not create while there are unsaved changes, and offers no create for an inactive series", () => {
     const confirm = jest.fn();
     Object.assign(window, { confirm });
     const { calendar, setEndDate } = mount({ template: savedDate });
@@ -327,6 +381,6 @@ describe("RecurringHubRecurrence draft", () => {
     expect(confirm).not.toHaveBeenCalled();
 
     const inactive = mount({ template: { ...savedDate, eventData: { ...savedDate.eventData, isActive: false } } });
-    expect(inactive.calendar().creatableDates.size).toBe(0);
+    expect(inactive.calendar().onCreateSession).toBeUndefined();
   });
 });
