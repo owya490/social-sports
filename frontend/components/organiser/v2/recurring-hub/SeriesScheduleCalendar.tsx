@@ -5,7 +5,7 @@ import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEve
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import {
   buildSeriesDateEntries,
@@ -43,6 +43,8 @@ export type SeriesScheduleCalendarProps = {
   /** Moves focus to the session link of this date. */
   focusDate?: RecurrenceDateKey;
   onDateFocused?: () => void;
+  /** Controls between the calendar and the date list. */
+  children?: ReactNode;
 };
 
 const CREATE_BLOCKED_ID = "series-create-blocked";
@@ -241,6 +243,7 @@ export function SeriesScheduleCalendar({
   focusDate,
   onDateFocused,
   rowStatus = (entry) => SERIES_DATE_LABELS[entry.kind],
+  children,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -379,6 +382,8 @@ export function SeriesScheduleCalendar({
           </ul>
         ) : null}
       </div>
+
+      {children}
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
         {createBlockedReason && !readOnly && onCreateSession && monthEntries.some(({ entry }) => entry.kind === "scheduled") ? (

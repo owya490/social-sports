@@ -15,9 +15,12 @@ import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { NotFoundError } from "@/interfaces/exceptions/NotFoundError";
 import { ValidationError } from "@/interfaces/exceptions/ValidationError";
 import {
+  addDays,
   addMonthsClamped,
+  countScheduledDates,
   dateKeyInTimeZone,
   generatePatternDates,
+  MAX_SCHEDULED_DATES,
   replaceScheduledDatesFromPattern,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
@@ -29,6 +32,15 @@ import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCale
 import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
+
+function isDateKey(value: string) {
+  try {
+    addDays(value, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Review and back remove the focused button. A stable function runs only when a view mounts.
 const focusView = (view: HTMLDivElement | null) => view?.focus();
@@ -68,6 +80,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [saving, setSaving] = useState(false);
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
   const [error, setError] = useState("");
+  const [newDate, setNewDate] = useState("");
+  const [addNote, setAddNote] = useState<{ text: string; refused?: boolean }>();
   const locked = readOnly || saving;
   const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
@@ -112,6 +126,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setRemovedDates([]);
     setAppliedPattern(undefined);
     setGenerationOverride(undefined);
+    setNewDate("");
+    setAddNote(undefined);
     setError("");
   }
 
@@ -138,6 +154,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         dates: replaceScheduledDatesFromPattern(draft.dates, eligibleDates, today),
       });
       setAppliedPattern({ dates, startTime: draft.startTime });
+      setAddNote(undefined);
       if (dates[0]) setMonth(dates[0].slice(0, 7));
       setError("");
     } catch {
@@ -159,7 +176,49 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       }
       return { ...current, dates };
     });
+    setAddNote(undefined);
     setError("");
+  }
+
+  function addDateRefusal(date: string) {
+    if (!isDateKey(date)) return "Choose a valid date.";
+    const current = draft.dates[date];
+    if (current && current.status !== RecurrenceDateStatus.CANCELLED) return "That date is already in the series.";
+    // The server does not restore a deleted session.
+    if (current?.eventId) return "The session on that date was deleted, so you cannot add that date again.";
+    if (date < today) return "That date is in the past.";
+    if (!canSchedule(date)) return "The session time on that date has passed.";
+    const startMs = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
+    if (Object.values(draft.dates).some(({ eventId }) => eventId && sessionStarts.get(eventId)?.getTime() === startMs)) {
+      return "A moved session already starts at that time.";
+    }
+    if (countScheduledDates(draft.dates) >= MAX_SCHEDULED_DATES) {
+      return `A series cannot have more than ${MAX_SCHEDULED_DATES} scheduled dates.`;
+    }
+  }
+
+  function addDate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled) return;
+    event.currentTarget.querySelector("input")?.focus();
+    setError("");
+    const refusal = addDateRefusal(newDate);
+    if (refusal) {
+      setAddNote({ text: refusal, refused: true });
+      return;
+    }
+    const longDate = formatSeriesDate(newDate, "long");
+    const savedStatus = schedule.dates[newDate]?.status;
+    changeDate(newDate, RecurrenceDateStatus.SCHEDULED);
+    // The organiser wants this date again, so the next pattern must not skip it.
+    setRemovedDates((current) => current.filter((date) => date !== newDate));
+    setMonth(newDate.slice(0, 7));
+    setNewDate("");
+    setAddNote({
+      text: savedStatus === RecurrenceDateStatus.SCHEDULED
+        ? `${longDate} is back in the series.`
+        : `${savedStatus ? "Restored" : "Added"} ${longDate}. It is not saved yet.`,
+    });
   }
 
   async function save() {
@@ -170,7 +229,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setMonth(month);
     try {
       await onSave(schedule.version, {
-        scheduledDates: appliedPattern ? scheduledDates : undefined,
+        // The server adds a new date only from the full list of scheduled dates.
+        scheduledDates: appliedPattern || scheduledDates.some((date) => !schedule.dates[date])
+          ? scheduledDates
+          : undefined,
         cancelDates,
         restoreDates,
         startTime: draft.startTime === schedule.startTime ? undefined : draft.startTime,
@@ -381,7 +443,24 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             onToday={() => setMonth(today.slice(0, 7))}
             onCancelDate={(date) => changeDate(date, RecurrenceDateStatus.CANCELLED)}
             onUndoCancelDate={(date) => changeDate(date, RecurrenceDateStatus.SCHEDULED)}
-          />
+          >
+            <form noValidate onSubmit={addDate}>
+              <fieldset disabled={disabled} className="flex items-end gap-2">
+                <label className="min-w-0 flex-1 text-sm sm:max-w-56">Extra session date
+                  <input type="date" min={today} value={newDate} className={fieldClass}
+                    onChange={(event) => {
+                      setNewDate(event.target.value);
+                      setAddNote(undefined);
+                    }} />
+                </label>
+                <EventHubGhostButton type="submit">Add date</EventHubGhostButton>
+              </fieldset>
+              {/* Always on the page, so that a screen reader announces each new message. */}
+              <p role="status" className={addNote ? `mt-2 text-sm ${addNote.refused ? "text-danger" : ""}` : "sr-only"}>
+                {addNote?.text}
+              </p>
+            </form>
+          </SeriesScheduleCalendar>
           <fieldset disabled={disabled} className="min-w-0 rounded-xl border border-border bg-background p-4">
             <legend className="px-1 text-sm font-semibold">Reserved slots</legend>
             <ReservedSlotsForm

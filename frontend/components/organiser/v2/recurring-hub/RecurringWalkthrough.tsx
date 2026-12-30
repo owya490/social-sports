@@ -13,7 +13,7 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Your series calendar",
     target: "series-calendar",
-    body: "The calendar shows the dates of this series, one month at a time. In the list below it, Session means the session exists and Scheduled means not yet.",
+    body: "The calendar shows the dates of this series, one month at a time. In the list below it, Session means the session exists and Scheduled means not yet. To add one extra date, use \"Add date\".",
   },
   {
     title: "Cancel one date",
