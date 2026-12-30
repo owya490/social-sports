@@ -105,11 +105,19 @@ describe("RecurringHubRecurrence draft", () => {
     return {
       render,
       apply: () => findAll(render(), "form")[0].props.onSubmit({ preventDefault: () => {} }),
+      setStartDate: (value: string) =>
+        findAll(render(), "input").filter((input) => input.props.type === "date")[0].props.onChange({ target: { value } }),
       calendar: () => findAll(render(), SeriesScheduleCalendar)[0].props,
       setEndDate: (value: string) =>
         findAll(render(), "input").filter((input) => input.props.type === "date")[1].props.onChange({ target: { value } }),
     };
   }
+
+  // A saved pattern that ends before the first date, so "Update dates" adds 6 and 13 March.
+  const earlier = () => ({
+    ...props.template,
+    schedule: { ...props.template.schedule, lastPattern: { ...pattern, startDate: "2099-02-27", endDate: "2099-02-27" } },
+  });
 
   const addListener = jest.fn();
   const removeListener = jest.fn();
@@ -150,7 +158,7 @@ describe("RecurringHubRecurrence draft", () => {
   }
 
   it("discards every unsaved edit, including removed dates", () => {
-    const { render, apply, calendar, setEndDate } = mount();
+    const { render, apply, calendar, setEndDate } = mount({ template: earlier() });
     const discard = () => findAll(render(), EventHubGhostButton)
       .find((button) => button.props.children === "Discard changes");
     expect(discard()).toBeUndefined();
@@ -162,6 +170,7 @@ describe("RecurringHubRecurrence draft", () => {
     expect(discard()).toBeUndefined();
     expect(props.onUnsavedChange).toHaveBeenLastCalledWith(false);
 
+    setEndDate("2099-03-13");
     apply();
     calendar().onCancelDate("2099-03-13");
     findAll(render(), "input").find((input) => input.props.type === "checkbox")!
@@ -170,6 +179,7 @@ describe("RecurringHubRecurrence draft", () => {
     expect(calendar().schedule.dates).toEqual({});
     expect(findAll(render(), "input").find((input) => input.props.type === "checkbox")!.props.checked).toBe(false);
 
+    setEndDate("2099-03-13");
     apply();
     expect(Object.keys(calendar().schedule.dates)).toEqual(["2099-03-06", "2099-03-13"]);
   });
@@ -310,10 +320,14 @@ describe("RecurringHubRecurrence draft", () => {
   });
 
   it("says which added and restored dates Update dates removed", () => {
-    const { apply, add, note, calendar, setEndDate } = addable({
-      template: withDates({ "2099-03-06": date(SCHEDULED), "2099-03-27": date(CANCELLED) }),
+    const template = withDates({ "2099-03-06": date(SCHEDULED), "2099-03-27": date(CANCELLED) });
+    // A converted series has no saved pattern, so "Update dates" cannot know which dates the organiser added.
+    const { apply, add, note, calendar, setStartDate, setEndDate } = addable({
+      template: { ...template, schedule: { ...template.schedule, lastPattern: null as never } },
     });
 
+    setStartDate("2099-03-06");
+    setEndDate("2099-03-13");
     apply();
     expect(note()).toBeUndefined();
     add("2099-03-07");
@@ -328,8 +342,88 @@ describe("RecurringHubRecurrence draft", () => {
       "Thursday 2 April 2099 and 1 more. Add them again if you need them.");
   });
 
+  it("keeps added and moved dates when the pattern changes, and does not bring back left-out dates", () => {
+    const { apply, add, note, calendar, setStartDate, setEndDate } = addable({
+      // 13 March was left out, and 7 March was added before.
+      template: {
+        ...withDates({ "2099-03-06": date(SCHEDULED), "2099-03-07": date(SCHEDULED), "2099-03-20": date(SCHEDULED) }),
+        schedule: {
+          ...withDates({ "2099-03-06": date(SCHEDULED), "2099-03-07": date(SCHEDULED), "2099-03-20": date(SCHEDULED) })
+            .schedule,
+          lastPattern: { ...pattern, endDate: "2099-03-20" },
+        },
+      },
+    });
+
+    calendar().onCancelDate("2099-03-20");
+    add("2099-03-21");
+    setEndDate("2099-03-27");
+    apply();
+    expect(note()).toBe("Your 2 extra dates stay in the series: Saturday 7 March 2099, Saturday 21 March 2099. " +
+      'Use "Cancel date" to remove one.');
+    apply();
+
+    const scheduled = () => Object.entries(calendar().schedule.dates)
+      .filter(([, entry]) => (entry as { status: RecurrenceDateStatus }).status === SCHEDULED).map(([key]) => key).sort();
+    expect(scheduled()).toEqual(["2099-03-06", "2099-03-07", "2099-03-21", "2099-03-27"]);
+
+    // A new weekday, applied twice in one draft.
+    setStartDate("2099-03-08");
+    setEndDate("2099-03-22");
+    apply();
+    apply();
+    expect(scheduled()).toEqual(["2099-03-07", "2099-03-08", "2099-03-15", "2099-03-21", "2099-03-22"]);
+  });
+
+  // Schedules as the server keeps them, loaded again after a save.
+  const saved = (dates: Record<string, ReturnType<typeof date>>, endDate: string) => {
+    const template = withDates(dates);
+    return { ...template, schedule: { ...template.schedule, lastPattern: { ...pattern, endDate } } };
+  };
+
+  it.each([
+    ["a moved date stays and its old date stays cancelled",
+      { "2099-03-06": date(SCHEDULED), "2099-03-13": date(CANCELLED), "2099-03-14": date(SCHEDULED) }, "2099-03-13",
+      ["2099-03-06", "2099-03-14", "2099-03-20", "2099-03-27"]],
+    ["a new date that was cancelled before the save does not come back",
+      { "2099-03-06": date(SCHEDULED), "2099-03-14": date(SCHEDULED) }, "2099-03-13",
+      ["2099-03-06", "2099-03-14", "2099-03-20", "2099-03-27"]],
+  ])("after a save, %s", (_case, dates, endDate, expected) => {
+    const { apply, calendar, setEndDate } = addable({ template: saved(dates, endDate) });
+    setEndDate("2099-03-27");
+    apply();
+
+    expect(Object.entries(calendar().schedule.dates)
+      .filter(([, entry]) => (entry as ReturnType<typeof date>).status === SCHEDULED).map(([key]) => key).sort())
+      .toEqual(expected);
+  });
+
+  it("leaves no mark for a date that was added and cancelled in the same draft", () => {
+    const { apply, add, calendar, setEndDate } = addable({ template: saved({ "2099-03-06": date(SCHEDULED) }, "2099-03-06") });
+    add("2099-03-20");
+    calendar().onCancelDate("2099-03-20");
+    setEndDate("2099-03-20");
+    apply();
+
+    expect(Object.keys(calendar().schedule.dates).sort()).toEqual(["2099-03-06", "2099-03-13", "2099-03-20"]);
+  });
+
+  it("does not lose a typed date that was not added", () => {
+    const { render, field } = addable({ template: withDates({ "2099-03-06": date(SCHEDULED) }) });
+    findAll(render(), "input").filter((input) => input.props.type === "date")[2]
+      .props.onChange({ target: { value: "2099-03-07" } });
+
+    const review = findAll(render(), EventHubPrimaryButton)[0].props;
+    expect(review.disabled).toBe(false);
+    review.onClick();
+    expect(findAll(render(), "p").map((p) => p.props.children)).toContain('Select "Add date", or clear the date.');
+    expect(findAll(render(), SeriesSaveDiff)).toHaveLength(0);
+    expect(field()).toBe("2099-03-07");
+  });
+
   it("leaves out a removed new date when the pattern is applied again", () => {
-    const { apply, calendar, setEndDate } = mount();
+    const { apply, calendar, setEndDate } = mount({ template: earlier() });
+    setEndDate("2099-03-13");
     apply();
     calendar().onCancelDate("2099-03-13");
     setEndDate("2099-03-20");
@@ -492,7 +586,8 @@ describe("RecurringHubRecurrence draft", () => {
   });
 
   it("does not review until typed pattern edits are applied or reset", () => {
-    const { render, apply, calendar, setEndDate } = mount();
+    const { render, apply, calendar, setEndDate } = mount({ template: earlier() });
+    setEndDate("2099-03-13");
     apply();
     setEndDate("2099-03-20");
     findAll(render(), EventHubPrimaryButton)[0].props.onClick();
@@ -620,6 +715,42 @@ describe("RecurringHubRecurrence draft", () => {
     await new Promise(setImmediate);
 
     expect(findAll(render(), "p")[0].props.children).toBe(failure.message);
+  });
+
+  it.each([
+    ["a lost response", new TypeError("Failed to fetch"), "Could not confirm the save. Refresh the page to check."],
+    ["a refusal for people", new ValidationError("Add a ticket type before reserving places"),
+      "Add a ticket type before reserving places"],
+    ["a refusal for developers", new ValidationError("startTime must use HH:mm"), "Could not save the schedule. Try again."],
+  ])("says what is known after %s", async (_case, failure, message) => {
+    const { render, calendar } = mount({ onSave: jest.fn().mockRejectedValue(failure), template: savedDate });
+
+    calendar().onCancelDate("2099-03-06");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    findAll(render(), SeriesSaveDiff)[0].props.onConfirm();
+    await new Promise(setImmediate);
+
+    expect(findAll(render(), "p").map((p) => p.props.children)).toContain(message);
+  });
+
+  it("says that another session starts at that time before it creates one", () => {
+    const confirm = jest.fn().mockReturnValue(false);
+    Object.assign(window, { confirm });
+    const { calendar } = mount({
+      template: {
+        ...savedDate,
+        schedule: {
+          ...savedDate.schedule,
+          dates: { ...savedDate.schedule.dates, "2099-03-13": { status: CREATED, eventId: "moved" as never } },
+        },
+      },
+      // Friday 6 March 2099 at 19:00 in Sydney.
+      sessionStarts: new Map([["moved" as never, new Date("2099-03-06T08:00:00Z")]]),
+    });
+
+    calendar().onCreateSession("2099-03-06");
+
+    expect(confirm.mock.calls[0][0]).toContain("Another session of this series already starts at that time.");
   });
 
   const reserved = [{ name: "A", email: "a@example.com", slots: 1 }];

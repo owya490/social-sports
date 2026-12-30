@@ -317,7 +317,7 @@ describe("scheduledDateNote", () => {
   it.each([
     ["people can book", {}, "Bookings open Sat 6 Mar"],
     ["bookings are paused", { paused: true }, "Session will be created Sat 6 Mar, with bookings paused"],
-    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. People cannot book it yet"],
+    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. Bookings are off for this series"],
     ["the session can be full", { soldOut: true }, "Session will be created Sat 6 Mar"],
     ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session will be created Sat 6 Mar, after registration closes"],
     ["sessions do not open", { willOpen: false }, "Will not open automatically"],
