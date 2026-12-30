@@ -2,6 +2,7 @@ import { EventId } from "@/interfaces/EventTypes";
 import { Frequency, RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import {
   buildSeriesDateEntries,
+  savedPatternDates,
   diffSeriesSchedule,
   formatSeriesDate,
   isSameSchedule,
@@ -332,5 +333,19 @@ describe("scheduledDateNote", () => {
     ["a save opens a due date", { date: "2027-03-04", unsaved: true }, "Bookings open when you save"],
   ])("says when %s", (_case, overrides, expected) => {
     expect(note(overrides)).toBe(expected);
+  });
+});
+
+describe("savedPatternDates", () => {
+  const monthly = (startDate: string) => ({ frequency: Frequency.MONTHLY, startDate, endDate: "2027-05-28" });
+
+  // A converted series can have other days than these dates near a month end.
+  it.each(["2027-01-01", "2027-01-28", "2027-01-31"])("is unknown for a monthly pattern from %s", (startDate) => {
+    expect(savedPatternDates(monthly(startDate), "2027-01-01")).toBeUndefined();
+  });
+
+  it("lists the dates of other patterns", () => {
+    expect(savedPatternDates(monthly("2027-01-27"), "2027-04-01")).toEqual(["2027-04-27", "2027-05-27"]);
+    expect(savedPatternDates(null, "2027-01-01")).toBeUndefined();
   });
 });
