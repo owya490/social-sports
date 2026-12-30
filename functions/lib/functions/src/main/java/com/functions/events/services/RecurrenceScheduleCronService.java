@@ -58,7 +58,8 @@ public class RecurrenceScheduleCronService {
     // Production needs a date: the first Sydney date on which this job runs, never later. A series that is held
     // or missed on that run converts later, and a later date cancels the sessions that fell due in between.
     private static final Map<String, LocalDate> CUTOVER_DATES = Map.of(
-            "socialsports-44162", LocalDate.of(2026, 12, 21));
+            "socialsports-44162", LocalDate.of(2026, 12, 21),
+            "socialsportsprod", LocalDate.of(2026, 12, 30));
     // A series never has this many dates; the bound only stops a loop that a defect could cause.
     private static final int MAX_ATTEMPTS_PER_SERIES = 1000;
 
