@@ -22,7 +22,6 @@ import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTyp
 import { UserData } from "@/interfaces/UserTypes";
 import { addCalendarDaysToYmd, dateAndTimeInLocalToDate } from "@/services/src/datetimeUtils";
 import { getThumbnailUrlsBySport } from "@/services/src/images/imageService";
-import { isCustomSeries } from "@/services/src/recurringEvents/recurrenceDates";
 import { initializeAutocomplete, useGoogleMapsScript } from "@/services/src/maps/mapsService";
 import { MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT_CENTS } from "@/services/src/stripe/stripeConstants";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
@@ -323,9 +322,9 @@ export function CreateEventWorkbench({
     }
 
     // Added and removed series dates belong to the old start date.
-    if (data.newRecurrenceData.dateChanges) {
+    if (data.newRecurrenceData.dates) {
       const newRecurrenceData = { ...data.newRecurrenceData };
-      delete newRecurrenceData.dateChanges;
+      delete newRecurrenceData.dates;
       updateField({ newRecurrenceData });
       setDateChangesReset(true);
     }
@@ -453,11 +452,9 @@ export function CreateEventWorkbench({
     }
   };
 
-  const recurrenceLabel = !data.newRecurrenceData.recurrenceEnabled
-    ? "Off"
-    : isCustomSeries(data.newRecurrenceData.dateChanges)
-      ? "Custom dates"
-      : formatFrequency(data.newRecurrenceData.frequency);
+  const recurrenceLabel = data.newRecurrenceData.recurrenceEnabled
+    ? formatFrequency(data.newRecurrenceData.frequency)
+    : "Off";
   const acceptPaymentsLabel = isFreeEvent ? "Accept bookings" : "Accept payments";
   const hasDescription = hasDescriptionContent(data.description);
 

@@ -1,17 +1,14 @@
 import { formatSeriesDate } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
 import { EventHubGhostButton } from "@/components/organiser/v2/event-hub/EventHubStage";
-import { Frequency, NewRecurrenceFormData, SeriesDateChanges } from "@/interfaces/RecurringEventTypes";
+import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
 import { dateYmdInLocalToDate, formatDateInLocalYmd } from "@/services/src/datetimeUtils";
 import { MAX_CREATE_DAYS_BEFORE } from "@/services/src/recurringEvents/recurringEventsConstants";
 import {
   addDays,
   addMonthsClamped,
-  addSeriesDate,
   generatePatternDates,
   MAX_SCHEDULED_DATES,
-  newSeriesDates,
   newSeriesPattern,
-  removeSeriesDate,
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { Radio, Switch } from "@mantine/core";
 import { Option, Select } from "@material-tailwind/react";
@@ -24,14 +21,9 @@ import "./form.css";
 export const MAX_RECURRENCE_AMOUNT = MAX_SCHEDULED_DATES - 1;
 
 // A date input gives an empty string or a five-digit year while the organiser types.
-function previewDates(
-  frequency: Frequency,
-  startDate: string,
-  recurrenceAmount: number,
-  dateChanges?: SeriesDateChanges
-): string[] {
+function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): string[] {
   try {
-    return newSeriesDates(newSeriesPattern(frequency, startDate, recurrenceAmount), dateChanges);
+    return generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount));
   } catch {
     return [];
   }
@@ -67,6 +59,8 @@ interface RecurringEventsFormProps {
   setRecurrenceData: (data: NewRecurrenceFormData) => void;
   /** When true, skip the enable switch — parent owns enabling (e.g. create modal). */
   hideEnableSwitch?: boolean;
+  /** Tells the parent which date is in the "Extra session date" field and not yet added. */
+  onPendingDateChange?: (date: string) => void;
 }
 
 export const RecurringEventsForm = ({
@@ -74,9 +68,11 @@ export const RecurringEventsForm = ({
   newRecurrenceData,
   setRecurrenceData,
   hideEnableSwitch = false,
+  onPendingDateChange,
 }: RecurringEventsFormProps) => {
-  const { frequency, recurrenceAmount, dateChanges } = newRecurrenceData;
-  const seriesDates = previewDates(frequency, startDate, recurrenceAmount, dateChanges);
+  const { frequency, recurrenceAmount, dates: chosenDates } = newRecurrenceData;
+  const patternDates = previewDates(frequency, startDate, recurrenceAmount);
+  const seriesDates = patternDates.length ? chosenDates ?? patternDates : [];
   const recurrenceDates = seriesDates.map((date) => Timestamp.fromDate(dateYmdInLocalToDate(date)));
   const [newDate, setNewDate] = useState("");
   // The count makes a repeated message a new one, so that a screen reader says it again.
@@ -86,28 +82,33 @@ export const RecurringEventsForm = ({
   const announce = (text: string, refused?: boolean) =>
     setDateNote((current) => ({ text, refused, count: (current?.count ?? 0) + 1 }));
 
+  const changeNewDate = (date: string) => {
+    setNewDate(date);
+    onPendingDateChange?.(date);
+  };
+
   // Added and removed dates belong to one pattern, so another pattern starts again without them.
   const changePattern = (changes: Partial<Pick<NewRecurrenceFormData, "frequency" | "recurrenceAmount">>) => {
     const next = { ...newRecurrenceData, ...changes };
     if (next.frequency === frequency && next.recurrenceAmount === recurrenceAmount) return;
-    if (dateChanges) {
-      delete next.dateChanges;
+    if (chosenDates) {
+      delete next.dates;
       setDateNote(undefined);
       setResetNote("Your date changes were removed. Check the session dates.");
     }
     setRecurrenceData(next);
   };
 
-  const setDateChanges = (changes: SeriesDateChanges | undefined) => {
-    const next = { ...newRecurrenceData, dateChanges: changes };
-    if (!changes) delete next.dateChanges;
+  const setDates = (dates: string[]) => {
+    const next: NewRecurrenceFormData = { ...newRecurrenceData, dates };
+    if (dates.join() === patternDates.join()) delete next.dates;
     setResetNote("");
     setRecurrenceData(next);
   };
 
   const removeDate = (date: Timestamp) => {
     const key = formatDateInLocalYmd(date.toDate());
-    setDateChanges(removeSeriesDate(dateChanges, key));
+    setDates(seriesDates.filter((other) => other !== key));
     announce(`Removed ${formatSeriesDate(key, "long")}. To get it back, add the date again.`);
   };
 
@@ -115,7 +116,7 @@ export const RecurringEventsForm = ({
     event.preventDefault();
     const refusal = newDateRefusal(newDate, {
       dates: seriesDates,
-      patternDates: generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount)),
+      patternDates,
       startDate,
       today: formatDateInLocalYmd(),
     });
@@ -123,9 +124,9 @@ export const RecurringEventsForm = ({
       announce(refusal, true);
       return;
     }
-    setDateChanges(addSeriesDate(dateChanges, newDate));
+    setDates([...seriesDates, newDate].sort());
     announce(`Added ${formatSeriesDate(newDate, "long")}.`);
-    setNewDate("");
+    changeNewDate("");
   };
 
   const handleRecurrenceEnabledChange = (value: boolean) => {
@@ -183,6 +184,7 @@ export const RecurringEventsForm = ({
             );
           })}
         </div>
+        <p className="mt-2 text-xs text-foreground-muted font-sans">You can remove or add single dates below.</p>
       </fieldset>
       <div>
         <label htmlFor="recurrence-amount" className="block text-xs font-medium text-foreground-muted font-sans mb-1.5">
@@ -315,6 +317,11 @@ export const RecurringEventsForm = ({
           )}
         </div>
         <div>
+          {hideEnableSwitch && chosenDates && (
+            <p className="mb-2 text-sm text-foreground font-sans">
+              With your changes, this series has {seriesDates.length} {seriesDates.length === 1 ? "session" : "sessions"}.
+            </p>
+          )}
           {showConfig && (
             <div className="flex items-center h-full">
               <RecurringEventsPreviewTable
@@ -334,7 +341,7 @@ export const RecurringEventsForm = ({
                     value={newDate}
                     className={`mt-1.5 ${clubhouseSelectClass}`}
                     onChange={(event) => {
-                      setNewDate(event.target.value);
+                      changeNewDate(event.target.value);
                       setDateNote(undefined);
                     }}
                   />
@@ -345,7 +352,6 @@ export const RecurringEventsForm = ({
                 {dateNote && <span key={dateNote.count}>{dateNote.text}</span>}
               </p>
               <p className="mt-2 text-xs text-foreground-muted leading-relaxed">
-                {dateChanges && `This series has ${seriesDates.length} ${seriesDates.length === 1 ? "session" : "sessions"} with your changes. `}
                 The first session stays on the event start date. A change to the frequency, number of sessions or start
                 date removes your date changes.
               </p>

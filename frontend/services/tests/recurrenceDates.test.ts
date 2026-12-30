@@ -3,10 +3,6 @@ import { Frequency, RecurrenceDate, RecurrenceDateStatus } from "@/interfaces/Re
 import {
   addDays,
   addMonthsClamped,
-  addSeriesDate,
-  isCustomSeries,
-  newSeriesDates,
-  removeSeriesDate,
   countScheduledDates,
   createDate,
   createsSessionImmediately,
@@ -171,23 +167,6 @@ describe("generatePatternDates", () => {
     expect(() =>
       generatePatternDates({ frequency: Frequency.WEEKLY, startDate: "2027-03-22", endDate: "2027-02-30" })
     ).toThrow("Invalid date key");
-  });
-});
-
-describe("dates of a new series", () => {
-  const pattern = { frequency: Frequency.WEEKLY, startDate: "2027-03-01", endDate: "2027-03-15" };
-
-  it("gives the pattern dates when nothing changed", () => {
-    expect(newSeriesDates(pattern)).toEqual(generatePatternDates(pattern));
-  });
-
-  it("removes and adds dates in date order, and undoes each change", () => {
-    const removed = removeSeriesDate(undefined, "2027-03-08");
-    expect(isCustomSeries(removed)).toBe(false);
-    const changes = addSeriesDate(removed, "2027-03-03");
-    expect(isCustomSeries(changes)).toBe(true);
-    expect(newSeriesDates(pattern, changes)).toEqual(["2027-03-01", "2027-03-03", "2027-03-15"]);
-    expect(removeSeriesDate(addSeriesDate(changes, "2027-03-08"), "2027-03-03")).toBeUndefined();
   });
 });
 

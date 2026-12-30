@@ -205,19 +205,18 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
-  it("sends the chosen dates, and no pattern once dates are both removed and added", async () => {
+  it("sends the chosen dates in place of the pattern dates, and always the pattern", async () => {
     const startDate = Timestamp.fromDate(new Date(2027, 2, 1, 19, 0));
     const id = "template-1" as RecurrenceTemplateId;
-    const create = (dateChanges?: NewRecurrenceFormData["dateChanges"]) =>
-      createRecurrenceTemplate(id, { ...eventData, startDate }, { ...recurrenceData, dateChanges }, "19:00");
+    const create = (dates?: string[]) =>
+      createRecurrenceTemplate(id, { ...eventData, startDate }, { ...recurrenceData, dates }, "19:00");
     const pattern = { frequency: Frequency.WEEKLY, startDate: "2027-03-01", endDate: "2027-03-15" };
 
     await create();
-    await create({ added: [], removed: ["2027-03-08"] });
-    await create({ added: ["2027-03-18", "2027-03-03"], removed: ["2027-03-08"] });
-    await create({ added: ["2027-03-18", "2027-03-03"], removed: ["2027-03-08"] });
+    await create(["2027-03-01", "2027-03-03", "2027-03-18"]);
+    await create(["2027-03-01", "2027-03-03", "2027-03-18"]);
 
-    const [unchanged, removed, custom, retry] = executeGac.mock.calls.map((call) => JSON.stringify(call[1]));
+    const [unchanged, custom, retry] = executeGac.mock.calls.map((call) => JSON.stringify(call[1]));
     // The server hashes the full request, so an untouched series must send the same text as before.
     expect(unchanged).toBe(JSON.stringify({
       recurrenceTemplateId: id,
@@ -234,9 +233,7 @@ describe("recurringEventsService GAC calls", () => {
       recurrenceEnabled: true,
       pattern,
     }));
-    expect(JSON.parse(removed)).toMatchObject({ dates: ["2027-03-01", "2027-03-15"], pattern });
-    expect(JSON.parse(custom).dates).toEqual(["2027-03-01", "2027-03-03", "2027-03-15", "2027-03-18"]);
-    expect(JSON.parse(custom)).not.toHaveProperty("pattern");
+    expect(JSON.parse(custom)).toMatchObject({ dates: ["2027-03-01", "2027-03-03", "2027-03-18"], pattern });
     expect(retry).toBe(custom);
   });
 

@@ -94,14 +94,6 @@ export interface RecurringEventsData {
   recurrenceData: NewRecurrenceData;
 }
 
-/**
- * The dates that the organiser added to, or removed from, the pattern of a new series.
- */
-export interface SeriesDateChanges {
-  added: RecurrenceDateKey[];
-  removed: RecurrenceDateKey[];
-}
-
 export interface NewRecurrenceFormData {
   /**
    * The frequency at which the event will recur.
@@ -125,7 +117,10 @@ export interface NewRecurrenceFormData {
    * Optional - defaults to empty array for backward compatibility.
    */
   reservedSlots?: ReservedSlot[];
-  dateChanges?: SeriesDateChanges;
+  /**
+   * The dates of the series, only when the organiser removed or added dates of the pattern.
+   */
+  dates?: RecurrenceDateKey[];
 }
 
 export const DEFAULT_RECURRENCE_FORM_DATA: NewRecurrenceFormData = {
