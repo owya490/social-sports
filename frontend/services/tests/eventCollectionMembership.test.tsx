@@ -59,6 +59,18 @@ jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
   }),
 }));
 
+// The props that the test reads from the hub sections.
+type SectionProps = {
+  children?: ReactNode;
+  events: { eventId: string }[];
+  selectedEventIds: Set<string>;
+  selectedTemplateIds: Set<string>;
+  onOpenEvents: () => void;
+  onOpenAdd: (filter: "events") => Promise<void>;
+  onToggleEvent: (eventId: string) => void;
+  onSaveMembership: (eventIds: string[], templateIds: string[]) => Promise<void>;
+};
+
 // Keeps the page state between calls of the component, without a DOM.
 function renderPage() {
   const react = jest.requireActual<typeof import("react")>("react");
@@ -75,14 +87,14 @@ function renderPage() {
   jest.spyOn(react, "useCallback").mockImplementation((callback) => callback);
   Object.assign(globalThis, { window: { setTimeout: (run: () => void) => run() } });
 
-  const find = (node: ReactNode, name: string): Record<string, any> | undefined => {
+  const find = (node: ReactNode, name: keyof SectionProps): SectionProps | undefined => {
     if (Array.isArray(node)) return node.map((child) => find(child, name)).find(Boolean);
-    const element = node as ReactElement<Record<string, any>> | undefined;
+    const element = node as ReactElement<SectionProps> | undefined;
     if (!element?.props) return undefined;
     if (element.props[name]) return element.props;
     return find(element.props.children, name);
   };
-  return async (handler: string) => {
+  return async (handler: keyof SectionProps) => {
     await new Promise(setImmediate);
     index = 0;
     const page = OrganiserCollectionHubV2Page();
@@ -120,6 +132,6 @@ it("saves only the membership changes of the organiser and shows what is stored"
 
   expect(mockStored.eventIds).toEqual(["kept", "nightly", "ticked"]);
   expect(mockStored.recurringEventTemplateIds).toEqual(["series"]);
-  const shown = (await render("onSaveMembership")).events.map((event: { eventId: string }) => event.eventId);
+  const shown = (await render("onSaveMembership")).events.map((event) => event.eventId);
   expect(shown.sort()).toEqual(["kept", "nightly", "ticked"]);
 });
