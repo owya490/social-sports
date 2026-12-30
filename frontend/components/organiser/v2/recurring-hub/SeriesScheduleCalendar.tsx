@@ -3,7 +3,7 @@
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
-import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -64,9 +64,10 @@ const CHIP_STYLES: Record<SeriesDateKind, string> = {
 };
 
 // A phone cell is too narrow for readable words, so it shows a shape and the legend names it.
-function DateMark({ kind }: { kind: SeriesDateKind }) {
-  if (kind === "cancelled" || kind === "deleted") {
-    return <XMarkIcon className="size-3.5 shrink-0 stroke-2 text-foreground-muted sm:hidden" aria-hidden />;
+function DateMark({ kind }: { kind: SeriesDateKind | "moved" }) {
+  if (kind === "cancelled" || kind === "deleted" || kind === "moved") {
+    const Icon = { cancelled: XMarkIcon, deleted: TrashIcon, moved: ArrowRightIcon }[kind];
+    return <Icon className="size-3.5 shrink-0 stroke-2 text-foreground-muted sm:hidden" aria-hidden />;
   }
   const style = {
     scheduled: "border border-dashed border-foreground",
@@ -79,9 +80,15 @@ function DateMark({ kind }: { kind: SeriesDateKind }) {
 const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
+/** The old day of a moved session. */
+function isMovedAway(entry: SeriesDateEntry, date: RecurrenceDateKey) {
+  return Boolean(entry.sessionDate) && date === entry.date;
+}
+
 function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: RecurrenceDateKey; timeZone: string }) {
   const className = `flex min-w-0 items-center justify-center rounded-sm py-0.5 text-xs font-medium leading-tight sm:justify-start sm:px-1 ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
+    const movedAway = isMovedAway(entry, date);
     const text = entry.sessionDate && entry.sessionDate !== date
       ? moveLabel(entry, date)
       : entry.session
@@ -92,10 +99,10 @@ function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: Rec
         href={seriesSessionHref(entry.eventId)}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open the session on ${formatSeriesDate(entry.sessionDate ?? entry.date, "long")}`}
+        aria-label={`${text}, open the session on ${formatSeriesDate(entry.sessionDate ?? entry.date, "long")}`}
         className={`${className} min-h-6 ${FOCUS_RING}`}
       >
-        <DateMark kind="created" />
+        <DateMark kind={movedAway ? "moved" : "created"} />
         <span className={`hidden min-w-0 break-words sm:block ${entry.sessionDate ? "" : "sm:truncate"}`}>{text}</span>
       </Link>
     );
@@ -250,6 +257,7 @@ export function SeriesScheduleCalendar({
   const legendKinds = (Object.keys(SERIES_DATE_LABELS) as SeriesDateKind[]).filter((kind) =>
     gridDates.some((date) => entriesByDate.get(date)?.some((entry) => entry.kind === kind))
   );
+  const hasMovedAway = gridDates.some((date) => entriesByDate.get(date)?.some((entry) => isMovedAway(entry, date)));
   const monthEntries = entries
     .map((entry) => ({
       entry,
@@ -362,6 +370,12 @@ export function SeriesScheduleCalendar({
                 {SERIES_DATE_LABELS[kind]}
               </li>
             ))}
+            {hasMovedAway ? (
+              <li className="flex items-center gap-1.5">
+                <DateMark kind="moved" />
+                Moved
+              </li>
+            ) : null}
           </ul>
         ) : null}
       </div>

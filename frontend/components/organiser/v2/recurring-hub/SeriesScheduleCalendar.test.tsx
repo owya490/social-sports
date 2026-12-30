@@ -97,6 +97,8 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain('aria-label="Monday 22 March 2027, Session deleted"');
     expect(markup).toContain('href="/organiser/v2/event/event-1?series=1"');
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
+    expect(markup).toContain('aria-label="Moved to Tue 2 Mar, open the session on Tuesday 2 March 2027"');
+    expect(markup).toMatch(/Moved<\/li>/);
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
     expect(markup.match(/Open session/g)).toHaveLength(1);
     const sessionLinks = markup.match(/<a [^>]*href="\/organiser\/v2\/event\/[^>]*>/g)!;
