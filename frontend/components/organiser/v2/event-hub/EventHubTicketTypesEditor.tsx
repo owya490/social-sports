@@ -36,7 +36,15 @@ type EventHubTicketTypesEditorProps = {
   onPersistTicketTypes?: (nextTypes: EventTicketTypesMap, nextPromos?: EventPromosMap) => Promise<void>;
   /** Hide form picker when forms are managed elsewhere (e.g. event hub Registration). */
   hideFormSelector?: boolean;
+  /** A series has no bookings of its own, so it shows the spots that each new session gets. */
+  series?: boolean;
 };
+
+// New sessions copy the vacancy too, which older series can hold below the capacity.
+function seriesSpots({ capacity, vacancy }: { capacity: number; vacancy: number }) {
+  const spots = `${capacity} spots in each new session`;
+  return vacancy === capacity ? spots : `${spots}, ${vacancy} open`;
+}
 
 export function EventHubTicketTypesEditor({
   eventId,
@@ -49,6 +57,7 @@ export function EventHubTicketTypesEditor({
   setEventPromos,
   onPersistTicketTypes,
   hideFormSelector = true,
+  series = false,
 }: EventHubTicketTypesEditorProps) {
   const { user } = useUser();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -189,8 +198,10 @@ export function EventHubTicketTypesEditor({
                     {eventTicketType.name}
                   </p>
                   <p className="text-xs text-foreground-muted font-sans mt-0.5">
-                    {getEventPriceDisplay(eventTicketType.price, true)} · {sold} sold ·{" "}
-                    {eventTicketType.vacancy} remaining of {eventTicketType.capacity}
+                    {getEventPriceDisplay(eventTicketType.price, true)} ·{" "}
+                    {series
+                      ? seriesSpots(eventTicketType)
+                      : `${sold} sold · ${eventTicketType.vacancy} remaining of ${eventTicketType.capacity}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
