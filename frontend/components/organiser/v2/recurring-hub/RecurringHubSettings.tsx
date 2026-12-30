@@ -166,14 +166,14 @@ export function RecurringHubSettings({
       {!readOnly && <EventHubSavingIndicator status={saveStatus} onRetry={retrySave} />}
 
       <p className="mb-6 text-sm text-foreground-secondary font-sans leading-relaxed">
-        These settings apply to newly created events. Existing events stay unchanged.
+        These settings apply to new sessions only. Sessions that exist stay the same.
       </p>
       <div className="space-y-2">
         <SettingsGroup title="Registration" flush>
           <EventHubSettingTileRow className="items-start">
             <div className="flex w-full min-w-0 flex-none flex-col sm:w-auto sm:min-w-[12rem] sm:flex-1">
               <EventHubSettingTile
-                title="Bookings on new events"
+                title="Bookings on new sessions"
                 descriptionId={bookingHelpId}
                 icon={<TicketIcon />}
                 tone="green"
@@ -187,7 +187,7 @@ export function RecurringHubSettings({
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 <p id={bookingHelpId} className="text-xs text-foreground-secondary font-sans leading-relaxed">
                   {seriesStatus === "active"
-                    ? "Pausing bookings does not stop event creation."
+                    ? "Pausing bookings does not stop session creation."
                     : seriesStatus === "inactive"
                       ? "Series inactive."
                       : "Status unavailable."}
@@ -209,8 +209,8 @@ export function RecurringHubSettings({
                 !stripeReady
                   ? paymentsLockedDescription
                   : isFree
-                    ? "Allow customers to book spots on future occurrences."
-                    : "Allow customers to purchase paid tickets on future occurrences."
+                    ? "Allow customers to book spots on future sessions."
+                    : "Allow customers to purchase paid tickets on future sessions."
               }
               icon={isFree ? <TicketIcon /> : <CreditCardIcon />}
               tone="stripe"
@@ -238,7 +238,7 @@ export function RecurringHubSettings({
             {WAITLIST_ENABLED ? (
               <EventHubSettingTile
                 title="Waitlist"
-                description="Allow customers to join a waitlist when an occurrence is full."
+                description="Allow customers to join a waitlist when a session is full."
                 icon={<QueueListIcon />}
                 tone="sky"
                 checked={waitlistEnabled}
@@ -294,7 +294,7 @@ export function RecurringHubSettings({
               <p className="text-sm font-semibold text-foreground font-sans">Max tickets per transaction</p>
               <p className="mt-1 text-xs text-foreground-muted font-sans leading-relaxed">
                 Cap how many tickets one customer can buy at once (up to {maxTicketsAllowed} for this
-                template).
+                series).
               </p>
             </div>
             <label className="shrink-0">

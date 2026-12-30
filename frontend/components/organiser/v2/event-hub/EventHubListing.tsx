@@ -344,7 +344,7 @@ export function EventHubListing({
         <h3 className="text-base font-semibold text-foreground font-sans">Visibility & Discovery</h3>
         <p className="mt-1 text-xs text-foreground-muted font-sans mb-3">
           {isTemplate
-            ? "How people can find occurrences created from this template on SPORTSHUB."
+            ? "How people can find the sessions of this series on SPORTSHUB."
             : "How people can find this event on SPORTSHUB."}
         </p>
         <div className="rounded-xl border border-border bg-background px-4 py-4 flex items-start gap-3">
@@ -359,10 +359,10 @@ export function EventHubListing({
               <span className="text-foreground-secondary font-normal">
                 {isPrivate
                   ? isTemplate
-                    ? " — Only people with the link can view created occurrences."
+                    ? " — Only people with the link can view the sessions."
                     : " — Only people with the link can view this event."
                   : isTemplate
-                    ? " — Occurrences are listed on your profile and discoverable on SPORTSHUB."
+                    ? " — Sessions are listed on your profile and discoverable on SPORTSHUB."
                     : " — This event is listed on your profile and discoverable on SPORTSHUB."}
               </span>
             </p>
@@ -381,10 +381,10 @@ export function EventHubListing({
         title={
           !canEditDetails
             ? isTemplate
-              ? "Template details"
+              ? "Series details"
               : "Event details"
             : isTemplate
-              ? "Edit template"
+              ? "Edit series"
               : "Edit Event"
         }
         wide

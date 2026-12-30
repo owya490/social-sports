@@ -13,7 +13,7 @@ import Skeleton from "react-loading-skeleton";
 
 /**
  * Quiet Luma-style header for recurrence templates — twin of EventHubHeader.
- * THESIS: Series identity in header meta; Template chip replaces Event page.
+ * THESIS: Series identity in header meta; Series chip replaces Event page.
  */
 
 function nextOccurrenceLabel(date: Date, timeZone?: string): string {
@@ -66,7 +66,7 @@ export function RecurringHubHeader({
 
         <div className="flex items-center gap-0.5 shrink-0">
           <span className="inline-flex items-center rounded-xl border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground-secondary font-sans">
-            Template
+            Series
           </span>
           <RecurringTemplateDeleteButton
             recurrenceTemplateId={recurrenceTemplateId}

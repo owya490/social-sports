@@ -120,14 +120,14 @@ export function SeriesSaveDiff({
 
       {reservedSlotsChanged ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
-          Reserved slots change for new sessions. Published sessions keep theirs.
+          Reserved slots change for new sessions. Sessions that exist keep theirs.
         </p>
       ) : null}
 
       {diff.startTimeChanged ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
           Scheduled dates start at {formatStartTime(input.after.startTime)} instead of{" "}
-          {formatStartTime(input.before.startTime)}. Published sessions keep their time.
+          {formatStartTime(input.before.startTime)}. Sessions that exist keep their time.
         </p>
       ) : null}
 
@@ -181,13 +181,13 @@ export function SeriesSaveDiff({
 
       {publishedSessions.length > 0 ? (
         <DiffSection
-          title={diff.createdCollisions.length > 0 ? "Published sessions that stay" : "Published sessions outside the new pattern"}
+          title={diff.createdCollisions.length > 0 ? "Sessions that stay" : "Sessions outside the new pattern"}
           count={publishedSessions.length}
         >
           {publishedSessions.map((session) => (
             <li key={session.date} data-date={session.sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">
-                {formatSeriesDate(session.sessionDate, "short")} is already published and stays.
+                {formatSeriesDate(session.sessionDate, "short")} already has a session, which stays.
                 {diff.createdCollisions.includes(session) && (
                   <span role="alert" className="block text-danger">A scheduled session starts at the same time.</span>
                 )}

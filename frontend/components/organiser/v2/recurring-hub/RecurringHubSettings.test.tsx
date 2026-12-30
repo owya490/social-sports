@@ -420,7 +420,7 @@ describe("RecurringHubSettings booking control", () => {
 
   function renderBookingTile(overrides: Partial<typeof props> = {}) {
     renderToStaticMarkup(<RecurringHubSettings {...props} {...overrides} />);
-    return settingTile.mock.calls.find(([tile]) => tile.title === "Bookings on new events")![0];
+    return settingTile.mock.calls.find(([tile]) => tile.title === "Bookings on new sessions")![0];
   }
 
   it("does not show editable defaults before the template loads", () => {
@@ -481,7 +481,7 @@ describe("RecurringHubSettings booking control", () => {
 
   it("explains the inactive-series lock and offers schedule recovery", () => {
     const markup = renderToStaticMarkup(<RecurringHubSettings {...props} seriesStatus="inactive" />);
-    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new events")![0];
+    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new sessions")![0];
 
     expect(tile.locked).toBe(true);
     expect(markup).toContain("Locked");
@@ -497,12 +497,12 @@ describe("RecurringHubSettings booking control", () => {
     const activeMarkup = renderToStaticMarkup(<RecurringHubSettings {...props} />);
     expect(activeMarkup).not.toContain("Extend schedule");
     expect(activeMarkup).not.toContain("Locked");
-    expect(activeMarkup).toContain("Pausing bookings does not stop event creation.");
+    expect(activeMarkup).toContain("Pausing bookings does not stop session creation.");
   });
 
   it("locks bookings with reload recovery when the series status cannot be confirmed", () => {
     const markup = renderToStaticMarkup(<RecurringHubSettings {...props} seriesStatus="unavailable" />);
-    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new events")![0];
+    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new sessions")![0];
 
     expect(tile.locked).toBe(true);
     expect(markup).toContain("Status unavailable.");

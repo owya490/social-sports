@@ -29,7 +29,7 @@ export function RecurringTemplatesList({
   onClearControls,
 }: RecurringTemplatesListProps) {
   return (
-    <section aria-label="Recurring templates" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
+    <section aria-label="Recurring series" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
       {loading ? (
         <div className="rounded-xl border border-border bg-background overflow-hidden">
           <div className="divide-y divide-border">
@@ -42,7 +42,7 @@ export function RecurringTemplatesList({
         hasAnyTemplates ? (
           <EntityListEmptyState
             variant="search"
-            title={hasActiveSearch ? "No templates match your search" : "No templates in this view"}
+            title={hasActiveSearch ? "No series match your search" : "No series in this view"}
             description={
               hasActiveSearch
                 ? "Try a different name, location, or sport — or clear search to see everything."
@@ -57,7 +57,7 @@ export function RecurringTemplatesList({
           <EntityListEmptyState
             variant="empty"
             icon={ArrowPathIcon}
-            title="No recurring templates yet"
+            title="No recurring series yet"
             description="Create or edit an event and turn on recurrence to start a repeating schedule."
           >
             <Link

@@ -4,7 +4,7 @@
  * THESIS: Tabs guide the series; Details twins the event hub overview; Sessions / Recurrence / Settings are peer work — refuses legacy sidebar drilldown.
  * OWN-WORLD: Honest Clubhouse — surface canvas, Satoshi, 12px radius, yellow only on Save / Update.
  * STORY: Organiser lands on Details (preview, hosts, visibility), edits via panels; schedule and prefs stay peer-findable.
- * FIRST VIEWPORT: Quiet header (← Recurring, title, Template chip) + peer tabs; Details two-column overview.
+ * FIRST VIEWPORT: Quiet header (← Recurring, title, Series chip) + peer tabs; Details two-column overview.
  * FORM: Event-hub overview twin; Comp A approved; tabs mirror-plus-series; seed overview-twin.
  * FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
  */
