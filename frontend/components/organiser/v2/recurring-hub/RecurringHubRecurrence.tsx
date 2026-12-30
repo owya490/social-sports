@@ -305,6 +305,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             paused={eventData.paused}
             acceptsBookings={eventData.paymentsActive}
             soldOut={soldOut}
+            recurrenceWasEnabled={recurrenceData.recurrenceEnabled}
             saving={saving}
             readOnly={readOnly}
             onBack={() => setPreview(false)}

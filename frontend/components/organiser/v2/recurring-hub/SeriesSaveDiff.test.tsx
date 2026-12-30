@@ -100,10 +100,21 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(markup, "2027-03-03")).not.toContain(opensImmediately);
     if (recurrenceEnabled) {
       expect(dateRow(markup, "2027-03-03")).toContain("Created immediately, registration closed");
-      expect(markup).not.toContain("Session creation is off.");
+      expect(markup).not.toContain("is off.");
     } else {
-      expect(markup).toContain("Session creation is off. Scheduled dates do not become sessions until you turn it on.");
+      expect(markup).toContain("is off. Scheduled dates do not become sessions until you turn it on.");
     }
+  });
+
+  it.each([
+    [true, "This save turns off"],
+    [false, "This save turns on"],
+  ])("says in words when the automatic setting changes from %s", (recurrenceWasEnabled, expected) => {
+    const markup = renderToStaticMarkup(
+      <SeriesSaveDiff {...props} recurrenceEnabled={!recurrenceWasEnabled} recurrenceWasEnabled={recurrenceWasEnabled} />
+    );
+
+    expect(markup).toContain(`${expected} &quot;Open new sessions automatically&quot;.`);
   });
 
   it("lists unchanged dates that open on save when the lead time grows", () => {

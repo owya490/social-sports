@@ -12,6 +12,7 @@ import {
   formatSeriesDate,
   formatStartTime,
   newSessionBooking,
+  scheduleLabels,
   SeriesScheduleDiffInput,
 } from "./seriesSchedule";
 
@@ -20,6 +21,8 @@ export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   registrationDeadlineBeforeStartMs: number;
   acceptsBookings?: boolean;
   soldOut?: boolean;
+  /** The saved setting, to say when this save changes it. */
+  recurrenceWasEnabled?: boolean;
   saving?: boolean;
   readOnly?: boolean;
   onConfirm: () => void;
@@ -52,6 +55,7 @@ export function SeriesSaveDiff({
   registrationDeadlineBeforeStartMs,
   acceptsBookings = true,
   soldOut = false,
+  recurrenceWasEnabled,
   saving = false,
   readOnly = false,
   onConfirm,
@@ -60,6 +64,11 @@ export function SeriesSaveDiff({
   ...input
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
+  const setting = `"${scheduleLabels(!paused && acceptsBookings).automatic}"`;
+  const settingChanged = recurrenceWasEnabled !== undefined && recurrenceWasEnabled !== input.recurrenceEnabled;
+  const settingSubject = settingChanged
+    ? `This save turns ${input.recurrenceEnabled ? "on" : "off"} ${setting}.`
+    : `${setting} is off.`;
   function creationLabel(date: RecurrenceDateKey) {
     const booking = newSessionBooking({
       startMs: sessionStartInstant(date, input.after.startTime, input.after.timeZone).getTime(),
@@ -100,9 +109,12 @@ export function SeriesSaveDiff({
         </p>
       ) : null}
 
-      {!input.recurrenceEnabled ? (
+      {settingChanged || !input.recurrenceEnabled ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
-          Session creation is off. Scheduled dates do not become sessions until you turn it on.
+          {settingSubject}{" "}
+          {input.recurrenceEnabled
+            ? "Scheduled dates become sessions automatically."
+            : "Scheduled dates do not become sessions until you turn it on."}
         </p>
       ) : null}
 
