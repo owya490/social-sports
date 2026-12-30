@@ -63,8 +63,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
-const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
-const SERIES_ON_HOLD = "You cannot change this series. Contact support.";
+const SERIES_CHANGED = 
+  "Nothing was saved, because this series changed after you opened it. Refresh the page, then try again.";
+const SERIES_ON_HOLD = "Nothing was saved. You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
     "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",
