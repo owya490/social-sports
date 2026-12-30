@@ -415,6 +415,10 @@ describe("RecurringHubRecurrence draft", () => {
     expect(onMonthChange).toHaveBeenCalledWith("2099-03");
   });
 
+  it("opens on the month of the next date", () => {
+    expect(mount({ template: savedDate }).calendar().month).toBe("2099-03");
+  });
+
   it("does not create while there are unsaved changes, and offers no create for an inactive series", () => {
     const confirm = jest.fn();
     Object.assign(window, { confirm });

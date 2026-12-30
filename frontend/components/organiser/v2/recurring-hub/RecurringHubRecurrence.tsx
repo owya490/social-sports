@@ -26,7 +26,7 @@ import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/rec
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, SeriesSession } from "./seriesSchedule";
+import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -64,7 +64,6 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [removedDates, setRemovedDates] = useState<string[]>([]);
   const [appliedPattern, setAppliedPattern] = useState<{ dates: string[]; startTime: string }>();
   const [generationOverride, setGenerationOverride] = useState<boolean>();
-  const month = shownMonth ?? today.slice(0, 7);
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
@@ -74,6 +73,12 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
   const soldOut = resolveEventInventory(eventData).vacancy <= 0;
+  const nextDate = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now)
+    .filter(({ kind }) => kind === "scheduled" || kind === "created")
+    .map((entry) => entry.sessionDate ?? entry.date)
+    .filter((date) => date >= today)
+    .sort()[0];
+  const month = shownMonth ?? (nextDate ?? today).slice(0, 7);
   const scheduledDates = Object.keys(draft.dates).filter((date) => draft.dates[date].status === RecurrenceDateStatus.SCHEDULED);
   const cancelDates = Object.keys(schedule.dates).filter((date) =>
     schedule.dates[date].status === RecurrenceDateStatus.SCHEDULED &&
@@ -161,6 +166,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     if (disabled) return;
     setSaving(true);
     setError("");
+    // The default month can differ after a write, so keep the month that the organiser sees.
+    setMonth(month);
     try {
       await onSave(schedule.version, {
         scheduledDates: appliedPattern ? scheduledDates : undefined,
@@ -218,6 +225,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     if (!window.confirm(`Create the session for ${when} now? ${notices.filter(Boolean).join(" ")}`)) return;
     setCreatingDate(date);
     setError("");
+    setMonth(month);
     try {
       await onCreateSession(schedule.version, date);
     } catch (error) {
