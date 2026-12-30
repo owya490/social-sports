@@ -4,9 +4,7 @@ import { EventHubGhostButton } from "@/components/organiser/v2/event-hub/EventHu
 import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
 import { FormEvent, useState } from "react";
 import { formatSeriesDate } from "./seriesSchedule";
-
-// On a phone, a new message can be below the screen or behind the unsaved bar.
-const showMessage = (message: HTMLParagraphElement | null) => message?.scrollIntoView({ block: "nearest" });
+import { showMessage } from "./viewHelpers";
 
 export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep }: {
   date: RecurrenceDateKey;

@@ -7,6 +7,7 @@ import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import { SeriesReadOnlyNotice } from "./SeriesReadOnlyNotice";
 import { SeriesRescheduleForm } from "./SeriesRescheduleForm";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+import { ignoreSecondClick } from "./viewHelpers";
 
 jest.mock("./SeriesDateActionButton", () => {
   const actual = jest.requireActual("./SeriesDateActionButton");
@@ -297,5 +298,46 @@ describe("SeriesRescheduleForm", () => {
     expect(markup).toContain('aria-label="New date for Monday 8 March 2027"');
     expect(markup).toContain(">Move date</button>");
     expect(markup).toContain(">Keep date</button>");
+  });
+});
+
+describe("ignoreSecondClick", () => {
+  function click(handle: ReturnType<typeof ignoreSecondClick>, at: {
+    time: number; x?: number; y?: number; detail?: number; onRowButton?: boolean;
+  }) {
+    const { time, x = 10, y = 10, detail = 1, onRowButton = true } = at;
+    const preventDefault = jest.fn();
+    handle({
+      detail, clientX: x, clientY: y, timeStamp: time, preventDefault, stopPropagation: jest.fn(),
+      target: { closest: () => (onRowButton ? {} : null) },
+    } as never);
+    return preventDefault.mock.calls.length > 0;
+  }
+
+  it("ignores a second click or tap at the same place, also after a triple", () => {
+    const handle = ignoreSecondClick();
+
+    expect(click(handle, { time: 0 })).toBe(false);
+    expect(click(handle, { time: 80, x: 14, detail: 2 })).toBe(true);
+    expect(click(handle, { time: 160 })).toBe(true);
+    expect(click(handle, { time: 600 })).toBe(false);
+  });
+
+  it.each([
+    ["another button", { time: 80, y: 80 }],
+    ["a later click", { time: 500 }],
+    ["a keyboard click", { time: 80, detail: 0 }],
+  ])("keeps %s", (_case, second) => {
+    const handle = ignoreSecondClick();
+    click(handle, { time: 0 });
+
+    expect(click(handle, second)).toBe(false);
+  });
+
+  it("keeps repeated clicks outside the date rows, such as Next month", () => {
+    const handle = ignoreSecondClick();
+    click(handle, { time: 0, onRowButton: false });
+
+    expect(click(handle, { time: 80, onRowButton: false })).toBe(false);
   });
 });

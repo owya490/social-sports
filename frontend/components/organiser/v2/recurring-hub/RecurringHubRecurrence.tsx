@@ -33,6 +33,7 @@ import { FocusEvent, FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
+import { ignoreSecondClick, showMessage } from "./viewHelpers";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -54,9 +55,6 @@ function removedDatesNotice(dates: string[]) {
 
 // Review and back remove the focused button. A stable function runs only when a view mounts.
 const focusView = (view: HTMLDivElement | null) => view?.focus();
-
-// On a phone, a new message can be below the screen or behind the unsaved bar.
-const showMessage = (message: HTMLSpanElement | null) => message?.scrollIntoView({ block: "nearest" });
 
 type Props = {
   template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
@@ -101,6 +99,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [chosenDates, setChosenDates] = useState<string[]>([]);
   const [leaveHref, setLeaveHref] = useState<string>();
   const router = useRouter();
+  const [handleRepeatClick] = useState(ignoreSecondClick);
   const locked = readOnly || saving;
   const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
@@ -465,6 +464,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         </div>
       ) : (
         <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" onFocus={keepAboveBar}
+          onClickCapture={handleRepeatClick}
           className={`space-y-6 outline-none ${showBar ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-48" : ""}`}>
           <form onSubmit={applyPattern} data-tour="series-pattern">
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
@@ -537,7 +537,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             onMoveDate={moveDate}
             latestMoveDate={latestNewDate}
           >
-            <form noValidate onSubmit={addDate}>
+            <form noValidate onSubmit={addDate} data-shifts-rows>
               <fieldset disabled={disabled} className="flex items-end gap-2">
                 <label className="min-w-0 flex-1 text-sm sm:max-w-56">Extra session date
                   <input type="date" min={today} max={latestNewDate} value={newDate} className={fieldClass}
@@ -565,7 +565,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             />
           </fieldset>
           {/* In the flow while the walkthrough marks the button, so that its step card does not cover it. */}
-          <div data-unsaved-bar={showBar || undefined} className={`flex flex-wrap items-center justify-end gap-2 ${showBar
+          <div data-unsaved-bar={showBar || undefined} data-shifts-rows className={`flex flex-wrap items-center justify-end gap-2 ${showBar
             ? "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 rounded-xl border border-border bg-background p-3 has-[[data-tour].outline]:static"
             : ""}`}>
             {showBar && (

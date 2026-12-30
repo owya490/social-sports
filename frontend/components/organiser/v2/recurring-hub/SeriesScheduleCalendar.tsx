@@ -454,7 +454,7 @@ export function SeriesScheduleCalendar({
 
       {children}
 
-      <section aria-label={`Dates in ${title}`} data-tour="series-dates">
+      <section aria-label={`Dates in ${title}`} data-tour="series-dates" data-shifts-rows>
         {createBlockedReason && !readOnly && onCreateSession && monthEntries.some(({ entry }) => entry.kind === "scheduled") ? (
           <p id={CREATE_BLOCKED_ID} className="mb-2 text-sm text-foreground-secondary font-sans">
             {createBlockedReason}
