@@ -26,7 +26,7 @@ import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/rec
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, scheduleLabels, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
+import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -73,7 +73,6 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
   const soldOut = resolveEventInventory(eventData).vacancy <= 0;
-  const labels = scheduleLabels(!eventData.paused && eventData.paymentsActive);
   const nextDate = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now)
     .filter(({ kind }) => kind === "scheduled" || kind === "created")
     .map((entry) => entry.sessionDate ?? entry.date)
@@ -352,7 +351,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
                   if (event.target.value) setDraft({ ...draft, startTime: event.target.value });
                 }} />
             </label>
-            <label className="text-sm">{labels.daysBefore}
+            <label className="text-sm">Create sessions (days before)
               <input type="number" min={0} max={365} className={fieldClass}
                 value={Number.isNaN(draft.createDaysBefore) ? "" : draft.createDaysBefore}
                 onChange={(event) => setDraft({ ...draft, createDaysBefore: event.target.valueAsNumber })} />
@@ -360,7 +359,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={recurrenceEnabled}
                 onChange={(event) => setGenerationOverride(event.target.checked)} />
-              {labels.automatic}
+              Create new sessions automatically
             </label>
           </fieldset>
           <SeriesScheduleCalendar

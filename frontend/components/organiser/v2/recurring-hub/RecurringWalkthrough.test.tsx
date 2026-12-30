@@ -2,7 +2,7 @@ import { Children, EffectCallback, isValidElement, ReactElement, ReactNode } fro
 import { renderToStaticMarkup } from "react-dom/server";
 import { EMPTY_RECURRENCE_TEMPLATE } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
-import { RecurringWalkthrough, walkthroughSteps } from "./RecurringWalkthrough";
+import { RECURRING_WALKTHROUGH_STEPS, RecurringWalkthrough } from "./RecurringWalkthrough";
 
 jest.mock("@/components/events/create/forms/ReservedSlotsForm", () => ({ ReservedSlotsForm: () => null }));
 jest.mock("@headlessui/react", () => ({ Dialog: () => null, DialogPanel: () => null, DialogTitle: () => null }));
@@ -29,7 +29,7 @@ function mount(storage: Pick<Storage, "getItem" | "setItem">) {
   const effects: EffectCallback[] = [];
   const useEffect = jest.spyOn(react, "useEffect").mockImplementation((effect) => void effects.push(effect));
   Object.assign(global, { window: { localStorage: storage } });
-  const view = RecurringWalkthrough({ bookable: true });
+  const view = RecurringWalkthrough();
   useState.mockRestore();
   useEffect.mockRestore();
   return { view, setState, open: initial[0], effect: effects[0] };
@@ -121,5 +121,5 @@ it("has a target on the Recurrence tab for each step", () => {
     />
   );
 
-  for (const { target } of walkthroughSteps(true)) expect(html).toContain(`data-tour="${target}"`);
+  for (const { target } of RECURRING_WALKTHROUGH_STEPS) expect(html).toContain(`data-tour="${target}"`);
 });

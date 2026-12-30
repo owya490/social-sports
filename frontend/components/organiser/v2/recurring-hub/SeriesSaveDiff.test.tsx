@@ -102,7 +102,7 @@ describe("SeriesSaveDiff", () => {
       expect(dateRow(markup, "2027-03-03")).toContain("Created immediately, registration closed");
       expect(markup).not.toContain("is off.");
     } else {
-      expect(markup).toContain("is off. Scheduled dates do not become sessions until you turn it on.");
+      expect(markup).toContain("is off. Scheduled dates do not become sessions automatically until you turn it on.");
     }
   });
 
@@ -114,7 +114,14 @@ describe("SeriesSaveDiff", () => {
       <SeriesSaveDiff {...props} recurrenceEnabled={!recurrenceWasEnabled} recurrenceWasEnabled={recurrenceWasEnabled} />
     );
 
-    expect(markup).toContain(`${expected} &quot;Open new sessions automatically&quot;.`);
+    expect(markup).toContain(`${expected} &quot;Create new sessions automatically&quot;.`);
+  });
+
+  it("does not say that an ended series with no new date creates sessions", () => {
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} seriesActive={false} recurrenceWasEnabled={false} />);
+
+    expect(markup).toContain("This series is inactive.");
+    expect(markup).not.toContain("become sessions automatically");
   });
 
   it("lists unchanged dates that open on save when the lead time grows", () => {

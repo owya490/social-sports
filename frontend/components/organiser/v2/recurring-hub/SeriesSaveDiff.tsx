@@ -12,7 +12,6 @@ import {
   formatSeriesDate,
   formatStartTime,
   newSessionBooking,
-  scheduleLabels,
   SeriesScheduleDiffInput,
 } from "./seriesSchedule";
 
@@ -64,7 +63,7 @@ export function SeriesSaveDiff({
   ...input
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
-  const setting = `"${scheduleLabels(!paused && acceptsBookings).automatic}"`;
+  const setting = '"Create new sessions automatically"';
   const settingChanged = recurrenceWasEnabled !== undefined && recurrenceWasEnabled !== input.recurrenceEnabled;
   const settingSubject = settingChanged
     ? `This save turns ${input.recurrenceEnabled ? "on" : "off"} ${setting}.`
@@ -85,6 +84,11 @@ export function SeriesSaveDiff({
   }
 
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
+  // An ended series creates nothing until it gets a new date.
+  const endedWithNoNewDate = !input.seriesActive && diff.added.length === 0;
+  const settingEffect = !input.recurrenceEnabled
+    ? "Scheduled dates do not become sessions automatically until you turn it on."
+    : endedWithNoNewDate ? "" : "Scheduled dates become sessions automatically.";
   const publishedSessions = [...diff.createdCollisions, ...diff.createdOutsidePattern];
   const { createDaysBefore } = input.after;
   const reservedSlotsChanged =
@@ -111,10 +115,7 @@ export function SeriesSaveDiff({
 
       {settingChanged || !input.recurrenceEnabled ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
-          {settingSubject}{" "}
-          {input.recurrenceEnabled
-            ? "Scheduled dates become sessions automatically."
-            : "Scheduled dates do not become sessions until you turn it on."}
+          {settingSubject} {settingEffect}
         </p>
       ) : null}
 
@@ -138,7 +139,7 @@ export function SeriesSaveDiff({
         </p>
       ) : null}
 
-      {input.recurrenceEnabled && !input.seriesActive && diff.added.length === 0 ? (
+      {input.recurrenceEnabled && endedWithNoNewDate ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
           This series is inactive. Add or restore a date to create sessions again.
         </p>

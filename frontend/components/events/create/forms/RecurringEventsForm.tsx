@@ -143,7 +143,7 @@ export const RecurringEventsForm = ({
           htmlFor="recurrence-days-before"
           className="block text-xs font-medium text-foreground-muted font-sans mb-1.5"
         >
-          Open bookings (days before)
+          Create sessions (days before)
         </label>
         <select
           id="recurrence-days-before"
@@ -234,7 +234,7 @@ export const RecurringEventsForm = ({
                         <div className="my-4" id="recurrenceSelectors" key={`createDaysBefore-${idx}`}>
                           <Select
                             size="md"
-                            label="Open bookings (days before)"
+                            label="Create sessions (days before)"
                             value={newRecurrenceData.createDaysBefore.toString()}
                             onChange={handleCreateDaysBeforeChange}
                           >

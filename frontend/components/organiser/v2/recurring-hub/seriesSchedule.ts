@@ -274,14 +274,6 @@ export function diffSeriesSchedule({
   };
 }
 
-/** "Open bookings" is false while bookings are paused or payments are off, so these say "Create" then. */
-export function scheduleLabels(bookable: boolean) {
-  return {
-    daysBefore: bookable ? "Open bookings (days before)" : "Create sessions (days before)",
-    automatic: bookable ? "Open new sessions automatically" : "Create new sessions automatically",
-  };
-}
-
 /** The session hub cannot tell that a session is part of a series, so links from the series say so. */
 export function seriesSessionHref(eventId: EventId): string {
   return `/organiser/v2/event/${eventId}?series=1`;
