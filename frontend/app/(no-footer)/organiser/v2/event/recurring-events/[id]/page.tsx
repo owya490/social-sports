@@ -74,7 +74,11 @@ const SAVE_WARNINGS = {
 };
 
 // The organiser can be far down the page when a write is refused. A stable function runs only when the banner mounts.
-const focusBanner = (banner: HTMLDivElement | null) => banner?.focus();
+const focusBanner = (banner: HTMLDivElement | null) => {
+  banner?.focus();
+  // Safari does not always scroll to focus that a script moves. The jump is instant, so it adds no motion.
+  banner?.scrollIntoView({ block: "center" });
+};
 
 function createdSessionIds(schedule: RecurrenceTemplate["schedule"]) {
   return new Set(Object.values(schedule?.dates ?? {}).flatMap(({ status, eventId }) =>
@@ -275,9 +279,8 @@ export default function OrganiserRecurringHubV2Page() {
           </div>
         )}
         {saveBlocked && (
-          // The margin keeps the banner below the sticky site header.
           <div ref={focusBanner} tabIndex={-1} role="alert"
-            className="mb-4 scroll-mt-24 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+            className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
             {saveBlocked}{" "}
             <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh</button>
           </div>
