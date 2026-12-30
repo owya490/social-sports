@@ -48,6 +48,9 @@ function isDateKey(value: string) {
 // Review and back remove the focused button. A stable function runs only when a view mounts.
 const focusView = (view: HTMLDivElement | null) => view?.focus();
 
+// On a phone, a new message can be below the screen or behind the unsaved bar.
+const showMessage = (message: HTMLSpanElement | null) => message?.scrollIntoView({ block: "nearest" });
+
 type Props = {
   template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
   sessions: SeriesSession[];
@@ -500,7 +503,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               </fieldset>
               {/* Always on the page, so that a screen reader announces each new message. */}
               <p role="status" className={addNote ? `mt-2 text-sm ${addNote.refused ? "text-danger" : ""}` : "sr-only"}>
-                {addNote?.text}
+                {addNote && (
+                  <span key={addNote.text} ref={showMessage} className="block scroll-mb-32">{addNote.text}</span>
+                )}
               </p>
             </form>
           </SeriesScheduleCalendar>

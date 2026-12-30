@@ -185,7 +185,8 @@ describe("RecurringHubRecurrence draft", () => {
       ...page,
       focus,
       field: () => (field().props as { value?: string }).value,
-      note: () => findAll(page.render(), "p").find((p) => p.props.role === "status")!.props.children,
+      note: () => findAll(page.render(), "p").filter((p) => p.props.role === "status")
+        .flatMap((p) => findAll(p.props.children, "span"))[0]?.props.children,
       add: (value: string) => {
         field().props.onChange({ target: { value } });
         findAll(page.render(), "form")[1].props.onSubmit({
