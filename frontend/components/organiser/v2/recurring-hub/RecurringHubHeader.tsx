@@ -55,7 +55,7 @@ export function RecurringHubHeader({
           {loading ? (
             <Skeleton height={28} width="70%" />
           ) : (
-            <h1 className="font-sans text-xl sm:text-2xl font-bold text-foreground tracking-tight leading-tight">
+            <h1 className="font-sans text-xl sm:text-2xl font-bold text-foreground tracking-tight leading-tight break-words">
               {name}
             </h1>
           )}

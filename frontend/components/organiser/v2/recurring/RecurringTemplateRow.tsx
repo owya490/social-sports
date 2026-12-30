@@ -61,7 +61,7 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 text-sm font-semibold text-foreground font-sans truncate leading-snug">
+            <p className="min-w-0 text-sm font-semibold text-foreground font-sans line-clamp-2 break-words leading-snug">
               {eventData.name}
             </p>
             <div className="shrink-0 flex items-center gap-2">

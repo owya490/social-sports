@@ -3,7 +3,7 @@
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
-import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -56,39 +56,54 @@ export const SERIES_DATE_LABELS: Record<SeriesDateKind, string> = {
 };
 
 const CHIP_STYLES: Record<SeriesDateKind, string> = {
-  scheduled: "border border-dashed border-foreground-muted text-foreground",
-  notCreated: "bg-surface-muted text-foreground-muted",
-  created: "bg-foreground text-background",
-  cancelled: "bg-surface text-foreground-muted line-through",
-  deleted: "bg-surface text-foreground-muted line-through",
+  scheduled: "text-foreground sm:border sm:border-dashed sm:border-foreground-muted",
+  notCreated: "text-foreground-muted sm:bg-surface-muted",
+  created: "text-foreground sm:bg-foreground sm:text-background",
+  cancelled: "text-foreground-muted sm:bg-surface sm:line-through",
+  deleted: "text-foreground-muted sm:bg-surface sm:line-through",
 };
+
+// A phone cell is too narrow for readable words, so it shows a shape and the legend names it.
+function DateMark({ kind }: { kind: SeriesDateKind }) {
+  if (kind === "cancelled" || kind === "deleted") {
+    return <XMarkIcon className="size-3.5 shrink-0 stroke-2 text-foreground-muted sm:hidden" aria-hidden />;
+  }
+  const style = {
+    scheduled: "border border-dashed border-foreground",
+    notCreated: "bg-foreground-muted/40",
+    created: "bg-foreground",
+  }[kind];
+  return <span className={`size-3 shrink-0 rounded-full sm:hidden ${style}`} aria-hidden />;
+}
 
 const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: RecurrenceDateKey; timeZone: string }) {
-  const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
+  const className = `flex min-w-0 items-center justify-center rounded-sm py-0.5 text-xs font-medium leading-tight sm:justify-start sm:px-1 ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
+    const text = entry.sessionDate && entry.sessionDate !== date
+      ? moveLabel(entry, date)
+      : entry.session
+        ? formatSeriesTime(entry.session.start, timeZone)
+        : SERIES_DATE_LABELS.created;
     return (
       <Link
         href={seriesSessionHref(entry.eventId)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${className} ${FOCUS_RING}`}
+        aria-label={`Open the session on ${formatSeriesDate(entry.sessionDate ?? entry.date, "long")}`}
+        className={`${className} min-h-6 ${FOCUS_RING}`}
       >
-        <span className={entry.sessionDate ? "min-w-0 break-words" : "min-w-0 break-words sm:truncate"}>
-          {entry.sessionDate && entry.sessionDate !== date
-            ? moveLabel(entry, date)
-            : entry.session
-              ? formatSeriesTime(entry.session.start, timeZone)
-              : SERIES_DATE_LABELS.created}
-        </span>
+        <DateMark kind="created" />
+        <span className={`hidden min-w-0 break-words sm:block ${entry.sessionDate ? "" : "sm:truncate"}`}>{text}</span>
       </Link>
     );
   }
   return (
     <span className={className}>
-      <span className="min-w-0 break-words sm:truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
+      <DateMark kind={entry.kind} />
+      <span className="hidden min-w-0 break-words sm:block sm:truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
     </span>
   );
 }
@@ -232,6 +247,9 @@ export function SeriesScheduleCalendar({
     }
   }
   const gridDates = monthGridDates(month);
+  const legendKinds = (Object.keys(SERIES_DATE_LABELS) as SeriesDateKind[]).filter((kind) =>
+    gridDates.some((date) => entriesByDate.get(date)?.some((entry) => entry.kind === kind))
+  );
   const monthEntries = entries
     .map((entry) => ({
       entry,
@@ -336,6 +354,16 @@ export function SeriesScheduleCalendar({
             </div>
           ))}
         </div>
+        {legendKinds.length > 0 ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 text-xs text-foreground-secondary font-sans sm:hidden">
+            {legendKinds.map((kind) => (
+              <li key={kind} className="flex items-center gap-1.5">
+                <DateMark kind={kind} />
+                {SERIES_DATE_LABELS[kind]}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
