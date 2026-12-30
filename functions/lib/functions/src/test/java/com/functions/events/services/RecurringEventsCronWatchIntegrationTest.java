@@ -3,6 +3,7 @@ package com.functions.events.services;
 import static com.functions.events.services.RecurringEventsIntegrationTest.clearEmulator;
 import static com.functions.events.services.RecurringEventsIntegrationTest.setStaticDb;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
@@ -104,6 +105,7 @@ public class RecurringEventsCronWatchIntegrationTest {
 
         assertEquals("{\"checked\":0,\"expired\":0,\"errors\":0}", callExpiryCron(at(DAY, 0, 29), 200));
         assertEquals(List.of(), errors);
+        assertNull(state().getString("alertedDate"));
 
         callExpiryCron(at(DAY, 0, 30), 200);
         callExpiryCron(at(DAY, 0, 45), 200);
@@ -149,6 +151,9 @@ public class RecurringEventsCronWatchIntegrationTest {
 
     @Test
     public void anAbsentRecordStartsTheWatchWithTheNextNight() throws Exception {
+        RecurringEventsCronWatch.check(at(DAY, 0, 29));
+        assertFalse(state().exists());
+
         RecurringEventsCronWatch.check(at(DAY, 0, 45));
 
         assertEquals(List.of(), errors);
@@ -183,6 +188,23 @@ public class RecurringEventsCronWatchIntegrationTest {
 
         assertEquals(1, errors.size());
         assertTrue(errors.get(0).startsWith("recurringEventsCron did not finish on"));
+    }
+
+    @Test
+    public void aClaimThatIsRetriedAfterItsCommitStillReports() throws Exception {
+        RecurringEventsCronRunRepository.recordCompleted(DAY.minusDays(1));
+
+        // Runs the same callback twice, as the SDK does when it loses the reply to a commit.
+        try (var firebase = mockStatic(FirebaseService.class, invocation -> {
+            if (invocation.getMethod().getName().equals("createFirestoreTransaction")) {
+                invocation.callRealMethod();
+            }
+            return invocation.callRealMethod();
+        })) {
+            RecurringEventsCronWatch.check(at(DAY, 0, 30));
+        }
+
+        assertEquals(1, errors.size());
     }
 
     @Test

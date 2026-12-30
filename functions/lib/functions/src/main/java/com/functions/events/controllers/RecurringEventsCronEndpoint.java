@@ -19,6 +19,16 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
     private record Summary(int created, int held, int failed, int movedToInactive) {
     }
 
+    private final Clock clock;
+
+    public RecurringEventsCronEndpoint() {
+        this(Clock.systemUTC());
+    }
+
+    public RecurringEventsCronEndpoint(Clock clock) {
+        this.clock = clock;
+    }
+
     @Override
     public void service(HttpRequest request, HttpResponse response) throws Exception {
         // Set CORS headers for all responses
@@ -41,7 +51,6 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
             return;
         }
 
-        Clock clock = Clock.systemUTC();
         // Read before the run, so that a run that passes midnight does not count for the next day.
         LocalDate runDate = LocalDate.ofInstant(clock.instant(), RecurrenceScheduleCronService.CRON_ZONE);
         RunResult result = new RecurrenceScheduleCronService(clock,

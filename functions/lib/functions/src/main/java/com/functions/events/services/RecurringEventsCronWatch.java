@@ -19,12 +19,18 @@ public class RecurringEventsCronWatch {
     // The run starts at 00:00 Sydney time and its timeout is 9 minutes.
     private static final LocalTime DEADLINE = LocalTime.of(0, 30);
 
-    /** Never throws, so that the caller's own work is not affected. */
+    /**
+     * Catches and logs each Exception, so that a failed check does not affect the caller's work. An Error
+     * still reaches the caller.
+     */
     public static void check(Clock clock) {
         try {
             ZonedDateTime now = clock.instant().atZone(RecurrenceScheduleCronService.CRON_ZONE);
+            if (now.toLocalTime().isBefore(DEADLINE)) {
+                return;
+            }
             LocalDate today = now.toLocalDate();
-            if (RecurringEventsCronRunRepository.claimMissedRunAlert(today, !now.toLocalTime().isBefore(DEADLINE))) {
+            if (RecurringEventsCronRunRepository.claimMissedRunAlert(today)) {
                 logger.error("recurringEventsCron did not finish on {} (Sydney): no completed run is recorded. "
                         + "Check the recurringEventsCron logs, then run the Cloud Scheduler job "
                         + "recurring-events-cron-job once by hand. A second run is safe.", today);

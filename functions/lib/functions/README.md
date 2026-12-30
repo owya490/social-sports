@@ -185,8 +185,9 @@ line. `recurringEventsCron` stores the Sydney date of each finished run in the
 Firestore document `CronRuns/recurringEventsCron`. Each
 `expirePendingBookingsCron` call checks this date. From 00:30 Sydney time, it
 logs one ERROR a day if no run is recorded for that day. If the document does
-not exist, the check creates it and reports from the next night. A manual run
-counts for its own day only.
+not exist, the first check from 00:30 creates it, and reporting starts with the
+next night. A manual run counts for its own day only. Nothing reports a missed
+run when Cloud Scheduler or `expirePendingBookingsCron` itself does not run.
 
 ### Configuration and rollout
 

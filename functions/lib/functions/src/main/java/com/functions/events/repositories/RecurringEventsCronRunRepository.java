@@ -2,6 +2,7 @@ package com.functions.events.repositories;
 
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.UUID;
 
 import com.functions.firebase.services.FirebaseService;
 import com.functions.firebase.services.FirebaseService.CollectionPaths;
@@ -14,6 +15,7 @@ public class RecurringEventsCronRunRepository {
     private static final String DOCUMENT = "recurringEventsCron";
     private static final String LAST_COMPLETED_DATE = "lastCompletedDate";
     private static final String ALERTED_DATE = "alertedDate";
+    private static final String ALERT_OWNER = "alertOwner";
 
     public static void recordCompleted(LocalDate date) throws Exception {
         DocumentReference ref = document();
@@ -28,11 +30,12 @@ public class RecurringEventsCronRunRepository {
     }
 
     /**
-     * @param runDue whether today's run must have finished by now
      * @return true for only one caller per day, when no run is recorded for today
      */
-    public static boolean claimMissedRunAlert(LocalDate today, boolean runDue) throws Exception {
+    public static boolean claimMissedRunAlert(LocalDate today) throws Exception {
         DocumentReference ref = document();
+        // Made outside the transaction. If a commit succeeds and its reply is lost, the retry knows its own claim.
+        String owner = UUID.randomUUID().toString();
         return FirebaseService.createFirestoreTransaction(transaction -> {
             DocumentSnapshot state = transaction.get(ref).get();
             if (!state.exists()) {
@@ -41,11 +44,13 @@ public class RecurringEventsCronRunRepository {
                 return false;
             }
             String last = state.getString(LAST_COMPLETED_DATE);
-            if (!runDue || (last != null && !LocalDate.parse(last).isBefore(today))
-                    || today.toString().equals(state.getString(ALERTED_DATE))) {
+            if (last != null && !LocalDate.parse(last).isBefore(today)) {
                 return false;
             }
-            transaction.set(ref, Map.of(ALERTED_DATE, today.toString()), SetOptions.merge());
+            if (today.toString().equals(state.getString(ALERTED_DATE))) {
+                return owner.equals(state.getString(ALERT_OWNER));
+            }
+            transaction.set(ref, Map.of(ALERTED_DATE, today.toString(), ALERT_OWNER, owner), SetOptions.merge());
             return true;
         });
     }

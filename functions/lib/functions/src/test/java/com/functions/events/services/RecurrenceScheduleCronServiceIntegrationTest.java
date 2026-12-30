@@ -298,12 +298,28 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     public void cronEndpointRecordsTheSydneyDateOfAFinishedRunEvenWithFailures() throws Exception {
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
                 legacyTemplate(eventData(false), List.of()));
-        LocalDate before = LocalDate.now(SYDNEY);
+        // At 00:00 in Sydney, the date in UTC is still the day before.
+        LocalDate day = LocalDate.of(2026, 8, 24);
 
-        runEndpoint(500);
+        runEndpoint(Clock.fixed(day.atStartOfDay(SYDNEY).toInstant(), ZoneOffset.UTC), 500);
 
-        String recorded = (String) doc("CronRuns/recurringEventsCron").get("lastCompletedDate");
-        assertTrue(List.of(before.toString(), LocalDate.now(SYDNEY).toString()).contains(recorded));
+        assertEquals(day.toString(), doc("CronRuns/recurringEventsCron").get("lastCompletedDate"));
+    }
+
+    @Test
+    public void cronEndpointDoesNotRecordARunThatThrows() throws Exception {
+        try (var series = mockStatic(RecurrenceSeriesRepository.class)) {
+            series.when(RecurrenceSeriesRepository::readAllSeries)
+                    .thenThrow(new IllegalStateException("read refused"));
+
+            try {
+                runEndpoint(200);
+                fail("The run must throw");
+            } catch (IllegalStateException e) {
+                assertEquals("read refused", e.getMessage());
+            }
+        }
+        assertFalse(db.document("CronRuns/recurringEventsCron").get().get().exists());
     }
 
     @Test
@@ -323,6 +339,10 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     private static JsonNode runEndpoint(int status) throws Exception {
+        return runEndpoint(Clock.systemUTC(), status);
+    }
+
+    private static JsonNode runEndpoint(Clock clock, int status) throws Exception {
         var request = mock(HttpRequest.class);
         var response = mock(HttpResponse.class);
         var body = new StringWriter();
@@ -330,7 +350,7 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         when(request.getMethod()).thenReturn("GET");
         when(response.getWriter()).thenReturn(writer);
         try (var stripe = mockStatic(StripeConfig.class); var env = mockStatic(Global.class)) {
-            new RecurringEventsCronEndpoint().service(request, response);
+            new RecurringEventsCronEndpoint(clock).service(request, response);
         }
         verify(response).setStatusCode(status);
         writer.flush();
