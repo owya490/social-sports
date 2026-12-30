@@ -37,6 +37,8 @@ export type SeriesScheduleCalendarProps = {
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creatingDate?: RecurrenceDateKey;
   createBlockedReason?: string;
+  /** Replaces the status text in the row of a date. */
+  rowStatus?: (entry: SeriesDateEntry) => string;
   /** Moves focus to the session link of this date. */
   focusDate?: RecurrenceDateKey;
   onDateFocused?: () => void;
@@ -108,6 +110,7 @@ function DateRow({
   createBlocked,
   focusLink,
   onLinkFocused,
+  status,
 }: {
   entry: SeriesDateEntry;
   date: RecurrenceDateKey;
@@ -122,6 +125,7 @@ function DateRow({
   createBlocked: boolean;
   focusLink: boolean;
   onLinkFocused?: () => void;
+  status: string;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   // An effect runs after the parent view takes focus on mount.
@@ -148,7 +152,7 @@ function DateRow({
           {longDate}
         </p>
         <p className="mt-0.5 text-xs text-foreground-muted font-sans">
-          {SERIES_DATE_LABELS[entry.kind]}
+          {status}
           {entry.session ? ` · ${entry.session.name} · ${formatSeriesTime(entry.session.start, timeZone)}` : null}
           {entry.sessionDate ? ` · ${moveLabel(entry, date)}` : null}
         </p>
@@ -217,6 +221,7 @@ export function SeriesScheduleCalendar({
   createBlockedReason,
   focusDate,
   onDateFocused,
+  rowStatus = (entry) => SERIES_DATE_LABELS[entry.kind],
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -362,6 +367,7 @@ export function SeriesScheduleCalendar({
                 createBlocked={Boolean(createBlockedReason)}
                 focusLink={entry.date === focusDate}
                 onLinkFocused={onDateFocused}
+                status={rowStatus(entry)}
               />
             ))}
           </ul>

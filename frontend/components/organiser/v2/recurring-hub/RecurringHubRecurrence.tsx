@@ -25,8 +25,8 @@ import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTi
 import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
-import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, SeriesSession } from "./seriesSchedule";
+import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -193,6 +193,25 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
   }
 
+  function rowStatus({ date, kind }: SeriesDateEntry) {
+    if (kind === "cancelled" && schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) {
+      return "Will be cancelled when you save";
+    }
+    if (kind !== "scheduled") return SERIES_DATE_LABELS[kind];
+    const note = scheduledDateNote({
+      date,
+      schedule: draft,
+      willOpen: recurrenceEnabled && (eventData.isActive || extendsInactiveSeries),
+      unsaved: dirty,
+      now,
+      deadlineBeforeStartMs: deadlineOffset,
+      paused: eventData.paused,
+      acceptsBookings: eventData.paymentsActive,
+      soldOut,
+    });
+    return [SERIES_DATE_LABELS.scheduled, note].filter(Boolean).join(" · ");
+  }
+
   function bookingNotice(startMs: number) {
     const booking = newSessionBooking({
       startMs,
@@ -352,6 +371,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             creatingDate={creatingDate}
             // A read-only page focuses its banner instead.
             focusDate={readOnly ? undefined : focusDate}
+            rowStatus={rowStatus}
             onDateFocused={onDateFocused}
             createBlockedReason={unsaved ? "Save or discard your changes before you create a session now." : undefined}
             onCreateSession={eventData.isActive ? (date) => void createSession(date) : undefined}

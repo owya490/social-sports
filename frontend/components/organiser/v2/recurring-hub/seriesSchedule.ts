@@ -10,9 +10,12 @@ import {
   addDays,
   addMonthsClamped,
   countScheduledDates,
+  createDate,
   createsSessionImmediately,
   dateKeyInTimeZone,
   dayOfWeek,
+  DUE_RULE_TIME_ZONE,
+  dueRuleToday,
   MAX_SCHEDULED_DATES,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
@@ -288,4 +291,37 @@ export function newSessionBooking({ startMs, deadlineBeforeStartMs, nowMs, pause
   if (!acceptsBookings) return "paymentsOff";
   // Reservations can fill the session before it opens. The schedule has no ticket inventory.
   return soldOut || reservedSlots?.length ? "mayBeFull" : "open";
+}
+
+/** When people can book a scheduled date. The nightly job creates its session at 00:00 Sydney time. */
+export function scheduledDateNote({ date, schedule, willOpen, unsaved, now, ...booking }: {
+  date: RecurrenceDateKey;
+  schedule: RecurrenceSchedule;
+  willOpen: boolean;
+  unsaved: boolean;
+  now: Date;
+  deadlineBeforeStartMs: number;
+  paused: boolean;
+  acceptsBookings: boolean;
+  soldOut: boolean;
+}): string {
+  if (!willOpen) return "Will not open automatically";
+  if (!Number.isInteger(schedule.createDaysBefore) || schedule.createDaysBefore < 0) return "";
+  const opens = createDate(date, schedule.createDaysBefore);
+  const due = opens <= dueRuleToday(now);
+  // A save creates the sessions that are due. Without one, the reason for the delay is unknown here.
+  if (due && !unsaved) return "Not created yet";
+  const when = due ? "when you save" : formatSeriesDate(opens, "short");
+  return {
+    open: `Bookings open ${when}`,
+    mayBeFull: `Session created ${when}`,
+    paused: `Session created ${when}, with bookings paused`,
+    paymentsOff: `Session created ${when}. People cannot book it yet`,
+    closed: `Session created ${when}, after registration closes`,
+  }[newSessionBooking({
+    ...booking,
+    startMs: sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime(),
+    nowMs: due ? now.getTime() : sessionStartInstant(opens, "00:00", DUE_RULE_TIME_ZONE).getTime(),
+    reservedSlots: schedule.reservedSlots,
+  })];
 }
