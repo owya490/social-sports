@@ -64,8 +64,8 @@ const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
 const SERIES_CHANGED =
-  "Nothing was saved, because this series changed after you opened it. Refresh the page, then try again.";
-const SERIES_ON_HOLD = "Nothing was saved. You cannot change this series. Contact support.";
+  "This series changed after you opened it, so this change was refused. Refresh the page to see what is saved.";
+const SERIES_ON_HOLD = "This change was refused. You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
     "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",

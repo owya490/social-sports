@@ -139,7 +139,7 @@ export default function CreateEvent() {
       createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
       onSubmitFailure(
         error instanceof ConflictError
-          ? `Your latest changes were not saved. ${error.message}`
+          ? `This request was refused. ${error.message}`
           : "Could not confirm creation. Check your recurring events or try again on this page."
       );
       return;

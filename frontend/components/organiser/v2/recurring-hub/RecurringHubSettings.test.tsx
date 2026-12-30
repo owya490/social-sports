@@ -223,8 +223,8 @@ describe("Recurring series saves", () => {
   });
 
   it.each([
-    ["The series changed. Refresh the page and try again", "Nothing was saved, because this series changed after you opened it. Refresh the page, then try again."],
-    ["The series is held. Contact support", "Nothing was saved. You cannot change this series. Contact support."],
+    ["The series changed. Refresh the page and try again", "This series changed after you opened it, so this change was refused. Refresh the page to see what is saved."],
+    ["The series is held. Contact support", "This change was refused. You cannot change this series. Contact support."],
   ])("blocks edits after the conflict %p", async (serverMessage, shown) => {
     const { eventId, updateData, setState } = renderSeries();
     jest.mocked(updateRecurrenceTemplate).mockRejectedValueOnce(new ConflictError(serverMessage));
@@ -459,7 +459,7 @@ describe("RecurringHubSettings booking control", () => {
   });
 
   it("restores the setting and skips the generic retry on a version conflict", async () => {
-    updateTemplate.mockRejectedValueOnce(new ConflictError("Nothing was saved, because this series changed after you opened it. Refresh the page, then try again."));
+    updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed after you opened it, so this change was refused. Refresh the page to see what is saved."));
     renderBookingTile().onChange(false);
     const [operation] = mockRun.mock.calls[0];
 
