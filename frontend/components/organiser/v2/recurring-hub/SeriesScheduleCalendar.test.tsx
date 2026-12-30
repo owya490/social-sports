@@ -37,7 +37,15 @@ const schedule: RecurrenceSchedule = {
 
 describe("RecurringHubPastEvents", () => {
   it("lists created and cancelled dates and links only to created sessions", () => {
-    const markup = renderToStaticMarkup(<RecurringHubPastEvents schedule={schedule} />);
+    jest.useFakeTimers({ now: new Date("2027-03-02T23:00:00Z") });
+    const markup = renderToStaticMarkup(
+      <RecurringHubPastEvents
+        schedule={schedule}
+        sessions={[{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }]}
+        sessionDurationMs={60 * 60 * 1000}
+      />
+    );
+    jest.useRealTimers();
 
     const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1"[^>]*>/g)!;
     expect(sessionLinks).toHaveLength(2);
@@ -47,6 +55,9 @@ describe("RecurringHubPastEvents", () => {
     expect(markup).toContain(">Session deleted<");
     expect(markup).not.toContain("event-22b");
     expect(markup).not.toContain("8 March 2027");
+    expect(markup.indexOf(">Upcoming<")).toBeLessThan(markup.indexOf(">Past<"));
+    expect(markup.indexOf(">Past<")).toBeLessThan(markup.indexOf("Social badminton"));
+    expect(markup.replace(/<[^>]*>/g, " ")).not.toContain("event-1");
   });
 });
 

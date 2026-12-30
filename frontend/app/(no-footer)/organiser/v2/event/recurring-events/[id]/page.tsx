@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * THESIS: Tabs guide the series; Details twins the event hub overview; Past events / Recurrence / Settings are peer work — refuses legacy sidebar drilldown.
+ * THESIS: Tabs guide the series; Details twins the event hub overview; Sessions / Recurrence / Settings are peer work — refuses legacy sidebar drilldown.
  * OWN-WORLD: Honest Clubhouse — surface canvas, Satoshi, 12px radius, yellow only on Save / Update.
  * STORY: Organiser lands on Details (preview, hosts, visibility), edits via panels; schedule and prefs stay peer-findable.
  * FIRST VIEWPORT: Quiet header (← Recurring, title, Template chip) + peer tabs; Details two-column overview.
@@ -342,8 +342,12 @@ export default function OrganiserRecurringHubV2Page() {
           />
         )}
 
-        {section === "Past events" && schedule && (
-          <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
+        {section === "Sessions" && template && schedule && (
+          <RecurringHubPastEvents
+            schedule={schedule}
+            sessions={sessions}
+            sessionDurationMs={template.eventData.endDate.toMillis() - template.eventData.startDate.toMillis()}
+          />
         )}
 
         {section === "Recurrence" && schedule && !saveBlocked && <RecurringWalkthrough bookable={!eventData.paused && eventData.paymentsActive} />}
