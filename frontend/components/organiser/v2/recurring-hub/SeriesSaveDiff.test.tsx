@@ -142,7 +142,7 @@ describe("SeriesSaveDiff", () => {
   it("says when the reserved slots change", () => {
     const slot = { email: "player@example.com", name: "Player", slots: 2 };
     const before = { ...schedule, reservedSlots: [slot] };
-    const message = "Reserved slots change for new sessions. Published sessions keep theirs.";
+    const message = "Reserved slots change for new sessions. Sessions that exist keep theirs.";
 
     const changed = { ...before, reservedSlots: [{ ...slot, slots: 5 }] };
     expect(renderToStaticMarkup(<SeriesSaveDiff {...props} before={before} after={changed} />)).toContain(message);
@@ -184,7 +184,7 @@ describe("SeriesSaveDiff", () => {
     );
 
     expect(markup).toContain(
-      "Scheduled dates start at 8:30 pm instead of 7:00 pm. Published sessions keep their time."
+      "Scheduled dates start at 8:30 pm instead of 7:00 pm. Sessions that exist keep their time."
     );
     expect(markup).not.toContain('role="alert"');
     expect(saveButton.mock.calls[0][0].disabled).toBe(false);
@@ -202,8 +202,8 @@ describe("SeriesSaveDiff", () => {
       <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-15", "2027-03-22"]} />
     );
 
-    expect(markup).toContain('aria-label="Published sessions outside the new pattern"');
-    expect(dateRow(markup, "2027-03-08")).toContain("Mon 8 Mar is already published and stays.");
+    expect(markup).toContain('aria-label="Sessions outside the new pattern"');
+    expect(dateRow(markup, "2027-03-08")).toContain("Mon 8 Mar already has a session, which stays.");
     expect(dateRow(markup, "2027-03-08")).toContain(">Cancel session</button>");
     expect(markup).not.toContain('data-date="2027-03-22"');
     expect(actionButton).toHaveBeenCalledTimes(1);
@@ -223,7 +223,7 @@ describe("SeriesSaveDiff", () => {
       <SeriesSaveDiff {...props} before={before} after={before} patternDates={["2027-03-10"]} sessionStarts={sessionStarts} />
     );
 
-    expect(dateRow(markup, "2027-03-03")).toContain("Wed 3 Mar is already published and stays.");
+    expect(dateRow(markup, "2027-03-03")).toContain("Wed 3 Mar already has a session, which stays.");
     actionButton.mock.calls[0][0].onClick();
     expect(props.onCancelSession).toHaveBeenCalledWith("2027-03-02", eventId);
   });
@@ -245,7 +245,7 @@ describe("SeriesSaveDiff", () => {
     for (const current of [before, after]) {
       const markup = renderToStaticMarkup(<SeriesSaveDiff {...preview} before={current} />);
       expect(markup).toMatch(/role="alert"[^>]*>A scheduled session starts at the same time\./);
-      expect(markup).toContain("Wed 23 Dec is already published and stays.");
+      expect(markup).toContain("Wed 23 Dec already has a session, which stays.");
     }
     actionButton.mock.calls[0][0].onClick();
     expect(props.onCancelSession).toHaveBeenCalledWith("2026-12-22", eventId);
