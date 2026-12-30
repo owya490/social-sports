@@ -134,20 +134,6 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     };
   }, [unsaved, readOnly]);
 
-  const showBar = unsaved && !readOnly && !preview;
-  useEffect(() => {
-    if (!showBar) return;
-    // The bar can appear on top of the control that made the change.
-    const focused = document.activeElement;
-    if (focused !== document.body) focused?.scrollIntoView({ block: "nearest" });
-  }, [showBar]);
-
-  // Browsers do not count a sticky bar when they scroll to keyboard focus.
-  function keepAboveBar({ target, currentTarget }: FocusEvent<HTMLElement>) {
-    if (!showBar || target === currentTarget || target.closest("[data-unsaved-bar]")) return;
-    if (target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
-  }
-
   function discard() {
     setDraft(schedule);
     setPattern(initialPattern);
@@ -304,6 +290,20 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const validSettings = /^\d{2}:\d{2}/.test(draft.startTime) &&
     Number.isInteger(draft.createDaysBefore) && draft.createDaysBefore >= 0 && draft.createDaysBefore <= 365;
 
+  const showBar = unsaved && !readOnly && !preview;
+  useEffect(() => {
+    if (!showBar) return;
+    // The bar can appear, or grow, on top of the control that made the change.
+    const focused = document.activeElement;
+    if (focused !== document.body) focused?.scrollIntoView({ block: "nearest" });
+  }, [showBar, validSettings]);
+
+  // Browsers do not count a sticky bar when they scroll to keyboard focus.
+  function keepAboveBar({ target, currentTarget }: FocusEvent<HTMLElement>) {
+    if (!showBar || target === currentTarget || target.closest("[data-unsaved-bar]")) return;
+    if (target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
+  }
+
   function review() {
     if (patternEdited) {
       setError('Select "Update dates" or "Reset pattern" before you review.');
@@ -355,7 +355,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         </div>
       ) : (
         <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" onFocus={keepAboveBar}
-          className={`space-y-6 outline-none ${showBar ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-32" : ""}`}>
+          className={`space-y-6 outline-none ${showBar ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-48" : ""}`}>
           <form onSubmit={applyPattern} data-tour="series-pattern">
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
               <label className="text-sm">Frequency
