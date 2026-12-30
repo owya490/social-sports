@@ -4,6 +4,7 @@ import {
   RecurrenceDateKey,
   RecurrenceDateStatus,
   RecurrencePattern,
+  SeriesDateChanges,
 } from "@/interfaces/RecurringEventTypes";
 
 // Date keys are calendar dates with no time zone. All arithmetic here runs on UTC calendar fields, so the
@@ -160,6 +161,40 @@ export function newSeriesPattern(
 ): RecurrencePattern {
   requireInteger(recurrenceAmount, "recurrenceAmount");
   return { frequency, startDate, endDate: formatDateKey(nthPatternDate(frequency, parseDateKey(startDate), recurrenceAmount)) };
+}
+
+/**
+ * The dates of a new series, in date order.
+ */
+export function newSeriesDates(pattern: RecurrencePattern, changes?: SeriesDateChanges): RecurrenceDateKey[] {
+  const dates = generatePatternDates(pattern);
+  if (!changes) return dates;
+  return [...dates.filter((date) => !changes.removed.includes(date)), ...changes.added].sort();
+}
+
+function dateChangesOrNone(added: RecurrenceDateKey[], removed: RecurrenceDateKey[]): SeriesDateChanges | undefined {
+  return added.length || removed.length ? { added, removed } : undefined;
+}
+
+export function removeSeriesDate(changes: SeriesDateChanges | undefined, date: RecurrenceDateKey) {
+  const { added = [], removed = [] } = changes ?? {};
+  return added.includes(date)
+    ? dateChangesOrNone(added.filter((key) => key !== date), removed)
+    : dateChangesOrNone(added, [...removed, date]);
+}
+
+export function addSeriesDate(changes: SeriesDateChanges | undefined, date: RecurrenceDateKey) {
+  const { added = [], removed = [] } = changes ?? {};
+  return removed.includes(date)
+    ? dateChangesOrNone(added, removed.filter((key) => key !== date))
+    : dateChangesOrNone([...added, date], removed);
+}
+
+/**
+ * With dates both removed and added, the frequency no longer describes the series.
+ */
+export function isCustomSeries(changes?: SeriesDateChanges): boolean {
+  return Boolean(changes?.added.length && changes.removed.length);
 }
 
 function nthPatternDate(frequency: Frequency, start: CalendarDate, index: number): CalendarDate {

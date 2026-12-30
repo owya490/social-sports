@@ -22,6 +22,7 @@ import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTyp
 import { UserData } from "@/interfaces/UserTypes";
 import { addCalendarDaysToYmd, dateAndTimeInLocalToDate } from "@/services/src/datetimeUtils";
 import { getThumbnailUrlsBySport } from "@/services/src/images/imageService";
+import { isCustomSeries } from "@/services/src/recurringEvents/recurrenceDates";
 import { initializeAutocomplete, useGoogleMapsScript } from "@/services/src/maps/mapsService";
 import { MIN_PRICE_AMOUNT_FOR_STRIPE_CHECKOUT_CENTS } from "@/services/src/stripe/stripeConstants";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
@@ -283,6 +284,7 @@ export function CreateEventWorkbench({
   const [locationWarning, setLocationWarning] = useState<string | null>(null);
   const [panel, setPanel] = useState<CreatePanel>(null);
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
+  const [dateChangesReset, setDateChangesReset] = useState(false);
   const [sportOpen, setSportOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState(centsToDollars(data.price));
   const [priceDraft, setPriceDraft] = useState(() => centsToDollars(data.price).toFixed(2));
@@ -318,6 +320,14 @@ export function CreateEventWorkbench({
     // Skip mount — defaults already set endDate; only react to startDate changes after that.
     if (prevStartDate === null || prevStartDate === data.startDate) {
       return;
+    }
+
+    // Added and removed series dates belong to the old start date.
+    if (data.newRecurrenceData.dateChanges) {
+      const newRecurrenceData = { ...data.newRecurrenceData };
+      delete newRecurrenceData.dateChanges;
+      updateField({ newRecurrenceData });
+      setDateChangesReset(true);
     }
 
     const [prevY, prevM, prevD] = prevStartDate.split("-").map(Number);
@@ -443,9 +453,11 @@ export function CreateEventWorkbench({
     }
   };
 
-  const recurrenceLabel = data.newRecurrenceData.recurrenceEnabled
-    ? formatFrequency(data.newRecurrenceData.frequency)
-    : "Off";
+  const recurrenceLabel = !data.newRecurrenceData.recurrenceEnabled
+    ? "Off"
+    : isCustomSeries(data.newRecurrenceData.dateChanges)
+      ? "Custom dates"
+      : formatFrequency(data.newRecurrenceData.frequency);
   const acceptPaymentsLabel = isFreeEvent ? "Accept bookings" : "Accept payments";
   const hasDescription = hasDescriptionContent(data.description);
 
@@ -477,11 +489,15 @@ export function CreateEventWorkbench({
     updateField({
       newRecurrenceData: { ...data.newRecurrenceData, recurrenceEnabled: next },
     });
-    if (next) setRecurrenceOpen(true);
+    if (next) {
+      setDateChangesReset(false);
+      setRecurrenceOpen(true);
+    }
   };
 
   const openRecurrencePanel = () => {
     recurrenceWasEnabledRef.current = data.newRecurrenceData.recurrenceEnabled;
+    setDateChangesReset(false);
     setRecurrenceOpen(true);
   };
 
@@ -883,6 +899,10 @@ export function CreateEventWorkbench({
                     label="Recurring"
                   />
                 </OptionCell>
+                <p role="status" className={dateChangesReset ? "text-xs text-foreground font-sans px-0.5" : "sr-only"}>
+                  {dateChangesReset &&
+                    "You changed the start date, so your recurring date changes were removed. Check the session dates."}
+                </p>
               </div>
             </div>
 

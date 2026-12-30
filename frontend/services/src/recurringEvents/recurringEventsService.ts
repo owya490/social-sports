@@ -17,7 +17,7 @@ import { getPrivateUserById } from "../users/usersService";
 import { applyGeneralAdmissionInventoryFields } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
 import { formatDateInLocalYmd } from "../datetimeUtils";
-import { generatePatternDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
+import { isCustomSeries, newSeriesDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
 import { findRecurrenceTemplateDoc } from "./recurringEventsUtils";
 
 export const recurringEventsServiceLogger = new Logger("recurringEventsServiceLogger");
@@ -50,7 +50,7 @@ export type UpdateRecurrenceTemplateData = {
 export async function createRecurrenceTemplate(
   recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
-  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData,
+  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots, dateChanges }: NewRecurrenceFormData,
   startTime: string
 ): Promise<SavedRecurrenceTemplate> {
   recurringEventsServiceLogger.info(`Creating recurrence template ${recurrenceTemplateId}`);
@@ -64,14 +64,15 @@ export async function createRecurrenceTemplate(
       endDate: eventData.endDate.toDate(),
       registrationDeadline: eventData.registrationDeadline.toDate(),
     },
-    dates: generatePatternDates(pattern),
+    dates: newSeriesDates(pattern, dateChanges),
     // Daylight saving can move the first start past the time entered for the series.
     startTime,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     createDaysBefore,
     recurrenceEnabled,
     reservedSlots,
-    pattern,
+    // A series with no pattern shows as "Custom dates".
+    pattern: isCustomSeries(dateChanges) ? undefined : pattern,
   };
 
   const create = () =>
