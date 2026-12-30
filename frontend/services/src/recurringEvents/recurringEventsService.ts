@@ -94,19 +94,20 @@ export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<R
     const privateDoc = await getPrivateUserById(userId);
 
     // TODO add recurrence templates
-    const organiserEvents = privateDoc.recurrenceTemplates || [];
-    const recurrenceTemplateList: RecurrenceTemplate[] = [];
-    for (const recurrenceTemplateId of organiserEvents) {
-      try {
-        const recurrenceTemplate: RecurrenceTemplate = await getRecurrenceTemplate(recurrenceTemplateId);
-        recurrenceTemplateList.push(recurrenceTemplate);
-      } catch {
-        recurringEventsServiceLogger.warn(
-          `Organiser cannot find a recurrence template which is present in their personal template list. organiser=${userId} templateId=${recurrenceTemplateId}`
-        );
-      }
-    }
-    return recurrenceTemplateList;
+    const recurrenceTemplateIds = privateDoc.recurrenceTemplates || [];
+    const recurrenceTemplates = await Promise.all(
+      recurrenceTemplateIds.map(async (recurrenceTemplateId) => {
+        try {
+          return await getRecurrenceTemplate(recurrenceTemplateId);
+        } catch {
+          recurringEventsServiceLogger.warn(
+            `Organiser cannot find a recurrence template which is present in their personal template list. organiser=${userId} templateId=${recurrenceTemplateId}`
+          );
+          return null;
+        }
+      })
+    );
+    return recurrenceTemplates.filter((template): template is RecurrenceTemplate => template !== null);
   } catch (error) {
     throw error;
   }
