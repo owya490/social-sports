@@ -354,7 +354,7 @@ describe("RecurringHubRecurrence draft", () => {
       "2099-04-04": date(SCHEDULED),
     });
     expect(onMonthChange).toHaveBeenLastCalledWith("2099-04");
-    expect(moved.note()).toBe("Moved Friday 6 March 2099 to Saturday 4 April 2099. It is not saved yet.");
+    expect(moved.note()).toBe("Changed the date from Friday 6 March 2099 to Saturday 4 April 2099. It is not saved yet.");
     await reviewAndSave(moved.render);
 
     const manualSave = jest.fn().mockResolvedValue(undefined);
@@ -386,7 +386,7 @@ describe("RecurringHubRecurrence draft", () => {
     }));
 
     calendar().onMoveDate("2099-03-27", "2099-03-06");
-    expect(note()).toBe("Moved Friday 27 March 2099 to Friday 6 March 2099.");
+    expect(note()).toBe("Changed the date from Friday 27 March 2099 to Friday 6 March 2099.");
     expect(calendar().schedule.dates).toEqual(movable());
   });
 

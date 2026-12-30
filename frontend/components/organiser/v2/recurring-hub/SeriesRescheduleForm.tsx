@@ -11,7 +11,7 @@ export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep 
   min: RecurrenceDateKey;
   max?: RecurrenceDateKey;
   disabled: boolean;
-  /** Returns the reason when the date cannot move. */
+  /** Returns the reason when the date cannot change. */
   onMove: (newDate: string) => string | undefined;
   onKeep: () => void;
 }) {
@@ -30,7 +30,7 @@ export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep 
   return (
     <form
       noValidate
-      aria-label={`Reschedule ${longDate}`}
+      aria-label={`Change date for ${longDate}`}
       className="basis-full"
       onSubmit={submit}
       onKeyDown={(event) => {
@@ -54,7 +54,7 @@ export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep 
             }}
           />
         </label>
-        <EventHubGhostButton type="submit">Move date</EventHubGhostButton>
+        <EventHubGhostButton type="submit">Change date</EventHubGhostButton>
         <EventHubGhostButton onClick={onKeep}>Keep date</EventHubGhostButton>
       </fieldset>
       {refusal && (

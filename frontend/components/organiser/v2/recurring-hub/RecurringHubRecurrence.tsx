@@ -262,9 +262,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setMonth(date.slice(0, 7));
   }
 
-  // Returns the reason when the date cannot move.
+  // Returns the reason when the date cannot change.
   function moveDate(from: string, to: string) {
-    if (disabled) return "";
     setError("");
     const refusal = addDateRefusal(to, true);
     if (refusal) return refusal;
@@ -273,7 +272,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     // A move back to a saved date can leave nothing to save for these two days.
     const backToSaved = schedule.dates[from]?.status !== RecurrenceDateStatus.SCHEDULED &&
       schedule.dates[to]?.status === RecurrenceDateStatus.SCHEDULED;
-    announce(`Moved ${formatSeriesDate(from, "long")} to ${formatSeriesDate(to, "long")}.` +
+    announce(`Changed the date from ${formatSeriesDate(from, "long")} to ${formatSeriesDate(to, "long")}.` +
       (backToSaved ? "" : " It is not saved yet."));
   }
 

@@ -198,12 +198,12 @@ describe("SeriesScheduleCalendar", () => {
     expect(actionButton).not.toHaveBeenCalled();
   });
 
-  it("offers reschedule for Scheduled dates only, and not when read only", () => {
+  it("offers a date change for Scheduled dates only, and not when read only", () => {
     const onMoveDate = jest.fn();
     renderToStaticMarkup(<SeriesScheduleCalendar {...props} onMoveDate={onMoveDate} />);
-    const reschedule = () => buttons().filter(({ label }) => label === "Reschedule").map(({ ariaLabel }) => ariaLabel);
+    const reschedule = () => buttons().filter(({ label }) => label === "Change date").map(({ ariaLabel }) => ariaLabel);
 
-    expect(reschedule()).toEqual(["Reschedule Monday 8 March 2027", "Reschedule Monday 29 March 2027"]);
+    expect(reschedule()).toEqual(["Change date for Monday 8 March 2027", "Change date for Monday 29 March 2027"]);
 
     jest.clearAllMocks();
     renderToStaticMarkup(<SeriesScheduleCalendar {...props} onMoveDate={onMoveDate} readOnly />);
@@ -318,9 +318,9 @@ describe("SeriesRescheduleForm", () => {
       <SeriesRescheduleForm date="2027-03-08" min="2027-03-03" disabled={false} onMove={jest.fn()} onKeep={jest.fn()} />
     );
 
-    expect(markup).toContain('aria-label="Reschedule Monday 8 March 2027"');
+    expect(markup).toContain('aria-label="Change date for Monday 8 March 2027"');
     expect(markup).toContain('aria-label="New date for Monday 8 March 2027"');
-    expect(markup).toContain(">Move date</button>");
+    expect(markup).toContain(">Change date</button>");
     expect(markup).toContain(">Keep date</button>");
   });
 });

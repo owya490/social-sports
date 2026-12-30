@@ -35,7 +35,7 @@ export type SeriesScheduleCalendarProps = {
   onToday: () => void;
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
-  /** Moves a Scheduled date to another day. Returns the reason when the date cannot move. */
+  /** Moves a Scheduled date to another day. Returns the reason when the date cannot change. */
   onMoveDate?: (date: RecurrenceDateKey, newDate: string) => string | undefined;
   /** The last day that the new date field offers. */
   latestMoveDate?: RecurrenceDateKey;
@@ -172,7 +172,7 @@ function DateRow({
     onLinkFocused?.();
   }, [focusLink, onLinkFocused]);
   const longDate = formatSeriesDate(date, "long");
-  const moveButtonLabel = `Reschedule ${longDate}`;
+  const moveButtonLabel = `Change date for ${longDate}`;
   const row = useRef<HTMLLIElement>(null);
   const focusMoveButton = reschedule?.focusButton;
   const onMoveButtonFocused = reschedule?.onButtonFocused;
@@ -230,7 +230,7 @@ function DateRow({
         <>
           {toggle ? <SeriesDateActionButton {...toggle} disabled={busy} /> : null}
           {reschedule ? (
-            <SeriesDateActionButton label="Reschedule" ariaLabel={moveButtonLabel} disabled={busy} onClick={reschedule.onOpen} />
+            <SeriesDateActionButton label="Change date" ariaLabel={moveButtonLabel} disabled={busy} onClick={reschedule.onOpen} />
           ) : null}
           {onCreateSession ? (
             <SeriesDateActionButton
@@ -289,7 +289,7 @@ export function SeriesScheduleCalendar({
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const [movingDate, setMovingDate] = useState<RecurrenceDateKey>();
-  // The date whose Reschedule button takes focus next.
+  // The date whose "Change date" button takes focus next.
   const [refocusDate, setRefocusDate] = useState<RecurrenceDateKey>();
   const clearRefocus = useCallback(() => setRefocusDate(undefined), []);
   function rescheduleRow(date: RecurrenceDateKey) {

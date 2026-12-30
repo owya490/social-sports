@@ -16,9 +16,9 @@ export const RECURRING_WALKTHROUGH_STEPS = [
     body: "The calendar shows the dates of this series, one month at a time. In the list below it, Session means the session exists and Scheduled means not yet. To add one extra date, use \"Add date\".",
   },
   {
-    title: "Cancel or move one date",
+    title: "Cancel or change one date",
     target: "series-dates",
-    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. To move it to another day, select \"Reschedule\". If a date has a session, select \"Open session\" and then \"Delete event\" in Settings. You cannot undo that.",
+    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. To put it on another day, select \"Change date\". If a date has a session, select \"Open session\" and then \"Delete event\" in Settings. You cannot undo that.",
   },
   {
     title: "Change the pattern",
