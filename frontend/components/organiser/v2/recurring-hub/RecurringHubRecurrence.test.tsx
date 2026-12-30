@@ -264,7 +264,35 @@ describe("RecurringHubRecurrence draft", () => {
     expect(holdLeave(series)).toBe(false);
   });
 
+  it("does not ask while a save runs, and still warns before unload", () => {
+    const { render, calendar } = mount({
+      onSave: jest.fn(() => new Promise<void>(() => {})),
+      template: savedDate,
+    });
+    calendar().onCancelDate("2099-03-06");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    findAll(render(), SeriesSaveDiff)[0].props.onConfirm();
+    render();
+
+    expect(click({ href: series })).not.toHaveBeenCalled();
+    expect(holdLeave(series)).toBe(false);
+    expect(addListener.mock.calls.length).toBeGreaterThan(removeListener.mock.calls.length);
+  });
+
+  it("closes the review page when the changes are discarded to leave", () => {
+    const { render, calendar } = mount({ template: savedDate });
+    calendar().onCancelDate("2099-03-06");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    render();
+    expect(holdLeave(series)).toBe(true);
+    (findAll(render(), DiscardChangesModal)[0].props as unknown as ComponentProps<typeof DiscardChangesModal>)
+      .onDiscard();
+
+    expect(findAll(render(), SeriesSaveDiff)).toHaveLength(0);
+  });
+
   it.each([
+    ["a link that asks by itself", { href: series, "data-asks-leave": "" }, {}],
     ["a modified click", { href: series }, { metaKey: true }],
     ["a middle click", { href: series }, { button: 1 }],
     ["a new tab", { href: series, target: "_blank" }, {}],
