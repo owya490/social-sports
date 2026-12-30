@@ -1,4 +1,4 @@
-import { DEFAULT_RECURRENCE_FORM_DATA, SeriesDateChanges } from "@/interfaces/RecurringEventTypes";
+import { DEFAULT_RECURRENCE_FORM_DATA, Frequency, SeriesDateChanges } from "@/interfaces/RecurringEventTypes";
 import { renderToStaticMarkup } from "react-dom/server";
 import { newDateRefusal, RecurringEventsForm } from "./RecurringEventsForm";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
@@ -10,6 +10,19 @@ jest.mock("@material-tailwind/react", () => ({ Option: () => null, Select: () =>
 jest.mock("./RecurringEventsPreviewTable", () => ({ RecurringEventsPreviewTable: jest.fn(() => null) }));
 
 describe("RecurringEventsForm", () => {
+  it.each(Object.values(Frequency))("offers up to 28 days before for a %s series", (frequency) => {
+    const markup = renderToStaticMarkup(
+      <RecurringEventsForm
+        startDate="2027-03-01"
+        newRecurrenceData={{ ...DEFAULT_RECURRENCE_FORM_DATA, frequency }}
+        setRecurrenceData={() => {}}
+        hideEnableSwitch
+      />
+    );
+    expect(markup).toContain(">28 days</option>");
+    expect(markup).not.toContain(">29 days</option>");
+  });
+
   function previewDates(startDate: string, dateChanges?: SeriesDateChanges) {
     jest.mocked(RecurringEventsPreviewTable).mockClear();
     renderToStaticMarkup(
