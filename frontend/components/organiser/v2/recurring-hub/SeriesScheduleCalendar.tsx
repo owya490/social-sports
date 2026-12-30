@@ -16,6 +16,7 @@ import {
   SeriesDateEntry,
   SeriesDateKind,
   SeriesSession,
+  seriesSessionHref,
 } from "./seriesSchedule";
 
 export type SeriesScheduleCalendarProps = {
@@ -65,16 +66,12 @@ const CHIP_STYLES: Record<SeriesDateKind, string> = {
 const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-function sessionHref(eventId: EventId): string {
-  return `/organiser/v2/event/${eventId}`;
-}
-
 function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: RecurrenceDateKey; timeZone: string }) {
   const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
     return (
       <Link
-        href={sessionHref(entry.eventId)}
+        href={seriesSessionHref(entry.eventId)}
         target="_blank"
         rel="noopener noreferrer"
         className={`${className} ${FOCUS_RING}`}
@@ -160,7 +157,7 @@ function DateRow({
       {sessionId ? (
         <Link
           ref={link}
-          href={sessionHref(sessionId)}
+          href={seriesSessionHref(sessionId)}
           target="_blank"
           rel="noopener noreferrer"
           className={`inline-flex min-h-9 items-center rounded-xl px-2.5 text-xs font-medium text-foreground font-sans underline underline-offset-4 ${FOCUS_RING}`}

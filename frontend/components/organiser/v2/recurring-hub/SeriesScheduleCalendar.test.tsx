@@ -47,7 +47,7 @@ describe("RecurringHubPastEvents", () => {
     );
     jest.useRealTimers();
 
-    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1"[^>]*>/g)!;
+    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1(\?series=1)?"[^>]*>/g)!;
     expect(sessionLinks).toHaveLength(2);
     expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
     expect(markup).toContain("22 March 2027");
@@ -95,7 +95,7 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain('aria-label="Monday 8 March 2027, Scheduled"');
     expect(markup).toContain('aria-label="Tuesday 2 March 2027, Session, Moved from Mon 1 Mar, Cancelled"');
     expect(markup).toContain('aria-label="Monday 22 March 2027, Session deleted"');
-    expect(markup).toContain('href="/organiser/v2/event/event-1"');
+    expect(markup).toContain('href="/organiser/v2/event/event-1?series=1"');
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
     expect(markup.match(/Open session/g)).toHaveLength(1);

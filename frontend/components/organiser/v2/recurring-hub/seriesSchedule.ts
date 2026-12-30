@@ -282,6 +282,11 @@ export function scheduleLabels(bookable: boolean) {
   };
 }
 
+/** The session hub cannot tell that a session is part of a series, so links from the series say so. */
+export function seriesSessionHref(eventId: EventId): string {
+  return `/organiser/v2/event/${eventId}?series=1`;
+}
+
 export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
 
 /** What people can do with a session that is created now. */

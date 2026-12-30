@@ -20,7 +20,7 @@ function buttons(node: ReactNode): ButtonElement[] {
 
 it.each([
   [new ConflictError("The series is held. Contact support"), "The series is held. Contact support"],
-  [new Error("Server detail"), "Could not delete this template. Try again."],
+  [new Error("Server detail"), "Could not delete this series. Try again."],
 ])("explains a failed template delete: %s", async (failure, shown) => {
   const setState = jest.fn();
   const useState = jest.spyOn(jest.requireActual<typeof import("react")>("react"), "useState")
@@ -32,7 +32,7 @@ it.each([
     templateName: "Social tennis",
   });
   useState.mockRestore();
-  buttons(view).find((button) => button.props.children === "Delete")!.props.onClick();
+  buttons(view).find((button) => button.props.children === "Delete series")!.props.onClick();
   await new Promise(setImmediate);
 
   expect(setState).toHaveBeenLastCalledWith(shown);

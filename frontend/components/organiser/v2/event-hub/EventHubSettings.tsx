@@ -114,6 +114,7 @@ export function EventHubSettings({
   const { user, auth } = useUser();
   const logger = useMemo(() => new Logger("EventHubSettings"), []);
   const [modalOpen, setModalOpen] = useState(false);
+  const [seriesSession, setSeriesSession] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [retryEmails, setRetryEmails] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
@@ -328,7 +329,8 @@ export function EventHubSettings({
               type="button"
               onClick={() => {
                 setDeleteError(undefined);
-                setModalOpen(true);
+                setSeriesSession(new URLSearchParams(window.location.search).has("series"));
+            setModalOpen(true);
               }}
               className="text-sm font-medium text-danger font-sans hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded"
             >
@@ -346,6 +348,7 @@ export function EventHubSettings({
         eventStartDate={eventStartDate}
         orderTicketsMap={orderTicketsMap}
         modalOpen={modalOpen}
+        seriesSession={seriesSession}
         retryEmails={retryEmails}
         onClose={() => {
           if (deleteLoading) return;
