@@ -455,6 +455,7 @@ export function CreateEventWorkbench({
   const recurrenceLabel = data.newRecurrenceData.recurrenceEnabled
     ? formatFrequency(data.newRecurrenceData.frequency)
     : "Off";
+  const showDateChangesReset = dateChangesReset && data.newRecurrenceData.recurrenceEnabled;
   const acceptPaymentsLabel = isFreeEvent ? "Accept bookings" : "Accept payments";
   const hasDescription = hasDescriptionContent(data.description);
 
@@ -486,10 +487,8 @@ export function CreateEventWorkbench({
     updateField({
       newRecurrenceData: { ...data.newRecurrenceData, recurrenceEnabled: next },
     });
-    if (next) {
-      setDateChangesReset(false);
-      setRecurrenceOpen(true);
-    }
+    if (next) setRecurrenceOpen(true);
+    else setDateChangesReset(false);
   };
 
   const openRecurrencePanel = () => {
@@ -732,6 +731,10 @@ export function CreateEventWorkbench({
               {(dateWarning || timeWarning) && (
                 <p className="text-xs text-danger font-sans">{dateWarning || timeWarning}</p>
               )}
+              {/* Next to the start date, where the organiser made the change. */}
+              <p role="status" className={showDateChangesReset ? "text-xs text-foreground font-sans" : "sr-only"}>
+                {showDateChangesReset && "Your recurring date changes were removed because the start date changed."}
+              </p>
             </div>
 
             <div
@@ -896,10 +899,6 @@ export function CreateEventWorkbench({
                     label="Recurring"
                   />
                 </OptionCell>
-                <p role="status" className={dateChangesReset ? "text-xs text-foreground font-sans px-0.5" : "sr-only"}>
-                  {dateChangesReset &&
-                    "You changed the start date, so your recurring date changes were removed. Check the session dates."}
-                </p>
               </div>
             </div>
 
