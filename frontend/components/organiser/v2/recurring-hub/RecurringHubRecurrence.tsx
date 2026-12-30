@@ -26,7 +26,7 @@ import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/rec
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { formatSeriesDate, formatStartTime, newSessionBooking, SeriesSession } from "./seriesSchedule";
+import { formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -80,7 +80,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const extendsInactiveSeries = !eventData.isActive &&
     scheduledDates.some((date) => schedule.dates[date]?.status !== RecurrenceDateStatus.SCHEDULED);
   const recurrenceEnabled = generationOverride ?? (recurrenceData.recurrenceEnabled || extendsInactiveSeries);
-  const dirty = draft !== schedule || recurrenceEnabled !== recurrenceData.recurrenceEnabled;
+  const dirty = !isSameSchedule(schedule, draft) || recurrenceEnabled !== recurrenceData.recurrenceEnabled;
   const appliedFields = draft.lastPattern ?? initialPattern;
   const patternEdited = pattern.frequency !== appliedFields.frequency ||
     pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;

@@ -1,9 +1,10 @@
 import { EventId } from "@/interfaces/EventTypes";
-import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
+import { Frequency, RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import {
   buildSeriesDateEntries,
   diffSeriesSchedule,
   formatSeriesDate,
+  isSameSchedule,
   monthGridDates,
   SeriesScheduleDiffInput,
 } from "./seriesSchedule";
@@ -256,5 +257,43 @@ describe("diffSeriesSchedule", () => {
     );
 
     expect(diff).toMatchObject({ scheduledCount: afterCount, tooManyDates });
+  });
+});
+
+describe("isSameSchedule", () => {
+  const slot = { email: "a@example.com", name: "A", slots: 1 };
+  const pattern = { frequency: Frequency.WEEKLY, startDate: "2027-03-04", endDate: "2027-03-11" };
+  const saved = schedule(
+    { "2027-03-04": scheduled, "2027-03-11": created("event-1") },
+    { startTime: "19:00:00", reservedSlots: [slot], lastPattern: pattern }
+  );
+
+  it("ignores how equal values are written", () => {
+    expect(isSameSchedule(saved, {
+      ...saved,
+      dates: { "2027-03-11": saved.dates["2027-03-11"], "2027-03-04": { status: RecurrenceDateStatus.SCHEDULED } },
+      startTime: "19:00",
+      reservedSlots: [{ ...slot }],
+      lastPattern: { ...pattern },
+    })).toBe(true);
+  });
+
+  it.each<[string, Partial<RecurrenceSchedule>]>([
+    ["a date is added", { dates: { ...saved.dates, "2027-03-18": scheduled } }],
+    ["a date is removed", { dates: { "2027-03-04": scheduled } }],
+    ["a date is cancelled", { dates: { ...saved.dates, "2027-03-04": cancelled } }],
+    ["a session changes", { dates: { ...saved.dates, "2027-03-11": created("event-2") } }],
+    ["the start time changes", { startTime: "19:30" }],
+    ["the create days change", { createDaysBefore: 2 }],
+    ["the create days are empty", { createDaysBefore: Number.NaN }],
+    ["a reserved email changes", { reservedSlots: [{ ...slot, email: "b@example.com" }] }],
+    ["a reserved name changes", { reservedSlots: [{ ...slot, name: "B" }] }],
+    ["a reserved count changes", { reservedSlots: [{ ...slot, slots: 2 }] }],
+    ["a reservation is removed", { reservedSlots: [] }],
+    ["the frequency changes", { lastPattern: { ...pattern, frequency: Frequency.MONTHLY } }],
+    ["the first date changes", { lastPattern: { ...pattern, startDate: "2027-03-05" } }],
+    ["the end date changes", { lastPattern: { ...pattern, endDate: "2027-03-18" } }],
+  ])("sees an edit when %s", (_case, edit) => {
+    expect(isSameSchedule(saved, { ...saved, ...edit })).toBe(false);
   });
 });

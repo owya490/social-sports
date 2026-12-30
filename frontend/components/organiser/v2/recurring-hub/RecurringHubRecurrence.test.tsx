@@ -167,6 +167,18 @@ describe("RecurringHubRecurrence draft", () => {
     expect(refOf(view())).toBe(refOf(edit));
   });
 
+  it("has nothing to review when an edit is typed back", () => {
+    const { render } = mount();
+    const type = (value: number) => findAll(render(), "input").find((input) => input.props.type === "number")!
+      .props.onChange({ target: { valueAsNumber: value } as never });
+    const review = () => findAll(render(), EventHubPrimaryButton)[0].props.disabled;
+
+    type(2);
+    expect(review()).toBe(false);
+    type(1);
+    expect(review()).toBe(true);
+  });
+
   it("warns before the page unloads only while there are unsaved edits", () => {
     const { render, setEndDate } = mount();
     render();

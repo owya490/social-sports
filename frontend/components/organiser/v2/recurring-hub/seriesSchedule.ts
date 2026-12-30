@@ -148,6 +148,22 @@ type PublishedSessionDate = {
   sessionDate: RecurrenceDateKey;
 };
 
+function editableValues({ dates, startTime, createDaysBefore, reservedSlots, lastPattern }: RecurrenceSchedule) {
+  return JSON.stringify([
+    Object.keys(dates).sort().map((date) => [date, dates[date].status, dates[date].eventId ?? null]),
+    // A saved time can have seconds, which the time input drops.
+    startTime.slice(0, 5),
+    String(createDaysBefore),
+    (reservedSlots ?? []).map(({ email, name, slots }) => [email, name, String(slots)]),
+    lastPattern ? [lastPattern.frequency, lastPattern.startDate, lastPattern.endDate] : null,
+  ]);
+}
+
+/** True when the organiser's edits leave every value as it was saved. */
+export function isSameSchedule(saved: RecurrenceSchedule, draft: RecurrenceSchedule): boolean {
+  return editableValues(saved) === editableValues(draft);
+}
+
 export type SeriesScheduleDiff = {
   added: RecurrenceDateKey[];
   removed: RecurrenceDateKey[];
