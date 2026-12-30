@@ -9,6 +9,7 @@ import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEven
 import { formatPromoSummary } from "@/services/src/promos/promoFormatters";
 import { getPromos } from "@/services/src/promos/promosService";
 import { PercentBadgeIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { arrayRemove, arrayUnion, FieldValue } from "firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddEventPromoDialog } from "./AddEventPromoDialog";
 import { EventHubGhostButton } from "./EventHubStage";
@@ -121,13 +122,14 @@ export function EventHubPromosEditor({
     return rows;
   }, [sortedTypes, eventPromos]);
 
-  const persistPromos = async (nextPromos: EventPromosMap) => {
+  const persistPromos = async (nextPromos: EventPromosMap, ticketTypeId: EventTicketTypeId, change: FieldValue) => {
     setSaving(true);
     try {
       if (onPersistEventPromos) {
         await onPersistEventPromos(nextPromos);
       } else {
-        await updateEventById(eventId, { eventPromos: nextPromos });
+        // The whole map from an old tab would undo the changes of another tab.
+        await updateEventById(eventId, { [`eventPromos.${ticketTypeId}`]: change });
         bustOrganiserEventsCache();
       }
       setEventPromos(nextPromos);
@@ -151,7 +153,7 @@ export function EventHubPromosEditor({
       ...(eventPromos ?? {}),
       [ticketTypeId]: [...currentList, { promoId }],
     };
-    await persistPromos(nextPromos);
+    await persistPromos(nextPromos, ticketTypeId, arrayUnion({ promoId }));
   };
 
   const handleRemove = async (ticketTypeId: EventTicketTypeId, promoId: PromoId) => {
@@ -165,7 +167,7 @@ export function EventHubPromosEditor({
     }
     setError(null);
     try {
-      await persistPromos(nextPromos);
+      await persistPromos(nextPromos, ticketTypeId, arrayRemove({ promoId }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to remove promo");
     }
