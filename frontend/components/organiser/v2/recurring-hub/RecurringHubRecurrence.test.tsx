@@ -21,6 +21,7 @@ type AnyElement = ReactElement<{
   onBack: () => void;
   onConfirm: () => void;
   onUndoCancelDate: (date: string) => void;
+  onMoveDate: (date: string, newDate: string) => string | undefined;
   onCreateSession: (date: string) => void;
   month: string;
   creatingDate?: string;
@@ -326,6 +327,152 @@ describe("RecurringHubRecurrence draft", () => {
     apply();
     expect(note()).toBe('"Update dates" removed 4 dates: Friday 27 March 2099, Wednesday 1 April 2099, ' +
       "Thursday 2 April 2099 and 1 more. Add them again if you need them.");
+  });
+
+  const movable = () => ({
+    "2099-03-06": date(SCHEDULED),
+    "2099-03-13": date(SCHEDULED),
+    "2099-03-27": date(CANCELLED),
+  });
+
+  async function reviewAndSave(render: () => ReactNode) {
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    findAll(render(), SeriesSaveDiff)[0].props.onConfirm();
+    await new Promise(setImmediate);
+  }
+
+  it("moves a date, and saves the same request as cancel then add", async () => {
+    const moveSave = jest.fn().mockResolvedValue(undefined);
+    const onMonthChange = jest.fn();
+    const moved = addable({ onSave: moveSave, onMonthChange, template: withDates(movable()) });
+
+    expect(moved.calendar().onMoveDate("2099-03-06", "2099-04-04")).toBeUndefined();
+
+    expect(moved.calendar().schedule.dates).toEqual({
+      ...movable(),
+      "2099-03-06": date(CANCELLED),
+      "2099-04-04": date(SCHEDULED),
+    });
+    expect(onMonthChange).toHaveBeenLastCalledWith("2099-04");
+    expect(moved.note()).toBe("Moved Friday 6 March 2099 to Saturday 4 April 2099. It is not saved yet.");
+    await reviewAndSave(moved.render);
+
+    const manualSave = jest.fn().mockResolvedValue(undefined);
+    jest.restoreAllMocks();
+    const manual = addable({ onSave: manualSave, template: withDates(movable()) });
+    manual.calendar().onCancelDate("2099-03-06");
+    manual.add("2099-04-04");
+    await reviewAndSave(manual.render);
+
+    expect(moveSave.mock.calls).toEqual(manualSave.mock.calls);
+    expect(moveSave).toHaveBeenCalledWith(4, {
+      scheduledDates: ["2099-03-13", "2099-04-04"],
+      cancelDates: ["2099-03-06"],
+      restoreDates: [],
+      recurrenceEnabled: true,
+    });
+  });
+
+  it("moves to a cancelled date by restoring it, and back again", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined);
+    const { render, calendar, note } = addable({ onSave, template: withDates(movable()) });
+
+    calendar().onMoveDate("2099-03-06", "2099-03-27");
+    await reviewAndSave(render);
+    expect(onSave).toHaveBeenCalledWith(4, expect.objectContaining({
+      scheduledDates: undefined,
+      cancelDates: ["2099-03-06"],
+      restoreDates: ["2099-03-27"],
+    }));
+
+    calendar().onMoveDate("2099-03-27", "2099-03-06");
+    expect(note()).toBe("Moved Friday 27 March 2099 to Friday 6 March 2099.");
+    expect(calendar().schedule.dates).toEqual(movable());
+  });
+
+  it.each([
+    ["the same day", "2099-03-06", "That date is already in the series."],
+    ["another date of the series", "2099-03-13", "That date is already in the series."],
+    ["a date with a session", "2099-03-20", "That date is already in the series."],
+    ["a deleted session", "2099-03-21", "The session on that date was deleted, so you cannot add that date again."],
+    ["a past date", "2098-12-31", "That date is in the past."],
+    ["a date more than two years ahead", "2101-01-02", "Choose a date no later than Saturday 1 January 2101."],
+    ["the day of a moved session", "2099-03-28", "A moved session already starts at that time."],
+    ["an empty field", "", "Choose a valid date."],
+  ])("keeps the old date when a move to %s is refused", (_case, value, message) => {
+    const dates = {
+      ...movable(),
+      "2099-03-20": date(CREATED, "moved"),
+      "2099-03-21": date(CANCELLED, "deleted"),
+    };
+    const { render, calendar, note } = addable({
+      template: withDates(dates),
+      // Saturday 28 March 2099 at 19:00 in Sydney.
+      sessionStarts: new Map([["moved" as never, new Date("2099-03-28T08:00:00Z")]]),
+    });
+
+    expect(calendar().onMoveDate("2099-03-06", value)).toBe(message);
+
+    expect(calendar().schedule.dates).toEqual(dates);
+    expect(note()).toBeUndefined();
+    expect(findAll(render(), EventHubPrimaryButton)[0].props.disabled).toBe(true);
+  });
+
+  it("moves a date in a series with 99 scheduled dates", () => {
+    const { calendar, add, note } = addable({ template: withDates(fullSeries) });
+
+    expect(calendar().onMoveDate("2100-01-01", "2099-03-06")).toBeUndefined();
+
+    const statuses = Object.values(calendar().schedule.dates).map((value) => (value as { status: string }).status);
+    expect(statuses.filter((status) => status === SCHEDULED)).toHaveLength(99);
+    add("2099-03-07");
+    expect(note()).toBe("A series cannot have more than 99 scheduled dates.");
+  });
+
+  it("moves an added date again before the save, and Update dates does not bring back a moved date", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined);
+    const { render, apply, calendar, add, note } = addable({ onSave, template: withDates(movable()) });
+
+    add("2099-04-04");
+    calendar().onMoveDate("2099-04-04", "2099-04-05");
+    expect(calendar().schedule.dates).not.toHaveProperty("2099-04-04");
+    calendar().onMoveDate("2099-03-06", "2099-03-07");
+    apply();
+
+    expect(note()).toBe('"Update dates" removed 2 dates: Saturday 7 March 2099, Sunday 5 April 2099. ' +
+      "Add them again if you need them.");
+    expect(calendar().schedule.dates).toEqual({ ...movable(), "2099-03-06": date(CANCELLED) });
+    await reviewAndSave(render);
+    expect(onSave).toHaveBeenCalledWith(4, expect.objectContaining({
+      scheduledDates: ["2099-03-13"],
+      cancelDates: ["2099-03-06"],
+      restoreDates: [],
+    }));
+  });
+
+  it("keeps a saved moved date cancelled on a later Update dates", () => {
+    const { apply, calendar } = addable({
+      template: withDates({ "2099-03-06": date(CANCELLED), "2099-03-07": date(SCHEDULED) }),
+    });
+
+    apply();
+
+    expect(calendar().schedule.dates["2099-03-06"]).toEqual(date(CANCELLED));
+  });
+
+  it("gives both dates on Undo cancel after a move", async () => {
+    const onSave = jest.fn().mockResolvedValue(undefined);
+    const { render, calendar } = addable({ onSave, template: withDates(movable()) });
+
+    calendar().onMoveDate("2099-03-06", "2099-04-04");
+    calendar().onUndoCancelDate("2099-03-06");
+    await reviewAndSave(render);
+
+    expect(onSave).toHaveBeenCalledWith(4, expect.objectContaining({
+      scheduledDates: ["2099-03-06", "2099-03-13", "2099-04-04"],
+      cancelDates: [],
+      restoreDates: [],
+    }));
   });
 
   it("leaves out a removed new date when the pattern is applied again", () => {

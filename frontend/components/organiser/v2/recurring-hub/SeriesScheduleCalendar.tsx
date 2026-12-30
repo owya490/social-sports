@@ -5,8 +5,9 @@ import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEve
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
+import { SeriesRescheduleForm } from "./SeriesRescheduleForm";
 import {
   buildSeriesDateEntries,
   formatSeriesDate,
@@ -34,6 +35,10 @@ export type SeriesScheduleCalendarProps = {
   onToday: () => void;
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
+  /** Moves a Scheduled date to another day. Returns the reason when the date cannot move. */
+  onMoveDate?: (date: RecurrenceDateKey, newDate: string) => string | undefined;
+  /** The last day that the new date field offers. */
+  latestMoveDate?: RecurrenceDateKey;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creatingDate?: RecurrenceDateKey;
@@ -124,6 +129,7 @@ function DateRow({
   readOnly,
   onCancelDate,
   onUndoCancelDate,
+  reschedule,
   onDeleteSession,
   onCreateSession,
   creating,
@@ -139,6 +145,16 @@ function DateRow({
   readOnly: boolean;
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
+  reschedule?: {
+    open: boolean;
+    min: RecurrenceDateKey;
+    max?: RecurrenceDateKey;
+    focusButton: boolean;
+    onOpen: () => void;
+    onMove: (newDate: string) => string | undefined;
+    onKeep: () => void;
+    onButtonFocused: () => void;
+  };
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creating: boolean;
@@ -156,6 +172,18 @@ function DateRow({
     onLinkFocused?.();
   }, [focusLink, onLinkFocused]);
   const longDate = formatSeriesDate(date, "long");
+  const moveButtonLabel = `Reschedule ${longDate}`;
+  const row = useRef<HTMLLIElement>(null);
+  const focusMoveButton = reschedule?.focusButton;
+  const onMoveButtonFocused = reschedule?.onButtonFocused;
+  useEffect(() => {
+    if (!focusMoveButton) return;
+    const button = row.current?.querySelector<HTMLButtonElement>(`[aria-label="${moveButtonLabel}"]`);
+    button?.focus();
+    // Keyboard focus alone can leave the button behind the unsaved bar.
+    button?.scrollIntoView({ block: "nearest" });
+    onMoveButtonFocused?.();
+  }, [focusMoveButton, moveButtonLabel, onMoveButtonFocused]);
   const sessionId = entry.kind === "created" ? entry.eventId : null;
   // Cancel and undo share one button element, so that keyboard focus stays on it.
   const toggle = entry.kind === "scheduled" && onCancelDate
@@ -164,9 +192,9 @@ function DateRow({
       ? { label: "Undo cancel", ariaLabel: `Undo cancel for ${longDate}`, onClick: () => onUndoCancelDate(entry.date) }
       : null;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
+    <li ref={row} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
       {/* On a phone, two buttons beside the date leave too little room for it. */}
-      <div className={`min-w-0 flex-1 break-words ${onCreateSession && !readOnly ? "basis-full sm:basis-0" : ""}`}>
+      <div className={`min-w-0 flex-1 break-words ${(onCreateSession || reschedule) && !readOnly ? "basis-full sm:basis-0" : ""}`}>
         <p
           className={`text-sm font-semibold font-sans ${entry.kind === "created" || entry.kind === "scheduled" ? "text-foreground" : "text-foreground-muted"}`}
         >
@@ -189,9 +217,21 @@ function DateRow({
           Open session
         </Link>
       ) : null}
-      {readOnly ? null : (
+      {readOnly ? null : reschedule?.open ? (
+        <SeriesRescheduleForm
+          date={date}
+          min={reschedule.min}
+          max={reschedule.max}
+          disabled={busy}
+          onMove={reschedule.onMove}
+          onKeep={reschedule.onKeep}
+        />
+      ) : (
         <>
           {toggle ? <SeriesDateActionButton {...toggle} disabled={busy} /> : null}
+          {reschedule ? (
+            <SeriesDateActionButton label="Reschedule" ariaLabel={moveButtonLabel} disabled={busy} onClick={reschedule.onOpen} />
+          ) : null}
           {onCreateSession ? (
             <SeriesDateActionButton
               label={creating ? "Creating…" : "Create session now"}
@@ -236,6 +276,8 @@ export function SeriesScheduleCalendar({
   onToday,
   onCancelDate,
   onUndoCancelDate,
+  onMoveDate,
+  latestMoveDate,
   onDeleteSession,
   onCreateSession,
   creatingDate,
@@ -246,6 +288,33 @@ export function SeriesScheduleCalendar({
   children,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
+  const [movingDate, setMovingDate] = useState<RecurrenceDateKey>();
+  // The date whose Reschedule button takes focus next.
+  const [refocusDate, setRefocusDate] = useState<RecurrenceDateKey>();
+  const clearRefocus = useCallback(() => setRefocusDate(undefined), []);
+  function rescheduleRow(date: RecurrenceDateKey) {
+    if (!onMoveDate) return;
+    return {
+      open: movingDate === date,
+      min: today,
+      max: latestMoveDate,
+      focusButton: refocusDate === date,
+      onButtonFocused: clearRefocus,
+      onOpen: () => setMovingDate(date),
+      onKeep: () => {
+        setMovingDate(undefined);
+        setRefocusDate(date);
+      },
+      onMove: (newDate: string) => {
+        const refusal = onMoveDate(date, newDate);
+        if (refusal === undefined) {
+          setMovingDate(undefined);
+          setRefocusDate(newDate);
+        }
+        return refusal;
+      },
+    };
+  }
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
   // A moved session can share its new day with another series date. Its original key still identifies it.
   const entriesByDate = new Map<RecurrenceDateKey, SeriesDateEntry[]>();
@@ -404,6 +473,7 @@ export function SeriesScheduleCalendar({
                 readOnly={readOnly}
                 onCancelDate={onCancelDate}
                 onUndoCancelDate={onUndoCancelDate}
+                reschedule={entry.kind === "scheduled" ? rescheduleRow(entry.date) : undefined}
                 onDeleteSession={onDeleteSession}
                 onCreateSession={entry.kind === "scheduled" ? onCreateSession : undefined}
                 creating={entry.date === creatingDate}
