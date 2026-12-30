@@ -258,6 +258,30 @@ describe("SeriesScheduleCalendar", () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ["the month changes", { month: "2027-04" }],
+    ["the date leaves the draft", { schedule: { ...schedule, dates: { "2027-03-29": scheduled } } }],
+  ])("closes the new date field when %s", (_case, change) => {
+    const react = jest.requireActual<typeof import("react")>("react");
+    const state: unknown[] = [];
+    let index = 0;
+    jest.spyOn(react, "useState").mockImplementation(() => {
+      const slot = index++;
+      return [state[slot], (next: unknown) => void (state[slot] = next)];
+    });
+    jest.spyOn(react, "useCallback").mockImplementation((callback) => callback);
+    const render = (changed: Partial<typeof props> = {}) => {
+      index = 0;
+      return findRows(SeriesScheduleCalendar({ ...props, onMoveDate: jest.fn(), ...changed }));
+    };
+
+    render()[0].onOpen();
+    render(change);
+
+    expect(render()[0].open).toBe(false);
+    jest.restoreAllMocks();
+  });
+
   it("can restore a session in progress", () => {
     renderToStaticMarkup(
       <SeriesScheduleCalendar

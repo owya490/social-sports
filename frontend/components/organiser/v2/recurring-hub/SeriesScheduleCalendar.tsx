@@ -339,6 +339,10 @@ export function SeriesScheduleCalendar({
     .sort((a, b) => a.date.localeCompare(b.date));
   const weeks = Array.from({ length: gridDates.length / 7 }, (_, week) => gridDates.slice(week * 7, week * 7 + 7));
   const title = formatSeriesDate(`${month}-01`, "month");
+  // An open field whose row left the list must not open again when the row returns.
+  if (movingDate && !monthEntries.some(({ entry }) => entry.date === movingDate && entry.kind === "scheduled")) {
+    setMovingDate(undefined);
+  }
 
   return (
     <div className="space-y-4" data-tour="series-calendar">
