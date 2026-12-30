@@ -209,8 +209,8 @@ export function RecurringHubSettings({
                 !stripeReady
                   ? paymentsLockedDescription
                   : isFree
-                    ? "Allow customers to book spots on future sessions."
-                    : "Allow customers to purchase paid tickets on future sessions."
+                    ? "Allow customers to book spots on new sessions."
+                    : "Allow customers to purchase paid tickets on new sessions."
               }
               icon={isFree ? <TicketIcon /> : <CreditCardIcon />}
               tone="stripe"

@@ -330,7 +330,7 @@ export function EventHubSettings({
               onClick={() => {
                 setDeleteError(undefined);
                 setSeriesSession(new URLSearchParams(window.location.search).has("series"));
-            setModalOpen(true);
+                setModalOpen(true);
               }}
               className="text-sm font-medium text-danger font-sans hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus rounded"
             >

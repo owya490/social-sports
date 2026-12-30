@@ -1,7 +1,6 @@
 "use client";
 
 import { RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
-import { EventId } from "@/interfaces/EventTypes";
 import { ArrowTopRightOnSquareIcon, CalendarDaysIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { EventHubEmpty, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
@@ -79,7 +78,7 @@ export function RecurringHubPastEvents({ schedule, sessions, sessionDurationMs }
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground-muted font-sans hover:text-foreground transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                     >
-                      Session page
+                      Event page
                       <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden />
                     </a>
                   </div>

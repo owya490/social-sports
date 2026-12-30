@@ -98,7 +98,7 @@ export function RecurringTemplateDeleteButton({
             </p>
             <p className="mt-2 text-sm text-foreground-secondary font-sans leading-relaxed">
               No new sessions will open. Sessions that exist stay, with their bookings. The series leaves your event
-              collections. Custom links for it keep pointing at the same session.
+              collections. Custom links for it, if they have one, keep pointing at the same session.
             </p>
             {error ? (
               <p className="mt-3 text-sm text-danger font-sans" role="alert">
