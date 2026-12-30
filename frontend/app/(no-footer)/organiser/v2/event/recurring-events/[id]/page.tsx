@@ -16,6 +16,7 @@ import { RecurringHubPastEvents } from "@/components/organiser/v2/recurring-hub/
 import { RecurringHubRecurrence } from "@/components/organiser/v2/recurring-hub/RecurringHubRecurrence";
 import { SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
 import { RecurringHubSettings } from "@/components/organiser/v2/recurring-hub/RecurringHubSettings";
+import { RecurringWalkthrough } from "@/components/organiser/v2/recurring-hub/RecurringWalkthrough";
 import { SeriesReadOnlyNotice } from "@/components/organiser/v2/recurring-hub/SeriesReadOnlyNotice";
 import { RecurringHubSection } from "@/components/organiser/v2/recurring-hub/recurringHubTypes";
 import { useUser } from "@/components/utility/UserContext";
@@ -307,6 +308,8 @@ export default function OrganiserRecurringHubV2Page() {
         {section === "Past events" && schedule && (
           <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
         )}
+
+        {section === "Recurrence" && schedule && !saveBlocked && <RecurringWalkthrough />}
 
         {template && schedule && (
           // Stays mounted so that a tab change keeps unsaved edits. A new version starts a new draft.
