@@ -510,14 +510,14 @@ public class RecurringEventsService {
         return CollectionPaths.DELETED_EVENTS.equals(event.getReference().getParent().getId());
     }
 
-    private static void requireUnchangedOldFields(SeriesCopy copy) {
+    static void requireUnchangedOldFields(SeriesCopy copy) {
         RecurrenceScheduleConversion.oldFieldsChanged(copy.template(), copy.schedule()).ifPresent(detail -> {
             logger.error("Recurrence series {} is held: OLD_FIELDS_CHANGED: {}", copy.seriesId(), detail);
             throw new RecurrenceTemplateConflictException(copy.seriesId(), "The series is held. Contact support");
         });
     }
 
-    private static SeriesCopy requireConvertedSeries(String id, List<SeriesCopy> copies, String uid) {
+    static SeriesCopy requireConvertedSeries(String id, List<SeriesCopy> copies, String uid) {
         if (copies.isEmpty()) {
             throw new RecurrenceTemplateNotFoundException(id);
         }
