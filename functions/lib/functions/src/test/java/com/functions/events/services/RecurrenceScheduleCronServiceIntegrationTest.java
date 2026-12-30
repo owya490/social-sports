@@ -59,7 +59,6 @@ import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.models.ReservedSlot;
 import com.functions.events.models.requests.CreateRecurrenceSessionRequest;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
-import com.functions.events.models.responses.CreateRecurrenceSessionResponse;
 import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
 import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
@@ -1162,6 +1161,10 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertNotCreated(RecurrenceTemplateConflictException.class, today, SECOND_DATE, 1L, ORGANISER_ID);
         db.document(path).update("recurrenceData.pastRecurrences", Map.of()).get();
 
+        db.document(path).update("eventData.registrationDeadline", null).get();
+        assertNotCreated(RecurrenceTemplateConflictException.class, today, SECOND_DATE, 1L, ORGANISER_ID);
+        db.document(path).update("eventData.registrationDeadline", SECOND).get();
+
         doc(seriesPath(SERIES_ID, false, false), doc(path));
         assertNotCreated(RecurrenceTemplateConflictException.class, today, SECOND_DATE, 1L, ORGANISER_ID);
         db.document(path).delete().get();
@@ -1244,12 +1247,13 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         seedOrganiser();
         seedConvertedSeries(true, Map.of(date, scheduled()), today);
 
-        CreateRecurrenceSessionResponse response = new CreateRecurrenceSessionHandler().handle(
+        UpdateRecurrenceSeriesResponse response = new CreateRecurrenceSessionHandler().handle(
                 new CreateRecurrenceSessionRequest(SERIES_ID, date, 1L), AuthContext.authenticated(ORGANISER_ID));
 
-        assertEquals(List.of(response.eventId()), collectionIds("Events/Active/Public"));
+        List<String> events = collectionIds("Events/Active/Public");
+        assertEquals(1, events.size());
         assertEquals(Long.valueOf(2), response.version());
-        assertEquals(created(response.eventId()), response.schedule().getDates().get(date));
+        assertEquals(created(events.get(0)), response.schedule().getDates().get(date));
     }
 
     private static RecurrenceScheduleCronService cron(LocalDate today) {

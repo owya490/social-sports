@@ -769,7 +769,7 @@ public class RecurringEventsService {
         return keys;
     }
 
-    private static void validateSeriesDate(String value) {
+    static void validateSeriesDate(String value) {
         if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
             throw new IllegalArgumentException("Dates must use YYYY-MM-DD");
         }

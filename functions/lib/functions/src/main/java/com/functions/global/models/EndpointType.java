@@ -22,7 +22,6 @@ import com.functions.events.models.requests.CreateRecurrenceSessionRequest;
 import com.functions.events.models.requests.DeleteRecurrenceTemplateRequest;
 import com.functions.events.models.requests.UpdateRecurrenceSeriesRequest;
 import com.functions.events.models.responses.CreateRecurrenceSeriesResponse;
-import com.functions.events.models.responses.CreateRecurrenceSessionResponse;
 import com.functions.events.models.responses.DeleteRecurrenceTemplateResponse;
 import com.functions.events.models.responses.GetEventByIdResponse;
 import com.functions.events.models.responses.GetPartnerEventCollectionResponse;
@@ -100,7 +99,7 @@ public enum EndpointType {
             AuthLevel.AUTHENTICATED),
     DELETE_RECURRENCE_TEMPLATE(DeleteRecurrenceTemplateRequest.class, DeleteRecurrenceTemplateResponse.class,
             AuthLevel.AUTHENTICATED),
-    CREATE_RECURRENCE_SESSION(CreateRecurrenceSessionRequest.class, CreateRecurrenceSessionResponse.class,
+    CREATE_RECURRENCE_SESSION(CreateRecurrenceSessionRequest.class, UpdateRecurrenceSeriesResponse.class,
             AuthLevel.AUTHENTICATED),
     DELETE_RECURRENCE_SESSION(GetEventByIdRequest.class, DeleteRecurrenceSessionResponse.class, AuthLevel.AUTHENTICATED),
     SAVE_RECURRENCE_CUSTOM_LINK(CustomEventLink.class, CustomEventLink.class, AuthLevel.AUTHENTICATED),

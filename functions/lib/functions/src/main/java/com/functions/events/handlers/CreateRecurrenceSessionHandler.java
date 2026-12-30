@@ -9,7 +9,8 @@ import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSessionRequest;
-import com.functions.events.models.responses.CreateRecurrenceSessionResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse.Warning;
 import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.events.services.RecurringEventsService;
 import com.functions.global.models.AuthContext;
@@ -18,7 +19,7 @@ import com.functions.global.models.requests.UnifiedRequest;
 import com.functions.utils.JavaUtils;
 
 public class CreateRecurrenceSessionHandler
-        implements Handler<CreateRecurrenceSessionRequest, CreateRecurrenceSessionResponse> {
+        implements Handler<CreateRecurrenceSessionRequest, UpdateRecurrenceSeriesResponse> {
     private static final Logger logger = LoggerFactory.getLogger(CreateRecurrenceSessionHandler.class);
 
     @Override
@@ -35,28 +36,25 @@ public class CreateRecurrenceSessionHandler
     }
 
     @Override
-    public CreateRecurrenceSessionResponse handle(CreateRecurrenceSessionRequest request, AuthContext authContext)
+    public UpdateRecurrenceSeriesResponse handle(CreateRecurrenceSessionRequest request, AuthContext authContext)
             throws Exception {
         if (request == null || request.recurrenceTemplateId() == null || request.recurrenceTemplateId().isBlank()
                 || request.recurrenceTemplateId().contains("/")) {
             throw new IllegalArgumentException("A valid recurrenceTemplateId is required");
-        }
-        if (request.date() == null || !request.date().matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-            throw new IllegalArgumentException("date must use YYYY-MM-DD");
         }
         String uid = authContext.requireUid();
         String id = request.recurrenceTemplateId();
         String eventId = create(request, uid);
         try {
             RecurrenceSchedule schedule = readSchedule(id, uid);
-            return new CreateRecurrenceSessionResponse(id, eventId, schedule.getVersion(), schedule);
+            return new UpdateRecurrenceSeriesResponse(id, schedule.getVersion(), schedule, null);
         } catch (Exception e) {
             // The session exists, so the request must not report a failure.
             logger.error("Could not reload series {} after creating event {}", id, eventId, e);
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            return new CreateRecurrenceSessionResponse(id, eventId, null, null);
+            return new UpdateRecurrenceSeriesResponse(id, null, null, Warning.REFRESH_REQUIRED);
         }
     }
 

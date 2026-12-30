@@ -7,7 +7,8 @@ import org.junit.Test;
 
 import com.functions.events.models.RecurrenceSchedule;
 import com.functions.events.models.requests.CreateRecurrenceSessionRequest;
-import com.functions.events.models.responses.CreateRecurrenceSessionResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse;
+import com.functions.events.models.responses.UpdateRecurrenceSeriesResponse.Warning;
 import com.functions.global.exceptions.AuthenticationException;
 import com.functions.global.models.AuthContext;
 import com.functions.global.models.EndpointType;
@@ -45,6 +46,12 @@ public class CreateRecurrenceSessionHandlerTest {
                 AuthContext.authenticated("organiser-1"));
     }
 
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsADateThatIsNotInTheCalendar() throws Exception {
+        handler.handle(new CreateRecurrenceSessionRequest("series-1", "2027-02-30", 1L),
+                AuthContext.authenticated("organiser-1"));
+    }
+
     @Test(expected = AuthenticationException.class)
     public void requiresAuthenticatedUser() throws Exception {
         handler.handle(new CreateRecurrenceSessionRequest("series-1", "2027-01-04", 1L), AuthContext.anonymous());
@@ -64,11 +71,11 @@ public class CreateRecurrenceSessionHandlerTest {
             }
         };
 
-        CreateRecurrenceSessionResponse response = unreadable.handle(
+        UpdateRecurrenceSeriesResponse response = unreadable.handle(
                 new CreateRecurrenceSessionRequest("series-1", "2027-01-04", 1L),
                 AuthContext.authenticated("organiser-1"));
 
-        assertEquals("event-1", response.eventId());
+        assertEquals(Warning.REFRESH_REQUIRED, response.warning());
         assertNull(response.version());
         assertNull(response.schedule());
     }

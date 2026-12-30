@@ -314,7 +314,10 @@ public class RecurrenceScheduleCronService {
         List<LocalDate> due = RecurringEventsCronRules.dueDates(schedule, enabled, duration, today, now);
         List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                 eventData.getOrganiserId(), seriesId, transaction);
-        Map<String, StoredEvent> storedEvents = readSessionEvents(schedule, links, transaction);
+        Set<String> eventIds = RecurrenceCustomLinkResolver.createdEventIds(schedule);
+        Map<String, StoredEvent> storedEvents = links.isEmpty()
+                ? EventsRepository.getArchivedEventsInTransaction(eventIds, transaction)
+                : EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
         RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
         String reservationProblem = null;
         if (!due.isEmpty() && copy.isActive()) {
@@ -367,6 +370,7 @@ public class RecurrenceScheduleCronService {
      * @return the ID of the new event
      */
     public String createSessionNow(String seriesId, String date, long version, String uid) throws Exception {
+        RecurringEventsService.validateSeriesDate(date);
         LocalDate sessionDate = LocalDate.parse(date);
         Instant now = clock.instant();
         Map<String, String> eventIdByDate = new HashMap<>();
@@ -388,39 +392,32 @@ public class RecurrenceScheduleCronService {
             }
             List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
                     eventData.getOrganiserId(), seriesId, transaction);
-            Map<String, StoredEvent> storedEvents = readSessionEvents(schedule, links, transaction);
-            RecurrenceSchedule reconciled = cancelDeletedSessions(schedule, storedEvents);
-            RecurrenceDate stored = reconciled.getDates().get(date);
+            // Links need the events of the other sessions. The cron cancels the dates of deleted sessions.
+            Map<String, StoredEvent> storedEvents = links.isEmpty() ? Map.of()
+                    : EventsRepository.getStoredEventsInTransaction(
+                            RecurrenceCustomLinkResolver.createdEventIds(schedule), transaction);
+            RecurrenceDate stored = schedule.getDates().get(date);
             if (stored == null || stored.getStatus() != RecurrenceDateStatus.SCHEDULED) {
                 throw new RecurrenceTemplateConflictException(seriesId,
                         "This date is not scheduled. Refresh the page and try again");
             }
             Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(),
                     eventData.getEndDate());
-            if (RecurrenceScheduleTimes.isExpired(reconciled, sessionDate, duration, now)) {
+            if (RecurrenceScheduleTimes.isExpired(schedule, sessionDate, duration, now)) {
                 throw new IllegalArgumentException("The session on " + date + " has ended");
             }
-            ReservedSlotService.validateReservedCapacity(reconciled.getReservedSlots(), eventData.getEventTicketTypes());
-            return createSession(seriesId, copy, eventData, reconciled, sessionDate, now, storedEvents, links,
+            ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
+            return createSession(seriesId, copy, eventData, schedule, sessionDate, now, storedEvents, links,
                     eventIdByDate, transaction);
         });
-        logger.info("Series {}: the organiser created event {} for {}, custom links changed: {}, cancelled dates: {}",
-                seriesId, created.eventId(), date, created.changedLinks(), created.cancelledDates());
+        logger.info("Series {}: the organiser created event {} for {}, custom links changed: {}",
+                seriesId, created.eventId(), date, created.changedLinks());
         return created.eventId();
     }
 
     private static boolean hasSessionData(NewEventData eventData, RecurrenceData recurrenceData) {
         return eventData != null && eventData.getStartDate() != null && eventData.getEndDate() != null
                 && eventData.getRegistrationDeadline() != null && recurrenceData != null;
-    }
-
-    /** Custom links need every session event. Without links, only deleted sessions matter. */
-    private static Map<String, StoredEvent> readSessionEvents(RecurrenceSchedule schedule,
-            List<DocumentSnapshot> links, Transaction transaction) throws Exception {
-        Set<String> eventIds = RecurrenceCustomLinkResolver.createdEventIds(schedule);
-        return links.isEmpty()
-                ? EventsRepository.getArchivedEventsInTransaction(eventIds, transaction)
-                : EventsRepository.getStoredEventsInTransaction(eventIds, transaction);
     }
 
     private Attempt createSession(String seriesId, SeriesCopy copy, NewEventData eventData,
