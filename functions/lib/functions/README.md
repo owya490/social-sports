@@ -178,6 +178,16 @@ events older than one hour are acknowledged without processing. Firestore and
 Logging do not share a transaction, so duplicate publication remains possible.
 The publisher uses a deterministic insert ID for source-event redelivery.
 
+### Missed nightly job
+
+A nightly run that does not start, times out or crashes can write no ERROR
+line. `recurringEventsCron` stores the Sydney date of each finished run in the
+Firestore document `CronRuns/recurringEventsCron`. Each
+`expirePendingBookingsCron` call checks this date. From 00:30 Sydney time, it
+logs one ERROR a day if no run is recorded for that day. If the document does
+not exist, the check creates it and reports from the next night. A manual run
+counts for its own day only.
+
 ### Configuration and rollout
 
 Merges to `master` deploy `explainErrorAlert` and reconcile its existing sink

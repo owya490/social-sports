@@ -1,8 +1,11 @@
 package com.functions.tickets.controllers;
 
+import java.time.Clock;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.functions.events.services.RecurringEventsCronWatch;
 import com.functions.global.controllers.AbstractConfiguredHttpFunction;
 import com.functions.tickets.services.BookingApprovalService;
 import com.functions.tickets.services.BookingApprovalService.ExpirePendingOrdersResult;
@@ -16,9 +19,22 @@ import com.google.cloud.functions.HttpResponse;
  * <p>Designed to be triggered by Cloud Scheduler every 15 minutes.
  * Returns HTTP 200 with a JSON-like summary of {@code checked}, {@code expired},
  * and {@code errors} counts for observability.
+ *
+ * <p>Each call also checks that the nightly recurringEventsCron run finished, because this
+ * schedule does not depend on that job.
  */
 public class ExpirePendingBookingsCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(ExpirePendingBookingsCronEndpoint.class);
+
+    private final Clock clock;
+
+    public ExpirePendingBookingsCronEndpoint() {
+        this(Clock.systemUTC());
+    }
+
+    public ExpirePendingBookingsCronEndpoint(Clock clock) {
+        this.clock = clock;
+    }
 
     @Override
     public void service(HttpRequest request, HttpResponse response) throws Exception {
@@ -52,6 +68,8 @@ public class ExpirePendingBookingsCronEndpoint extends AbstractConfiguredHttpFun
             expireError = e;
             logger.error("Error during expire pending bookings pass", e);
         }
+
+        RecurringEventsCronWatch.check(clock);
 
         if (expireError != null) {
             response.setStatusCode(500);

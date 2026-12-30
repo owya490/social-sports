@@ -10,6 +10,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -61,6 +62,7 @@ import com.functions.events.repositories.EventCollectionsRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository;
 import com.functions.events.repositories.RecurrenceSeriesRepository.SeriesWrite;
 import com.functions.events.repositories.RecurrenceTemplateRepository;
+import com.functions.events.repositories.RecurringEventsCronRunRepository;
 import com.functions.events.services.RecurrenceScheduleConversion.HoldReason;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.firebase.services.FirebaseService;
@@ -290,6 +292,34 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
 
         RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, false, false, template);
         assertEquals(summary(1, 0), runEndpoint(200));
+    }
+
+    @Test
+    public void cronEndpointRecordsTheSydneyDateOfAFinishedRunEvenWithFailures() throws Exception {
+        RecurrenceTemplateRepository.createRecurrenceTemplate(SERIES_ID, true, false,
+                legacyTemplate(eventData(false), List.of()));
+        LocalDate before = LocalDate.now(SYDNEY);
+
+        runEndpoint(500);
+
+        String recorded = (String) doc("CronRuns/recurringEventsCron").get("lastCompletedDate");
+        assertTrue(List.of(before.toString(), LocalDate.now(SYDNEY).toString()).contains(recorded));
+    }
+
+    @Test
+    public void cronEndpointKeepsItsResponseWhenItCannotRecordTheRun() throws Exception {
+        Logger endpointLogger = Logger.getLogger(RecurringEventsCronEndpoint.class.getName());
+        endpointLogger.addHandler(logHandler);
+        try (var runs = mockStatic(RecurringEventsCronRunRepository.class)) {
+            runs.when(() -> RecurringEventsCronRunRepository.recordCompleted(any()))
+                    .thenThrow(new IllegalStateException("write refused"));
+
+            assertEquals(summary(0, 0), runEndpoint(200));
+        } finally {
+            endpointLogger.removeHandler(logHandler);
+        }
+        assertEquals(1, logs(Level.SEVERE).size());
+        assertTrue(logs(Level.SEVERE).get(0).startsWith("recurringEventsCron finished, but could not record"));
     }
 
     private static JsonNode runEndpoint(int status) throws Exception {

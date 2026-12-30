@@ -1,5 +1,6 @@
 package com.functions.events.controllers;
 
+import com.functions.events.repositories.RecurringEventsCronRunRepository;
 import com.functions.events.services.RecurrenceScheduleCronService;
 import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.global.controllers.AbstractConfiguredHttpFunction;
@@ -10,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Clock;
+import java.time.LocalDate;
 
 public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsCronEndpoint.class);
@@ -39,8 +41,16 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
             return;
         }
 
-        RunResult result = new RecurrenceScheduleCronService(Clock.systemUTC(),
+        Clock clock = Clock.systemUTC();
+        // Read before the run, so that a run that passes midnight does not count for the next day.
+        LocalDate runDate = LocalDate.ofInstant(clock.instant(), RecurrenceScheduleCronService.CRON_ZONE);
+        RunResult result = new RecurrenceScheduleCronService(clock,
                 RecurrenceScheduleCronService.configuredCutoverDate()).runAll();
+        try {
+            RecurringEventsCronRunRepository.recordCompleted(runDate);
+        } catch (Exception e) {
+            logger.error("recurringEventsCron finished, but could not record the run of {}", runDate, e);
+        }
         response.setStatusCode(result.failedSeriesIds().isEmpty() ? 200 : 500);
         response.setContentType("application/json");
         // This endpoint needs no sign-in, so the response must not name series or events.
