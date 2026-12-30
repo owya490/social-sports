@@ -1,6 +1,10 @@
-import { Children, isValidElement, ReactElement, ReactNode } from "react";
-import { highlight, RecurringWalkthrough } from "./RecurringWalkthrough";
+import { Children, EffectCallback, isValidElement, ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EMPTY_RECURRENCE_TEMPLATE } from "@/interfaces/RecurringEventTypes";
+import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
+import { RECURRING_WALKTHROUGH_STEPS, RecurringWalkthrough } from "./RecurringWalkthrough";
 
+jest.mock("@/components/events/create/forms/ReservedSlotsForm", () => ({ ReservedSlotsForm: () => null }));
 jest.mock("@headlessui/react", () => ({ Dialog: () => null, DialogPanel: () => null, DialogTitle: () => null }));
 
 type Element = ReactElement<{ children?: ReactNode; onClick: () => void }>;
@@ -22,12 +26,13 @@ function mount(storage: Pick<Storage, "getItem" | "setItem">) {
     initial.push(typeof value === "function" ? value() : value);
     return [initial[initial.length - 1], setState];
   });
-  const useEffect = jest.spyOn(react, "useEffect").mockImplementation(() => undefined);
+  const effects: EffectCallback[] = [];
+  const useEffect = jest.spyOn(react, "useEffect").mockImplementation((effect) => void effects.push(effect));
   Object.assign(global, { window: { localStorage: storage } });
   const view = RecurringWalkthrough();
   useState.mockRestore();
   useEffect.mockRestore();
-  return { view, setState, open: initial[0] };
+  return { view, setState, open: initial[0], effect: effects[0] };
 }
 
 const blocked = () => {
@@ -51,31 +56,67 @@ it.each([jest.fn(), jest.fn(blocked)])("closes on Skip and remembers it", (setIt
   expect(setState).toHaveBeenLastCalledWith(false);
 });
 
-function page(element: object | null) {
+it("moves to the next step", () => {
+  const { view, setState } = mount({ getItem: () => null, setItem: jest.fn() });
+
+  find(view, "Next")!.props.onClick();
+
+  expect(setState).toHaveBeenLastCalledWith(1);
+});
+
+function runEffect(element: object | null) {
+  const { effect } = mount({ getItem: () => null, setItem: jest.fn() });
   const body = { style: { paddingBottom: "" } };
+  const querySelector = jest.fn(() => element);
   Object.assign(global, {
-    document: { body, querySelector: () => element },
+    document: { body, querySelector },
     window: { matchMedia: () => ({ matches: true }) },
   });
-  return body;
+  return { clear: effect(), body, querySelector };
 }
 
-it("rings the target of a step and removes the ring", () => {
+it("rings the target of the open step and removes the ring", () => {
   const element = { classList: { add: jest.fn(), remove: jest.fn() }, scrollIntoView: jest.fn() };
-  const body = page(element);
+  const { clear, body, querySelector } = runEffect(element);
 
-  const clear = highlight([["[data-walkthrough]"]])!;
-
+  expect(querySelector).toHaveBeenCalledWith('[data-tour="series-calendar"]');
   expect(element.classList.add).toHaveBeenCalled();
   expect(element.scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
-  clear();
+  expect(body.style.paddingBottom).toBe("60vh");
+  (clear as () => void)();
   expect(element.classList.remove.mock.calls).toEqual(element.classList.add.mock.calls);
   expect(body.style.paddingBottom).toBe("");
 });
 
 it("shows a step without a ring when its target is missing", () => {
-  const body = page(null);
+  const { clear, body } = runEffect(null);
 
-  expect(highlight([["[data-walkthrough]"]])).toBeUndefined();
+  expect(clear).toBeUndefined();
   expect(body.style.paddingBottom).toBe("");
+});
+
+it("has a target on the Recurrence tab for each step", () => {
+  const html = renderToStaticMarkup(
+    <RecurringHubRecurrence
+      template={{
+        ...EMPTY_RECURRENCE_TEMPLATE,
+        schedule: {
+          dates: {},
+          startTime: "19:00",
+          timeZone: "Australia/Sydney",
+          createDaysBefore: 1,
+          reservedSlots: [],
+          version: 1,
+        },
+      }}
+      sessions={[]}
+      sessionStarts={new Map()}
+      capacity={10}
+      readOnly={false}
+      onSave={jest.fn()}
+      onUnsavedChange={jest.fn()}
+    />
+  );
+
+  for (const { target } of RECURRING_WALKTHROUGH_STEPS) expect(html).toContain(`data-tour="${target}"`);
 });
