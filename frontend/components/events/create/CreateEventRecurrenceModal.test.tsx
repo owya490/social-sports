@@ -1,5 +1,5 @@
 import { DEFAULT_RECURRENCE_FORM_DATA } from "@/interfaces/RecurringEventTypes";
-import { Children, ComponentProps, EffectCallback, isValidElement, ReactElement, ReactNode } from "react";
+import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } from "react";
 import { CreateEventRecurrenceModal } from "./CreateEventRecurrenceModal";
 import { RecurringEventsForm } from "./forms/RecurringEventsForm";
 
@@ -33,9 +33,6 @@ describe("CreateEventRecurrenceModal", () => {
         state[slot] = next;
       }];
     });
-    jest.spyOn(react, "useEffect").mockImplementation((effect: EffectCallback) => {
-      effect();
-    });
     const onSave = jest.fn();
     const render = () => {
       index = 0;
@@ -56,10 +53,7 @@ describe("CreateEventRecurrenceModal", () => {
     return {
       onSave,
       form,
-      unsaved: () => {
-        render();
-        return render().panel.props.hasUnsavedChanges;
-      },
+      unsaved: () => render().panel.props.hasUnsavedChanges,
       save: () => findAll(render().content, "button")
         .find((button) => button.props.children === "Save recurrence")!.props.onClick(),
       message: () => findAll(render().content, "p").find((p) => p.props.role === "status")!.props.children,
@@ -87,5 +81,7 @@ describe("CreateEventRecurrenceModal", () => {
     expect(panel.unsaved()).toBe(false);
     panel.form().setRecurrenceData({ ...panel.form().newRecurrenceData, dates: ["2027-03-01"] });
     expect(panel.unsaved()).toBe(true);
+    panel.save();
+    expect(panel.unsaved()).toBe(false);
   });
 });

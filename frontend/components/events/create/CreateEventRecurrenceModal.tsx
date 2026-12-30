@@ -3,7 +3,7 @@
 import { RecurringEventsForm } from "@/components/events/create/forms/RecurringEventsForm";
 import { EventHubPanel } from "@/components/organiser/v2/event-hub/EventHubPanel";
 import { NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type CreateEventRecurrenceModalProps = {
   open: boolean;
@@ -29,11 +29,11 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
   const [saveRefused, setSaveRefused] = useState(false);
 
   // Only chosen dates take real work to make again, so only they ask before the panel closes.
-  const datesChanged = draft.dates?.join() !== initial.dates?.join();
-  useEffect(() => {
-    onUnsavedChange(datesChanged);
-    return () => onUnsavedChange(false);
-  }, [datesChanged, onUnsavedChange]);
+  const changeDraft = (next: NewRecurrenceFormData) => {
+    setDraft(next);
+    // Set in the same event, so that an immediate Escape also asks.
+    onUnsavedChange(next.dates?.join() !== initial.dates?.join());
+  };
 
   const handleClose = () => {
     onCancelEnable();
@@ -59,7 +59,7 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
       <RecurringEventsForm
         startDate={startDate}
         newRecurrenceData={draft}
-        setRecurrenceData={setDraft}
+        setRecurrenceData={changeDraft}
         hideEnableSwitch
         onPendingDateChange={setPendingDate}
       />
@@ -101,9 +101,14 @@ export function CreateEventRecurrenceModal({
 }: CreateEventRecurrenceModalProps) {
   const [unsaved, setUnsaved] = useState(false);
 
+  const close = () => {
+    setUnsaved(false);
+    onClose();
+  };
+
   const handleDismiss = () => {
     onCancelEnable();
-    onClose();
+    close();
   };
 
   return (
@@ -113,7 +118,7 @@ export function CreateEventRecurrenceModal({
           startDate={startDate}
           initial={{ ...value, recurrenceEnabled: true }}
           onSave={onSave}
-          onClose={onClose}
+          onClose={close}
           onCancelEnable={onCancelEnable}
           onUnsavedChange={setUnsaved}
         />
