@@ -63,7 +63,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
-const SERIES_CHANGED = 
+const SERIES_CHANGED =
   "Nothing was saved, because this series changed after you opened it. Refresh the page, then try again.";
 const SERIES_ON_HOLD = "Nothing was saved. You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
