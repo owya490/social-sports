@@ -230,6 +230,12 @@ export default function OrganiserRecurringHubV2Page() {
   const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
     writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
 
+  const saveSchedule = async (version: number, changes: UpdateRecurrenceTemplateData) => {
+    await save(version, changes);
+    if (currentSeries.current !== recurrenceTemplateId) return;
+    setScheduleStatus({ message: "Schedule saved." });
+  };
+
   const createSession = async (version: number, date: RecurrenceDateKey) => {
     await writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
     if (currentSeries.current !== recurrenceTemplateId) return;
@@ -352,7 +358,7 @@ export default function OrganiserRecurringHubV2Page() {
               sessionStarts={sessionStarts}
               capacity={reservedSlotLimit(eventData.eventTicketTypes)}
               readOnly={readOnly}
-              onSave={save}
+              onSave={saveSchedule}
               onCreateSession={createSession}
               month={scheduleMonth}
               onMonthChange={setScheduleMonth}

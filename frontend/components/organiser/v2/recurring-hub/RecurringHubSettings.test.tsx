@@ -320,7 +320,7 @@ describe("Recurring series saves", () => {
     }
   });
 
-  it("says that a session was created until the next edit or write", async () => {
+  it("says what was written until the next edit or write", async () => {
     const page = mountPage();
     try {
       const updated = { ...schedule, version: 2 };
@@ -350,6 +350,11 @@ describe("Recurring series saves", () => {
       expect(message()).toBeDefined();
       await expect(page.schedule().props.onSave(3, {})).rejects.toThrow("offline");
       expect(message()).toBeUndefined();
+
+      jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({ ...response, version: 4 });
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: { ...updated, version: 4 } });
+      await page.schedule().props.onSave(3, {});
+      expect(message()).toBe("Schedule saved.");
     } finally {
       page.restore();
     }
