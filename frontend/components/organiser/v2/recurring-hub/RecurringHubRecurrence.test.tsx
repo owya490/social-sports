@@ -31,7 +31,7 @@ type AnyElement = ReactElement<{
   schedule: { dates: Record<string, unknown> };
   onClick: () => void;
   role?: string;
-  onSubmit: (event: { preventDefault: () => void; currentTarget?: { querySelector: () => unknown } }) => void;
+  onSubmit: (event: { preventDefault: () => void }) => void;
   onChange: (event: { target: { value?: string; checked?: boolean } }) => void;
   onCancelDate: (date: string) => void;
 }>;
@@ -176,23 +176,23 @@ describe("RecurringHubRecurrence draft", () => {
 
   const { SCHEDULED, CREATED, CANCELLED } = RecurrenceDateStatus;
 
+  // The added dates are in 2099, within two years of this clock.
+  const inJanuary2099 = () => jest.useFakeTimers({ now: new Date("2099-01-01T00:00:00Z"), doNotFake: ["setImmediate"] });
+  afterEach(() => jest.useRealTimers());
+
   // Types a date in the "Add date" field and submits its form.
   function addable(overrides: Partial<typeof props> = {}) {
+    inJanuary2099();
     const page = mount(overrides);
     const field = () => findAll(page.render(), "input").filter((input) => input.props.type === "date")[2];
-    const focus = jest.fn();
     return {
       ...page,
-      focus,
       field: () => (field().props as { value?: string }).value,
       note: () => findAll(page.render(), "p").filter((p) => p.props.role === "status")
         .flatMap((p) => findAll(p.props.children, "span"))[0]?.props.children,
       add: (value: string) => {
         field().props.onChange({ target: { value } });
-        findAll(page.render(), "form")[1].props.onSubmit({
-          preventDefault: () => {},
-          currentTarget: { querySelector: () => ({ focus }) },
-        });
+        findAll(page.render(), "form")[1].props.onSubmit({ preventDefault: () => {} });
       },
     };
   }
@@ -205,7 +205,7 @@ describe("RecurringHubRecurrence draft", () => {
   it("adds one date to the draft and sends it with the other dates", async () => {
     const onSave = jest.fn().mockResolvedValue(undefined);
     const onMonthChange = jest.fn();
-    const { render, calendar, add, field, note, focus } = addable({
+    const { render, calendar, add, field, note } = addable({
       onSave,
       onMonthChange,
       template: withDates({ "2099-03-06": date(SCHEDULED), "2099-03-13": date(CANCELLED) }),
@@ -221,7 +221,6 @@ describe("RecurringHubRecurrence draft", () => {
     expect(onMonthChange).toHaveBeenLastCalledWith("2099-04");
     expect(note()).toBe("Added Saturday 4 April 2099. It is not saved yet.");
     expect(field()).toBe("");
-    expect(focus).toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
 
     findAll(render(), EventHubPrimaryButton)[0].props.onClick();
@@ -275,13 +274,14 @@ describe("RecurringHubRecurrence draft", () => {
     ["an empty field", "", "Choose a valid date."],
     ["a date that does not exist", "2099-02-30", "Choose a valid date."],
     ["a past date", "2099-03-05", "That date is in the past."],
+    ["a date more than two years ahead", "2101-03-07", "Choose a date no later than Sunday 6 March 2101."],
+    ["the last date that the field takes", "9999-12-31", "Choose a date no later than Sunday 6 March 2101."],
     ["today after the session", "2099-03-06", "The session time on that date has passed."],
     ["a scheduled date", "2099-03-13", "That date is already in the series."],
     ["a date with a session", "2099-03-20", "That date is already in the series."],
     ["a deleted session", "2099-03-27", "The session on that date was deleted, so you cannot add that date again."],
     ["the day of a moved session", "2099-03-21", "A moved session already starts at that time."],
   ])("does not add %s", (_case, value, message) => {
-    jest.useFakeTimers({ now: evening });
     const dates = {
       "2099-03-13": date(SCHEDULED),
       "2099-03-20": date(CREATED, "moved"),
@@ -293,8 +293,8 @@ describe("RecurringHubRecurrence draft", () => {
       sessionStarts: new Map([["moved" as never, new Date("2099-03-21T08:00:00Z")]]),
     });
 
+    jest.setSystemTime(evening);
     add(value);
-    jest.useRealTimers();
 
     expect(note()).toBe(message);
     expect(calendar().schedule.dates).toEqual(dates);
@@ -307,6 +307,25 @@ describe("RecurringHubRecurrence draft", () => {
 
     expect(note()).toBe("A series cannot have more than 99 scheduled dates.");
     expect(Object.keys(calendar().schedule.dates)).toHaveLength(99);
+  });
+
+  it("says which added and restored dates Update dates removed", () => {
+    const { apply, add, note, calendar, setEndDate } = addable({
+      template: withDates({ "2099-03-06": date(SCHEDULED), "2099-03-27": date(CANCELLED) }),
+    });
+
+    apply();
+    expect(note()).toBeUndefined();
+    add("2099-03-07");
+    apply();
+    expect(note()).toBe('"Update dates" removed Saturday 7 March 2099. Add it again if you need it.');
+
+    ["2099-04-01", "2099-04-02", "2099-04-03"].forEach(add);
+    calendar().onUndoCancelDate("2099-03-27");
+    setEndDate("2099-03-20");
+    apply();
+    expect(note()).toBe('"Update dates" removed 4 dates: Friday 27 March 2099, Wednesday 1 April 2099, ' +
+      "Thursday 2 April 2099 and 1 more. Add them again if you need them.");
   });
 
   it("leaves out a removed new date when the pattern is applied again", () => {

@@ -45,6 +45,13 @@ function isDateKey(value: string) {
   }
 }
 
+function removedDatesNotice(dates: string[]) {
+  const shown = dates.slice(0, 3).map((date) => formatSeriesDate(date, "long")).join(", ");
+  if (dates.length === 1) return `"Update dates" removed ${shown}. Add it again if you need it.`;
+  const more = dates.length > 3 ? ` and ${dates.length - 3} more` : "";
+  return `"Update dates" removed ${dates.length} dates: ${shown}${more}. Add them again if you need them.`;
+}
+
 // Review and back remove the focused button. A stable function runs only when a view mounts.
 const focusView = (view: HTMLDivElement | null) => view?.focus();
 
@@ -72,6 +79,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const { schedule, eventData, recurrenceData } = template;
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
+  const latestNewDate = addMonthsClamped(today, 24);
   const [draft, setDraft] = useState(schedule);
   const [initialPattern] = useState<RecurrencePattern>(schedule.lastPattern ?? {
     frequency: recurrenceData.frequency,
@@ -87,7 +95,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
   const [error, setError] = useState("");
   const [newDate, setNewDate] = useState("");
-  const [addNote, setAddNote] = useState<{ text: string; refused?: boolean }>();
+  // The count makes a repeated message a new one, so that a screen reader says it again.
+  const [addNote, setAddNote] = useState<{ text: string; refused?: boolean; count: number }>();
+  // Dates that the organiser added or restored in this draft.
+  const [chosenDates, setChosenDates] = useState<string[]>([]);
   const [leaveHref, setLeaveHref] = useState<string>();
   const router = useRouter();
   const locked = readOnly || saving;
@@ -155,6 +166,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setDraft(schedule);
     setPattern(initialPattern);
     setRemovedDates([]);
+    setChosenDates([]);
     setAppliedPattern(undefined);
     setGenerationOverride(undefined);
     setNewDate("");
@@ -179,13 +191,14 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         if (schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) return true;
         return !removedDates.includes(date) && canSchedule(date);
       });
-      setDraft({
-        ...draft,
-        lastPattern: pattern,
-        dates: replaceScheduledDatesFromPattern(draft.dates, eligibleDates, today),
-      });
+      const nextDates = replaceScheduledDatesFromPattern(draft.dates, eligibleDates, today);
+      const lost = scheduledDates
+        .filter((date) => chosenDates.includes(date) && nextDates[date]?.status !== RecurrenceDateStatus.SCHEDULED)
+        .sort();
+      setDraft({ ...draft, lastPattern: pattern, dates: nextDates });
       setAppliedPattern({ dates, startTime: draft.startTime });
-      setAddNote(undefined);
+      if (lost.length) announce(removedDatesNotice(lost), true);
+      else setAddNote(undefined);
       if (dates[0]) setMonth(dates[0].slice(0, 7));
       setError("");
     } catch {
@@ -193,7 +206,14 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
   }
 
+  function announce(text: string, refused?: boolean) {
+    setAddNote((current) => ({ text, refused, count: (current?.count ?? 0) + 1 }));
+  }
+
   function changeDate(date: string, status: RecurrenceDateStatus) {
+    if (status === RecurrenceDateStatus.SCHEDULED && schedule.dates[date]?.status !== status) {
+      setChosenDates((current) => [...current, date]);
+    }
     // A new date leaves the draft when removed, so the next pattern must be told to skip it.
     if (status === RecurrenceDateStatus.CANCELLED && !schedule.dates[date]) {
       setRemovedDates((current) => [...current, date]);
@@ -218,6 +238,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     // The server does not restore a deleted session.
     if (current?.eventId) return "The session on that date was deleted, so you cannot add that date again.";
     if (date < today) return "That date is in the past.";
+    // A far year is a typing error, and the calendar cannot show the year 9999.
+    if (!schedule.dates[date] && date > latestNewDate) {
+      return `Choose a date no later than ${formatSeriesDate(latestNewDate, "long")}.`;
+    }
     if (!canSchedule(date)) return "The session time on that date has passed.";
     const startMs = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
     if (Object.values(draft.dates).some(({ eventId }) => eventId && sessionStarts.get(eventId)?.getTime() === startMs)) {
@@ -228,14 +252,13 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
   }
 
-  function addDate(event: FormEvent<HTMLFormElement>) {
+  function addDate(event: FormEvent) {
     event.preventDefault();
     if (disabled) return;
-    event.currentTarget.querySelector("input")?.focus();
     setError("");
     const refusal = addDateRefusal(newDate);
     if (refusal) {
-      setAddNote({ text: refusal, refused: true });
+      announce(refusal, true);
       return;
     }
     const longDate = formatSeriesDate(newDate, "long");
@@ -245,11 +268,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setRemovedDates((current) => current.filter((date) => date !== newDate));
     setMonth(newDate.slice(0, 7));
     setNewDate("");
-    setAddNote({
-      text: savedStatus === RecurrenceDateStatus.SCHEDULED
-        ? `${longDate} is back in the series.`
-        : `${savedStatus ? "Restored" : "Added"} ${longDate}. It is not saved yet.`,
-    });
+    announce(savedStatus === RecurrenceDateStatus.SCHEDULED
+      ? `${longDate} is back in the series.`
+      : `${savedStatus ? "Restored" : "Added"} ${longDate}. It is not saved yet.`);
   }
 
   async function save() {
@@ -493,7 +514,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             <form noValidate onSubmit={addDate}>
               <fieldset disabled={disabled} className="flex items-end gap-2">
                 <label className="min-w-0 flex-1 text-sm sm:max-w-56">Extra session date
-                  <input type="date" min={today} value={newDate} className={fieldClass}
+                  <input type="date" min={today} max={latestNewDate} value={newDate} className={fieldClass}
                     onChange={(event) => {
                       setNewDate(event.target.value);
                       setAddNote(undefined);
@@ -504,7 +525,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               {/* Always on the page, so that a screen reader announces each new message. */}
               <p role="status" className={addNote ? `mt-2 text-sm ${addNote.refused ? "text-danger" : ""}` : "sr-only"}>
                 {addNote && (
-                  <span key={addNote.text} ref={showMessage} className="block scroll-mb-32">{addNote.text}</span>
+                  <span key={addNote.count} ref={showMessage} className="block scroll-mb-32">{addNote.text}</span>
                 )}
               </p>
             </form>
