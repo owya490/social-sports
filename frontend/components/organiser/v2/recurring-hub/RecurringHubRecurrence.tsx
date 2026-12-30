@@ -1,5 +1,7 @@
 "use client";
 
+import { setLeaveGuard } from "@/components/organiser/leaveGuard";
+import { DiscardChangesModal } from "@/components/organiser/v2/event-hub/EventHubPanel";
 import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { ReservedSlotsForm } from "@/components/events/create/forms/ReservedSlotsForm";
 import { EventId } from "@/interfaces/EventTypes";
@@ -23,7 +25,8 @@ import {
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FocusEvent, FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
@@ -68,6 +71,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [saving, setSaving] = useState(false);
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
   const [error, setError] = useState("");
+  const [leaveHref, setLeaveHref] = useState<string>();
+  const router = useRouter();
   const locked = readOnly || saving;
   const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
@@ -102,9 +107,46 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       event.preventDefault();
       event.returnValue = "";
     };
+    // Links and menus inside the site do not unload the page.
+    const holdMove = (href: string) => {
+      const url = new URL(href, window.location.href);
+      // Another site unloads the page, and a link to this page keeps the draft.
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return false;
+      setLeaveHref(`${url.pathname}${url.search}${url.hash}`);
+      return true;
+    };
+    // Capture runs before the link moves. The link's own handler still closes its menu.
+    const handleClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element).closest("a[href]");
+      if (!link || link.hasAttribute("download")) return;
+      if ((link.getAttribute("target") ?? "_self") !== "_self") return;
+      if (holdMove(link.getAttribute("href")!)) event.preventDefault();
+    };
     window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("click", handleClick, true);
+    const clearGuard = setLeaveGuard(holdMove);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("click", handleClick, true);
+      clearGuard();
+    };
   }, [unsaved, readOnly]);
+
+  const showBar = unsaved && !readOnly && !preview;
+  useEffect(() => {
+    if (!showBar) return;
+    // The bar can appear on top of the control that made the change.
+    const focused = document.activeElement;
+    if (focused !== document.body) focused?.scrollIntoView({ block: "nearest" });
+  }, [showBar]);
+
+  // Browsers do not count a sticky bar when they scroll to keyboard focus.
+  function keepAboveBar({ target, currentTarget }: FocusEvent<HTMLElement>) {
+    if (!showBar || target === currentTarget || target.closest("[data-unsaved-bar]")) return;
+    if (target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
+  }
 
   function discard() {
     setDraft(schedule);
@@ -312,7 +354,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
           />
         </div>
       ) : (
-        <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" className="space-y-6 outline-none">
+        <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" onFocus={keepAboveBar}
+          className={`space-y-6 outline-none ${showBar ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-32" : ""}`}>
           <form onSubmit={applyPattern} data-tour="series-pattern">
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
               <label className="text-sm">Frequency
@@ -390,18 +433,36 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               maxCapacity={capacity}
             />
           </fieldset>
-          <div className="flex justify-end gap-2">
-            {unsaved && (
-              <EventHubGhostButton disabled={saving || Boolean(creatingDate)} onClick={discard}>Discard changes</EventHubGhostButton>
+          {/* In the flow while the walkthrough marks the button, so that its step card does not cover it. */}
+          <div data-unsaved-bar={showBar || undefined} className={`flex flex-wrap items-center justify-end gap-2 ${showBar
+            ? "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 rounded-xl border border-border bg-background p-3 has-[[data-tour].outline]:static"
+            : ""}`}>
+            {showBar && (
+              <>
+                <p className="mr-auto text-sm font-semibold">Not saved yet</p>
+                <EventHubGhostButton disabled={saving || Boolean(creatingDate)} onClick={discard}>Discard changes</EventHubGhostButton>
+              </>
             )}
             <span data-tour="series-review" className="flex">
               <EventHubPrimaryButton disabled={disabled || !unsaved || !validSettings} onClick={review}>
                 Review changes
               </EventHubPrimaryButton>
             </span>
+            {showBar && !validSettings && (
+              <p className="w-full text-sm">Set &quot;Create sessions (days before)&quot; from 0 to 365.</p>
+            )}
           </div>
         </div>
       )}
+      <DiscardChangesModal
+        isOpen={leaveHref !== undefined}
+        onKeepEditing={() => setLeaveHref(undefined)}
+        onDiscard={() => {
+          discard();
+          setLeaveHref(undefined);
+          router.push(leaveHref!);
+        }}
+      />
     </EventHubStage>
   );
 }
