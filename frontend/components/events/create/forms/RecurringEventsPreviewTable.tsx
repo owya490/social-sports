@@ -1,3 +1,5 @@
+import { formatSeriesDate } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
+import { formatDateInLocalYmd } from "@/services/src/datetimeUtils";
 import { Timestamp } from "firebase/firestore";
 import { useEffect, useRef } from "react";
 
@@ -43,6 +45,7 @@ export const RecurringEventsPreviewTable = ({ recurrenceDates, onRemove }: Recur
           {recurrenceDates.map((date, index) => {
             const isLast = index === recurrenceDates.length - 1;
             const classes = isLast ? "px-4 py-3" : "px-4 py-3 border-b border-border";
+            const label = formatSeriesDate(formatDateInLocalYmd(date.toDate()), "long");
 
             return (
               <tr key={date.toMillis()} className="hover:bg-surface-hover transition-colors">
@@ -50,14 +53,14 @@ export const RecurringEventsPreviewTable = ({ recurrenceDates, onRemove }: Recur
                   <span className="text-sm text-foreground-secondary font-sans tabular-nums">{index + 1}</span>
                 </td>
                 <td className={classes}>
-                  <span className="text-sm text-foreground font-sans">{date.toDate().toDateString()}</span>
+                  <span className="text-sm text-foreground font-sans">{label}</span>
                 </td>
                 {onRemove && (
                   <td className={`text-right ${isLast ? "px-3 py-1.5" : "px-3 py-1.5 border-b border-border"}`}>
                     {index > 0 && (
                       <button
                         type="button"
-                        aria-label={`Remove ${date.toDate().toDateString()}`}
+                        aria-label={`Remove ${label}`}
                         onClick={() => {
                           removedIndex.current = index;
                           onRemove(date);
