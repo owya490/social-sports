@@ -197,7 +197,7 @@ export function SeriesScheduleCalendar({
   const title = formatSeriesDate(`${month}-01`, "month");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-walkthrough="calendar">
       <div className="overflow-hidden rounded-xl border border-border bg-background">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2.5 sm:px-4">
           <button
@@ -292,7 +292,7 @@ export function SeriesScheduleCalendar({
         </div>
       </div>
 
-      <section aria-label={`Dates in ${title}`}>
+      <section aria-label={`Dates in ${title}`} data-walkthrough="list">
         {monthEntries.length === 0 ? (
           <p className="py-6 text-center text-sm text-foreground-muted font-sans">No series dates in {title}.</p>
         ) : (
