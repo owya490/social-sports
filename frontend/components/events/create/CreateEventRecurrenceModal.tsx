@@ -3,7 +3,7 @@
 import { RecurringEventsForm } from "@/components/events/create/forms/RecurringEventsForm";
 import { EventHubPanel } from "@/components/organiser/v2/event-hub/EventHubPanel";
 import { NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type CreateEventRecurrenceModalProps = {
   open: boolean;
@@ -20,10 +20,20 @@ type BodyProps = {
   onSave: (data: NewRecurrenceFormData) => void;
   onClose: () => void;
   onCancelEnable: () => void;
+  onUnsavedChange: (unsaved: boolean) => void;
 };
 
-function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnable }: BodyProps) {
+function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnable, onUnsavedChange }: BodyProps) {
   const [draft, setDraft] = useState<NewRecurrenceFormData>(initial);
+  const [pendingDate, setPendingDate] = useState("");
+  const [saveRefused, setSaveRefused] = useState(false);
+
+  // Only chosen dates take real work to make again, so only they ask before the panel closes.
+  const datesChanged = draft.dates?.join() !== initial.dates?.join();
+  useEffect(() => {
+    onUnsavedChange(datesChanged);
+    return () => onUnsavedChange(false);
+  }, [datesChanged, onUnsavedChange]);
 
   const handleClose = () => {
     onCancelEnable();
@@ -31,6 +41,11 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
   };
 
   const handleSave = () => {
+    // A date in the field is not in the series yet, so a save would lose it.
+    if (pendingDate) {
+      setSaveRefused(true);
+      return;
+    }
     onSave({ ...draft, recurrenceEnabled: true });
     onClose();
   };
@@ -46,7 +61,12 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
         newRecurrenceData={draft}
         setRecurrenceData={setDraft}
         hideEnableSwitch
+        onPendingDateChange={setPendingDate}
       />
+      {/* Always on the page, so that a screen reader announces the message. */}
+      <p role="status" className={saveRefused && pendingDate ? "mt-4 text-sm text-danger font-sans" : "sr-only"}>
+        {saveRefused && pendingDate && 'Select "Add date", or clear the date.'}
+      </p>
       <div className="mt-6 flex items-center justify-end gap-2 border-t border-border pt-4">
         <button
           type="button"
@@ -79,13 +99,15 @@ export function CreateEventRecurrenceModal({
   onSave,
   onCancelEnable,
 }: CreateEventRecurrenceModalProps) {
+  const [unsaved, setUnsaved] = useState(false);
+
   const handleDismiss = () => {
     onCancelEnable();
     onClose();
   };
 
   return (
-    <EventHubPanel open={open} onClose={handleDismiss} title="Recurring event" wide>
+    <EventHubPanel open={open} onClose={handleDismiss} title="Recurring event" wide hasUnsavedChanges={unsaved}>
       {open ? (
         <RecurrencePanelBody
           startDate={startDate}
@@ -93,6 +115,7 @@ export function CreateEventRecurrenceModal({
           onSave={onSave}
           onClose={onClose}
           onCancelEnable={onCancelEnable}
+          onUnsavedChange={setUnsaved}
         />
       ) : null}
     </EventHubPanel>
