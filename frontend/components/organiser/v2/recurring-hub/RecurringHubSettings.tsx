@@ -114,6 +114,9 @@ export function RecurringHubSettings({
   const stripeReady = isStripeAccountActive(user.stripeAccountActive);
   const paymentsLockedDescription = "Connect Stripe to enable this setting.";
   const bookingHelpId = useId();
+  // People cannot book a new session while this is off, paused or not.
+  const acceptsBookings = stripeReady && paymentsActive;
+  const acceptTitle = isFree ? "Accept bookings" : "Accept payments";
 
   if (loading) {
     return (
@@ -180,14 +183,16 @@ export function RecurringHubSettings({
                 checked={!paused}
                 disabled={editingDisabled}
                 locked={seriesStatus !== "active"}
-                onLabel="Open"
+                onLabel={acceptsBookings ? "Open" : "Not paused"}
                 offLabel="Paused"
                 onChange={(open) => persistToggle(setPaused, "paused")(!open)}
               />
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 <p id={bookingHelpId} className="text-xs text-foreground-secondary font-sans leading-relaxed">
                   {seriesStatus === "active"
-                    ? "Pausing bookings does not stop session creation."
+                    ? acceptsBookings
+                      ? "Pausing bookings does not stop session creation."
+                      : `People cannot book while "${acceptTitle}" is off.`
                     : seriesStatus === "inactive"
                       ? "Series inactive."
                       : "Status unavailable."}
@@ -204,7 +209,7 @@ export function RecurringHubSettings({
               </div>
             </div>
             <EventHubSettingTile
-              title={isFree ? "Accept bookings" : "Accept payments"}
+              title={acceptTitle}
               description={
                 !stripeReady
                   ? paymentsLockedDescription
@@ -214,7 +219,7 @@ export function RecurringHubSettings({
               }
               icon={isFree ? <TicketIcon /> : <CreditCardIcon />}
               tone="stripe"
-              checked={stripeReady && paymentsActive}
+              checked={acceptsBookings}
               disabled={!stripeReady || editingDisabled}
               onLabel="On"
               offLabel="Off"

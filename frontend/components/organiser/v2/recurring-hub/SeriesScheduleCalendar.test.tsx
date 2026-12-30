@@ -43,6 +43,7 @@ describe("RecurringHubPastEvents", () => {
         schedule={schedule}
         sessions={[{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }]}
         sessionDurationMs={60 * 60 * 1000}
+        onOpenRecurrence={jest.fn()}
       />
     );
     jest.useRealTimers();
