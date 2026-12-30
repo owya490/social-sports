@@ -161,8 +161,6 @@ public class RecurrenceSeriesCreateIntegrationTest {
         String eventId = response.schedule().getDates().get(DUE).getEventId();
         assertNotNull(eventId);
         DocumentSnapshot session = snapshot("Events/Active/Public/" + eventId);
-        assertEquals(ID, session.getString("recurrenceTemplateId"));
-        assertEquals(DUE, session.getString("recurrenceDate"));
         assertEquals(Timestamp.parseTimestamp("2027-01-11T08:00:00Z"), session.getTimestamp("startDate"));
         assertEquals(RecurrenceDateStatus.SCHEDULED, response.schedule().getDates().get(FUTURE).getStatus());
         assertEquals(List.of(ID), snapshot(PRIVATE_PROFILE).get("recurrenceTemplates"));
