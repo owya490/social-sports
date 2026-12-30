@@ -3,7 +3,6 @@ import { dateYmdInLocalToDate } from "@/services/src/datetimeUtils";
 import { RecurringEventsFrequencyMetadata } from "@/services/src/recurringEvents/recurringEventsConstants";
 import {
   generatePatternDates,
-  MAX_SCHEDULED_DATES,
   newSeriesPattern,
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { Radio, Switch } from "@mantine/core";
@@ -13,8 +12,7 @@ import { useEffect } from "react";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
 import "./form.css";
 
-// The first session also takes a scheduled date.
-export const MAX_RECURRENCE_AMOUNT = MAX_SCHEDULED_DATES - 1;
+export const MAX_RECURRENCE_AMOUNT = 99;
 
 // A date input gives an empty string or a five-digit year while the organiser types.
 function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): Timestamp[] {

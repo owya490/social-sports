@@ -121,7 +121,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void archivesSessionCancelsDateAndRepointsLink() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(NEXT).set(Map.of("startDate", NEXT_START)).get();
         Map<String, Object> expectedArchive = new HashMap<>(snapshot(EVENT).getData());
@@ -157,8 +157,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void clearsTheLinkWhenNoSessionIsLive() throws Exception {
-        seedEvent(OWNER);
+    public void findsOldSessionWithoutBacklinkAndClearsLinkWithNoLiveTarget() throws Exception {
+        seedEvent(OWNER, null);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(PRIVATE_USER).update("contactInformation", Map.of()).get();
         db.document(PUBLIC_USER).update("publicUpcomingOrganiserEvents", List.of(NEXT_ID)).get();
@@ -174,28 +174,30 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void leavesASessionThatOnlyAnotherOrganisersSeriesContains() throws Exception {
-        seedEvent(OWNER);
+    public void ignoresBacklinkThatDoesNotNameTheSession() throws Exception {
+        seedEvent(OWNER, "stale-series");
+        db.document(SERIES).set(series(OWNER, true)).get();
+        assertEquals(DELETED, delete());
+    }
+
+    @Test
+    public void rejectsForgedBacklinkToAnotherOrganisersSeries() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series("other-organiser", true)).get();
         db.document(PRIVATE_USER).update("recurrenceTemplates", List.of()).get();
-        var before = updateTimes();
-        assertEquals(ORDINARY_EVENT, delete());
-        assertEquals(before, updateTimes());
-        // The organiser can write any series ID to their own list.
-        db.document(PRIVATE_USER).update("recurrenceTemplates", List.of(SERIES_ID)).get();
         assertRejectedWithoutWrites(AuthorizationException.class);
     }
 
     @Test
     public void rejectsWrongEventOwner() throws Exception {
-        seedEvent("other-organiser");
+        seedEvent("other-organiser", SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         assertRejectedWithoutWrites(AuthorizationException.class);
     }
 
     @Test
     public void returnsOrdinaryOnlyForLiveEventsWithoutSeriesMembership() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document("RecurringEvents/InActive/Public/unrelated").set(Map.of(
                 "eventData", Map.of("organiserId", OWNER, "startDate", "invalid"))).get();
         var before = updateTimes();
@@ -207,8 +209,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void findsAnUnlistedSeriesByItsOrganiser() throws Exception {
-        seedEvent(OWNER);
+    public void findsUnlistedSeriesWithoutBacklinkAndSkipsUnlinkedSiblings() throws Exception {
+        seedEvent(OWNER, null);
         db.document(PRIVATE_USER).update("recurrenceTemplates", List.of("stale")).get();
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(LINK).delete().get();
@@ -218,8 +220,10 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void rejectsDuplicateEventCopies() throws Exception {
-        seedEvent(OWNER);
+    public void rejectsUnconfirmedBacklinkAndDuplicateEventCopies() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
+        db.document(SERIES).set(Map.of("eventData", Map.of("organiserId", OWNER))).get();
+        assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(ARCHIVE).set(snapshot(EVENT).getData()).get();
         assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
@@ -227,7 +231,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void resolvesLinksAtReadTimeUsingActualStarts() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(SERIES).update("schedule.dates.2027-01-18", Map.of("status", "CREATED", "eventId", "moved")).get();
         db.document(NEXT).set(Map.of("startDate", NEXT_START)).get();
@@ -248,7 +252,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void rejectsHeldSeries() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(SERIES).update("recurrenceData.pastRecurrences",
                 Map.of(KEY, EVENT_ID, NEXT_KEY, "event-created-by-old-cron")).get();
@@ -257,7 +261,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void resumesArchivedSessionEmailsEvenWhenSeriesIsHeld() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING)))
                 .thenReturn(EMAIL_INCOMPLETE, DELETED);
@@ -267,12 +271,11 @@ public class RecurrenceSessionDeleteIntegrationTest {
         var before = updateTimes();
         assertEquals(DELETED, delete(Clock.offset(CLOCK, Duration.ofMinutes(6))));
         assertEquals(before, updateTimes());
-        assertEquals(EMAIL_INCOMPLETE, delete(Clock.offset(CLOCK, Duration.ofMinutes(6))));
     }
 
     @Test
     public void concurrentDeletesCancelOnceAndStartOneSender() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         var start = new CyclicBarrier(2);
         var sends = new AtomicInteger();
@@ -307,8 +310,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
     }
 
     @Test
-    public void rejectsASessionThatTwoSeriesContain() throws Exception {
-        seedEvent(OWNER);
+    public void rejectsAmbiguousSeriesEvenWhenBacklinkMatches() throws Exception {
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         String other = "RecurringEvents/InActive/Private/series-2";
         db.document(other).set(series(OWNER, true)).get();
@@ -317,7 +320,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void rejectsSeveralDatesNamingTheEvent() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(SERIES).update("schedule.dates." + NEXT_DATE, Map.of("status", "CANCELLED", "eventId", EVENT_ID)).get();
         assertRejectedWithoutWrites(RecurrenceTemplateConflictException.class);
@@ -325,7 +328,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void rejectsASecondCopyOfTheMatchingSeries() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         String duplicate = "RecurringEvents/InActive/Private/" + SERIES_ID;
         db.document(duplicate).set(Map.of("eventData", Map.of("organiserId", OWNER))).get();
@@ -334,7 +337,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void ignoresMalformedUnrelatedSeriesDuringMembershipLookup() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, null);
         db.document(SERIES).set(series(OWNER, true)).get();
         String unrelated = "RecurringEvents/Active/Public/unrelated";
         db.document(unrelated).set(Map.of("eventData", Map.of("organiserId", OWNER),
@@ -347,7 +350,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void archivesSessionFromUnconvertedSeriesWithoutWritingSeriesOrLink() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, null);
         db.document(SERIES).set(series(OWNER, false)).get();
         DocumentSnapshot series = snapshot(SERIES);
         DocumentSnapshot link = snapshot(LINK);
@@ -362,7 +365,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void deletesASessionOfAnUnconvertedSeriesThatHasTwoCopies() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, false)).get();
         String duplicate = "RecurringEvents/InActive/Private/" + SERIES_ID;
         db.document(duplicate).set(series(OWNER, false)).get();
@@ -378,7 +381,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void skipsBadEntriesInTheOrganiserSeriesList() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, null);
         db.document(SERIES).set(series(OWNER, true)).get();
         db.document(PRIVATE_USER).update("recurrenceTemplates", Arrays.asList(null, " ", 7, "a/b")).get();
 
@@ -389,7 +392,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void ignoresAnOrganiserSeriesListThatIsNotAList() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, null);
         db.document(PRIVATE_USER).update("recurrenceTemplates", "broken").get();
 
         assertEquals(ORDINARY_EVENT, delete());
@@ -397,7 +400,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void completedDeleteNeverResends() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, SERIES_ID);
         db.document(SERIES).set(series(OWNER, true)).get();
         assertEquals(DELETED, delete());
         var before = updateTimes();
@@ -414,7 +417,7 @@ public class RecurrenceSessionDeleteIntegrationTest {
 
     @Test
     public void unconvertedDeleteResumesOnlyUnfinishedWorkAfterTimeout() throws Exception {
-        seedEvent(OWNER);
+        seedEvent(OWNER, null);
         db.document(SERIES).set(series(OWNER, false)).get();
         emails.when(() -> EmailService.sendRecurrenceSessionDeleteEmails(EVENT_ID, OWNER, db.document(PENDING)))
                 .thenReturn(EMAIL_INCOMPLETE, DELETED);
@@ -467,9 +470,13 @@ public class RecurrenceSessionDeleteIntegrationTest {
         return db.document(path).get().get();
     }
 
-    private static void seedEvent(String owner) throws Exception {
-        db.document(EVENT).set(Map.of("organiserId", owner, "isActive", true,
-                "name", "Weekly social", "price", 1500, "startDate", START, "unknownEventField", List.of("keep"))).get();
+    private static void seedEvent(String owner, String backlink) throws Exception {
+        Map<String, Object> event = new HashMap<>(Map.of("organiserId", owner, "isActive", true,
+                "name", "Weekly social", "price", 1500, "startDate", START, "unknownEventField", List.of("keep")));
+        if (backlink != null) {
+            event.put("recurrenceTemplateId", backlink);
+        }
+        db.document(EVENT).set(event).get();
     }
 
     private static Map<String, Object> series(String owner, boolean converted) {

@@ -1,4 +1,4 @@
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import { NewRecurrenceFormData, RecurrenceData, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { DocumentData, QueryDocumentSnapshot, doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { RECURRING_EVENT_PATHS } from "./recurringEventsConstants";
@@ -30,4 +30,14 @@ export async function findRecurrenceTemplateDoc(
     recurringEventsServiceLogger.error(`Error finding Recurrence Template document for recurrenceTemplateId: ${recurrenceTemplateId}, ${error}`);
     throw error;
   }
+}
+
+export function extractNewRecurrenceFormDataFromRecurrenceData(recurrenceData: RecurrenceData): NewRecurrenceFormData {
+  return {
+    frequency: recurrenceData.frequency,
+    createDaysBefore: recurrenceData.createDaysBefore,
+    recurrenceAmount: recurrenceData.recurrenceAmount,
+    recurrenceEnabled: recurrenceData.recurrenceEnabled,
+    reservedSlots: recurrenceData.reservedSlots || [],
+  };
 }

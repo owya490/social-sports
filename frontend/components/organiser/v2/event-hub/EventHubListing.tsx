@@ -412,7 +412,6 @@ export function EventHubListing({
             eventRegistrationDeadline={eventRegistrationDeadline}
             eventEventLink={eventEventLink}
             isActive={canEditDetails}
-            series={isTemplate}
             ended={ended}
             updateData={updateData}
             onSaved={() => {

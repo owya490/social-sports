@@ -1,11 +1,9 @@
 import { CustomEventLink, EMPTY_CUSTOM_EVENT_LINK } from "@/interfaces/CustomLinkTypes";
 import { EventId } from "@/interfaces/EventTypes";
-import { EndpointType } from "@/interfaces/FunctionsTypes";
 import { UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { db } from "../../firebase";
-import { executeGlobalAppControllerFunction } from "../../functions/functionsUtils";
 
 export const customEventLinksServiceLogger = new Logger("customEventLinksServiceLogger");
 
@@ -24,19 +22,11 @@ export async function getAllOrganiserCustomEventLinks(userId: UserId): Promise<C
   }
 }
 
-export async function saveCustomEventLink(userId: UserId, customEventLink: CustomEventLink): Promise<CustomEventLink> {
+export async function saveCustomEventLink(userId: UserId, customEventLink: CustomEventLink): Promise<void> {
   customEventLinksServiceLogger.info(`saveCustomEventLink, ${customEventLink}`);
-  if (customEventLink.type === "recurring") {
-    return executeGlobalAppControllerFunction<CustomEventLink, CustomEventLink>(
-      EndpointType.SAVE_RECURRENCE_CUSTOM_LINK,
-      customEventLink,
-      { attachAuth: true }
-    );
-  }
   try {
     const customEventLinkDocRef = doc(db, "CustomLinks", "Events", userId, customEventLink.customEventLink);
     await setDoc(customEventLinkDocRef, customEventLink);
-    return customEventLink;
   } catch (error) {
     customEventLinksServiceLogger.error(`saveCustomEventLink ${error}`);
     throw error;

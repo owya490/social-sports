@@ -4,7 +4,6 @@ import {
   EntityListEmptySecondaryAction,
   EntityListEmptyState,
 } from "@/components/organiser/v2/shared/EntityListEmptyState";
-import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
@@ -12,7 +11,6 @@ import { RecurringTemplateRow, RecurringTemplateRowSkeleton } from "./RecurringT
 
 type RecurringTemplatesListProps = {
   templates: RecurrenceTemplate[];
-  sessionStarts?: ReadonlyMap<EventId, Date>;
   loading: boolean;
   hasAnyTemplates: boolean;
   /** True when the search field has a non-empty query. */
@@ -22,7 +20,6 @@ type RecurringTemplatesListProps = {
 
 export function RecurringTemplatesList({
   templates,
-  sessionStarts,
   loading,
   hasAnyTemplates,
   hasActiveSearch,
@@ -72,7 +69,7 @@ export function RecurringTemplatesList({
         <div className="rounded-xl border border-border bg-background overflow-hidden">
           <div className="divide-y divide-border">
             {templates.map((template) => (
-              <RecurringTemplateRow key={template.recurrenceTemplateId} template={template} sessionStarts={sessionStarts} />
+              <RecurringTemplateRow key={template.recurrenceTemplateId} template={template} />
             ))}
           </div>
         </div>

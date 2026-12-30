@@ -33,10 +33,11 @@ const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md" }: Edita
     const parsed = Number(localValue);
     if (!Number.isSafeInteger(parsed) || parsed < min) {
       setLocalValue(String(value));
+    } else if (max !== undefined && parsed > max) {
+      setLocalValue(String(max));
+      onChange(max);
     } else {
-      const next = max !== undefined && parsed > max ? max : parsed;
-      setLocalValue(String(next));
-      if (next !== value) onChange(next);
+      onChange(parsed);
     }
   };
 

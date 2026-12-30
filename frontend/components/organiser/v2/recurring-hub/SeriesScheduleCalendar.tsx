@@ -62,12 +62,7 @@ function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: Rec
   const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
     return (
-      <Link
-        href={sessionHref(entry.eventId)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`${className} ${FOCUS_RING}`}
-      >
+      <Link href={sessionHref(entry.eventId)} className={`${className} ${FOCUS_RING}`}>
         <span className={entry.sessionDate ? "min-w-0 break-words" : "min-w-0 break-words sm:truncate"}>
           {entry.sessionDate && entry.sessionDate !== date
             ? moveLabel(entry, date)
@@ -104,12 +99,6 @@ function DateRow({
 }) {
   const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
-  // Cancel and undo share one button element, so that keyboard focus stays on it.
-  const toggle = entry.kind === "scheduled" && onCancelDate
-    ? { label: "Cancel date", ariaLabel: `Cancel ${longDate}`, onClick: () => onCancelDate(entry.date) }
-    : entry.canUndoCancel && onUndoCancelDate
-      ? { label: "Undo cancel", ariaLabel: `Undo cancel for ${longDate}`, onClick: () => onUndoCancelDate(entry.date) }
-      : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
       <div className="min-w-0 flex-1 break-words">
@@ -127,8 +116,6 @@ function DateRow({
       {sessionId ? (
         <Link
           href={sessionHref(sessionId)}
-          target="_blank"
-          rel="noopener noreferrer"
           className={`inline-flex min-h-9 items-center rounded-xl px-2.5 text-xs font-medium text-foreground font-sans underline underline-offset-4 ${FOCUS_RING}`}
         >
           Open session
@@ -136,7 +123,20 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {toggle ? <SeriesDateActionButton {...toggle} /> : null}
+          {entry.kind === "scheduled" && onCancelDate ? (
+            <SeriesDateActionButton
+              label="Cancel date"
+              ariaLabel={`Cancel ${longDate}`}
+              onClick={() => onCancelDate(entry.date)}
+            />
+          ) : null}
+          {entry.canUndoCancel && onUndoCancelDate ? (
+            <SeriesDateActionButton
+              label="Undo cancel"
+              ariaLabel={`Undo cancel for ${longDate}`}
+              onClick={() => onUndoCancelDate(entry.date)}
+            />
+          ) : null}
           {sessionId && onDeleteSession ? (
             <SeriesDateActionButton
               label="Delete session"

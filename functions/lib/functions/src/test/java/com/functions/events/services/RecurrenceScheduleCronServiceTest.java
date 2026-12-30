@@ -16,6 +16,7 @@ import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.RecurrenceSessionEventData;
 import com.functions.events.repositories.EventsRepository.StoredEvent;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
@@ -28,12 +29,14 @@ public class RecurrenceScheduleCronServiceTest {
         // The base event starts at 19:00 AEDT (UTC+11); 12 April 2027 is in AEST (UTC+10).
         NewEventData base = baseEvent();
 
-        NewEventData event = RecurrenceScheduleCronService.sessionEvent(base, schedule(Map.of()), DATE,
+        RecurrenceSessionEventData event = RecurrenceScheduleCronService.sessionEvent(base, schedule(Map.of()), DATE,
                 "series-1");
 
         assertEquals(Timestamp.parseTimestamp("2027-04-12T09:00:00Z"), event.getStartDate());
         assertEquals(Timestamp.parseTimestamp("2027-04-12T11:30:00Z"), event.getEndDate());
         assertEquals(Timestamp.parseTimestamp("2027-04-12T08:00:00Z"), event.getRegistrationDeadline());
+        assertEquals("series-1", event.getRecurrenceTemplateId());
+        assertEquals("2027-04-12", event.getRecurrenceDate());
 
         NewEventData expected = JavaUtils.deepCopy(base, NewEventData.class);
         expected.setStartDate(event.getStartDate());
@@ -46,7 +49,7 @@ public class RecurrenceScheduleCronServiceTest {
     public void sessionEventDoesNotShareTicketTypesWithTheBaseEvent() {
         NewEventData base = baseEvent();
 
-        NewEventData event = RecurrenceScheduleCronService.sessionEvent(base, schedule(Map.of()), DATE,
+        RecurrenceSessionEventData event = RecurrenceScheduleCronService.sessionEvent(base, schedule(Map.of()), DATE,
                 "series-1");
         event.getEventTicketTypes().get("ga").setVacancy(0);
 
