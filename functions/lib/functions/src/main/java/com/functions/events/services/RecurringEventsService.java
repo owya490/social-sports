@@ -161,7 +161,7 @@ public class RecurringEventsService {
         // Publication can change the schedule and deactivate the series before the client retries.
         String requestHash = request.requestHash();
         Instant now = clock.instant();
-        FirebaseService.createFirestoreTransaction(transaction -> {
+        FirebaseService.createRetryingFirestoreTransaction(transaction -> {
             List<SeriesCopy> copies = RecurrenceSeriesRepository.readForCreate(id, transaction);
             if (!copies.isEmpty()) {
                 SeriesCopy stored;
@@ -242,7 +242,7 @@ public class RecurringEventsService {
             throw new RecurrenceTemplateConflictException(id, "This page is out of date. Refresh the page and try again.");
         }
         Instant now = clock.instant();
-        FirebaseService.createFirestoreTransaction(transaction -> {
+        FirebaseService.createRetryingFirestoreTransaction(transaction -> {
             SeriesCopy copy = requireConvertedSeries(id, RecurrenceSeriesRepository.readAllCopies(id, transaction), uid);
             NewEventData storedEventData = copy.template().getEventData();
             Map<String, Object> patch = request.eventData();
@@ -309,7 +309,7 @@ public class RecurringEventsService {
         String fallbackEmail = UserProvisioningRepository.getAuthUser(uid).getEmail();
         DocumentReference archive = FirebaseService.getFirestore().collection(CollectionPaths.DELETED_EVENTS).document(eventId);
         DocumentReference pending = archive.collection("notifications").document("cancellation");
-        DeleteRecurrenceSessionResponse result = FirebaseService.createFirestoreTransaction(
+        DeleteRecurrenceSessionResponse result = FirebaseService.createRetryingFirestoreTransaction(
                 transaction -> archiveRecurrenceSession(archive, uid, fallbackEmail, clock, pending, transaction));
         if (result != DeleteRecurrenceSessionResponse.DELETED) {
             return result;
@@ -781,7 +781,7 @@ public class RecurringEventsService {
     }
 
     public static void deleteRecurrenceTemplate(String recurrenceTemplateId, String organiserId) throws Exception {
-        FirebaseService.createFirestoreTransaction(transaction -> {
+        FirebaseService.createRetryingFirestoreTransaction(transaction -> {
             List<SeriesCopy> copies = RecurrenceSeriesRepository.readAllCopies(recurrenceTemplateId, transaction);
             if (copies.isEmpty()) {
                 throw new RecurrenceTemplateNotFoundException(recurrenceTemplateId);

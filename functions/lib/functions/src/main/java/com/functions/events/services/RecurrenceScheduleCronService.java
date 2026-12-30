@@ -144,7 +144,7 @@ public class RecurrenceScheduleCronService {
         Set<String> createdDates = new HashSet<>();
         boolean converted = false;
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
-            Attempt attempt = FirebaseService.createFirestoreTransaction(
+            Attempt attempt = FirebaseService.createRetryingFirestoreTransaction(
                     transaction -> attempt(seriesId, today, now, eventIdByDate, transaction));
             if (!attempt.cancelledDates().isEmpty()) {
                 logger.info("Series {}: cancelled dates {}, because their sessions are in DeletedEvents", seriesId,
