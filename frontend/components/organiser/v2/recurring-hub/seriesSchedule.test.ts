@@ -316,12 +316,19 @@ describe("scheduledDateNote", () => {
 
   it.each([
     ["people can book", {}, "Bookings open Sat 6 Mar"],
-    ["bookings are paused", { paused: true }, "Session created Sat 6 Mar, with bookings paused"],
-    ["payments are off", { acceptsBookings: false }, "Session created Sat 6 Mar. People cannot book it yet"],
-    ["the session can be full", { soldOut: true }, "Session created Sat 6 Mar"],
-    ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session created Sat 6 Mar, after registration closes"],
+    ["bookings are paused", { paused: true }, "Session will be created Sat 6 Mar, with bookings paused"],
+    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. People cannot book it yet"],
+    ["the session can be full", { soldOut: true }, "Session will be created Sat 6 Mar"],
+    ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session will be created Sat 6 Mar, after registration closes"],
     ["sessions do not open", { willOpen: false }, "Will not open automatically"],
     ["a due date is not created", { date: "2027-03-04" }, "Not created yet"],
+    ["sessions are not created and bookings are paused", { willOpen: false, paused: true }, "Will not be created automatically"],
+    ["the typed number of days is too large", { schedule: schedule({}, { createDaysBefore: 1e12 }) }, ""],
+    ["the series is in Brisbane in summer", {
+      date: "2027-01-20",
+      now: new Date("2026-12-30T00:00:00Z"),
+      schedule: schedule({}, { createDaysBefore: 14, timeZone: "Australia/Brisbane" }),
+    }, "Bookings open Tue 5 Jan"],
     ["a save opens a due date", { date: "2027-03-04", unsaved: true }, "Bookings open when you save"],
   ])("says when %s", (_case, overrides, expected) => {
     expect(note(overrides)).toBe(expected);

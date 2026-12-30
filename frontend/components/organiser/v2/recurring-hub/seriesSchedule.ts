@@ -318,23 +318,27 @@ export function scheduledDateNote({ date, schedule, willOpen, unsaved, now, ...b
   acceptsBookings: boolean;
   soldOut: boolean;
 }): string {
-  if (!willOpen) return "Will not open automatically";
-  if (!Number.isInteger(schedule.createDaysBefore) || schedule.createDaysBefore < 0) return "";
-  const opens = createDate(date, schedule.createDaysBefore);
+  // "Open" means that people can book.
+  if (!willOpen) return `Will not ${booking.paused || !booking.acceptsBookings ? "be created" : "open"} automatically`;
+  const { createDaysBefore } = schedule;
+  // The field accepts any typed number, and a very large one has no date.
+  if (!Number.isInteger(createDaysBefore) || createDaysBefore < 0 || createDaysBefore > 365) return "";
+  const opens = createDate(date, createDaysBefore);
   const due = opens <= dueRuleToday(now);
   // A save creates the sessions that are due. Without one, the reason for the delay is unknown here.
   if (due && !unsaved) return "Not created yet";
-  const when = due ? "when you save" : formatSeriesDate(opens, "short");
+  const jobStart = sessionStartInstant(opens, "00:00", DUE_RULE_TIME_ZONE);
+  const when = due ? "when you save" : formatSeriesDate(dateKeyInTimeZone(jobStart, schedule.timeZone), "short");
   return {
     open: `Bookings open ${when}`,
-    mayBeFull: `Session created ${when}`,
-    paused: `Session created ${when}, with bookings paused`,
-    paymentsOff: `Session created ${when}. People cannot book it yet`,
-    closed: `Session created ${when}, after registration closes`,
+    mayBeFull: `Session will be created ${when}`,
+    paused: `Session will be created ${when}, with bookings paused`,
+    paymentsOff: `Session will be created ${when}. People cannot book it yet`,
+    closed: `Session will be created ${when}, after registration closes`,
   }[newSessionBooking({
     ...booking,
     startMs: sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime(),
-    nowMs: due ? now.getTime() : sessionStartInstant(opens, "00:00", DUE_RULE_TIME_ZONE).getTime(),
+    nowMs: due ? now.getTime() : jobStart.getTime(),
     reservedSlots: schedule.reservedSlots,
   })];
 }
