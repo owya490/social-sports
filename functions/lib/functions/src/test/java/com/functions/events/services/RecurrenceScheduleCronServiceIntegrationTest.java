@@ -999,6 +999,27 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
     }
 
     @Test
+    public void onlyAnActiveHeldSeriesLogsAnError() throws Exception {
+        seedOrganiser();
+        RecurrenceData recurrenceData = legacyTemplate(eventData(false), List.of()).getRecurrenceData().toBuilder()
+                .pastRecurrences(Map.of(FIRST_KEY, "missing-event")).build();
+        RecurrenceTemplate template = RecurrenceTemplate.builder().eventData(eventData(false))
+                .recurrenceData(recurrenceData).build();
+        RecurrenceTemplateRepository.createRecurrenceTemplate("active-series", true, false, template);
+        RecurrenceTemplateRepository.createRecurrenceTemplate("inactive-series", false, false, template);
+        Map<String, Object> inactiveBefore = doc("RecurringEvents/InActive/Public/inactive-series");
+
+        RunResult result = cron(LocalDate.of(2026, 8, 23)).runAll();
+
+        assertEquals(List.of("active-series", "inactive-series"), result.heldSeriesIds());
+        assertEquals(inactiveBefore, doc("RecurringEvents/InActive/Public/inactive-series"));
+        assertEquals(1, logs(Level.SEVERE).size());
+        assertTrue(logs(Level.SEVERE).get(0).contains("active-series publication is held: MISSING_SESSION"));
+        assertEquals(1, logs(Level.WARNING).size());
+        assertTrue(logs(Level.WARNING).get(0).contains("inactive-series is held: MISSING_SESSION"));
+    }
+
+    @Test
     public void aConvertedSeriesWithASessionAddedByTheOldCronIsHeldWithoutWrites() throws Exception {
         seedOrganiser();
         seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled(), SECOND_DATE, scheduled()),
