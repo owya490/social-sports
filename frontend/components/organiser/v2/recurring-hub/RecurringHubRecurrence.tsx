@@ -3,7 +3,13 @@
 import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { ReservedSlotsForm } from "@/components/events/create/forms/ReservedSlotsForm";
 import { EventId } from "@/interfaces/EventTypes";
-import { Frequency, RecurrenceDateStatus, RecurrencePattern, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import {
+  Frequency,
+  RecurrenceDateKey,
+  RecurrenceDateStatus,
+  RecurrencePattern,
+  RecurrenceTemplate,
+} from "@/interfaces/RecurringEventTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   addMonthsClamped,
@@ -16,7 +22,7 @@ import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/rec
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { SeriesSession } from "./seriesSchedule";
+import { formatSeriesDate, formatStartTime, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -30,10 +36,12 @@ type Props = {
   capacity: number;
   readOnly: boolean;
   onSave: (version: number, changes: UpdateRecurrenceTemplateData) => Promise<void>;
+  onCreateSession: (version: number, date: RecurrenceDateKey, month: string) => Promise<void>;
+  initialMonth?: string;
   onUnsavedChange: (unsaved: boolean) => void;
 };
 
-export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave, onUnsavedChange }: Props) {
+export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave, onCreateSession, initialMonth, onUnsavedChange }: Props) {
   const { schedule, eventData, recurrenceData } = template;
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
@@ -47,11 +55,13 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [removedDates, setRemovedDates] = useState<string[]>([]);
   const [appliedPattern, setAppliedPattern] = useState<{ dates: string[]; startTime: string }>();
   const [generationOverride, setGenerationOverride] = useState<boolean>();
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [month, setMonth] = useState(initialMonth ?? today.slice(0, 7));
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
   const [error, setError] = useState("");
-  const disabled = readOnly || saving;
+  const locked = readOnly || saving;
+  const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
   const scheduledDates = Object.keys(draft.dates).filter((date) => draft.dates[date].status === RecurrenceDateStatus.SCHEDULED);
@@ -68,6 +78,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const patternEdited = pattern.frequency !== appliedFields.frequency ||
     pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;
   const unsaved = dirty || patternEdited;
+  // Only an Active series takes a new session, and only for a date that the server has as Scheduled.
+  const creatableDates = new Set(eventData.isActive
+    ? Object.keys(schedule.dates).filter((date) => schedule.dates[date].status === RecurrenceDateStatus.SCHEDULED)
+    : []);
 
   useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
 
@@ -155,15 +169,40 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       });
       setPreview(false);
     } catch (error) {
-      if (error instanceof ConflictError) return;
-      const reserved = (draft.reservedSlots ?? []).reduce((total, slot) => total + slot.slots, 0);
-      setError(
-        reserved > capacity
-          ? "Check the ticket types and available quantities, or reduce the reserved spots."
-          : "Could not save the schedule. Try again."
-      );
+      showFailure(error, "Could not save the schedule. Try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function showFailure(error: unknown, message: string) {
+    // The page already says why it refused a conflicting write.
+    if (error instanceof ConflictError) return;
+    const reserved = (draft.reservedSlots ?? []).reduce((total, slot) => total + slot.slots, 0);
+    setError(reserved > capacity ? "Check the ticket types and available quantities, or reduce the reserved spots." : message);
+  }
+
+  function bookingNotice(date: RecurrenceDateKey) {
+    const start = sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime();
+    if (start - deadlineOffset <= now.getTime()) return "Registration for it has closed.";
+    if (eventData.paused) return "Bookings are paused.";
+    const canBook = eventData.paymentsActive;
+    if (eventData.isPrivate) return canBook ? "It is private. People with the link can book it at once." : "It is private.";
+    return canBook ? "People can book it at once." : "";
+  }
+
+  async function createSession(date: RecurrenceDateKey) {
+    if (disabled || unsaved) return;
+    const when = `${formatSeriesDate(date, "long")} at ${formatStartTime(schedule.startTime)}`;
+    if (!window.confirm(`Create the session for ${when} now? ${bookingNotice(date)}`.trim())) return;
+    setCreatingDate(date);
+    setError("");
+    try {
+      await onCreateSession(schedule.version, date, month);
+    } catch (error) {
+      showFailure(error, "Could not create the session. Try again.");
+    } finally {
+      setCreatingDate(undefined);
     }
   }
 
@@ -274,7 +313,11 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             month={month}
             sessionDurationMs={sessionDurationMs}
             now={now}
-            readOnly={disabled}
+            readOnly={locked}
+            creatableDates={creatableDates}
+            creatingDate={creatingDate}
+            createBlockedReason={unsaved ? "Save or discard your changes before you create a session now." : undefined}
+            onCreateSession={(date) => void createSession(date)}
             onPrevMonth={() => setMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}
             onNextMonth={() => setMonth(addMonthsClamped(`${month}-01`, 1).slice(0, 7))}
             onToday={() => setMonth(today.slice(0, 7))}
@@ -291,7 +334,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
           </fieldset>
           <div className="flex justify-end gap-2">
             {unsaved && (
-              <EventHubGhostButton disabled={saving} onClick={discard}>Discard changes</EventHubGhostButton>
+              <EventHubGhostButton disabled={saving || Boolean(creatingDate)} onClick={discard}>Discard changes</EventHubGhostButton>
             )}
             <span data-tour="series-review" className="flex">
               <EventHubPrimaryButton disabled={disabled || !unsaved || !validSettings} onClick={review}>

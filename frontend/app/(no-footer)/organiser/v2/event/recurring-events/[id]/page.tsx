@@ -28,7 +28,12 @@ import {
   NewEventData,
 } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
-import { RecurrenceDateStatus, RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import {
+  RecurrenceDateKey,
+  RecurrenceDateStatus,
+  RecurrenceTemplate,
+  RecurrenceTemplateId,
+} from "@/interfaces/RecurringEventTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
 import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils/ticketLimits";
@@ -46,6 +51,7 @@ import {
   tryGetOrganiserEventsFromCache,
 } from "@/services/src/organiser/organiserEventsService";
 import {
+  createRecurrenceSession,
   getRecurrenceOverview,
   getRecurrenceTemplate,
   updateRecurrenceTemplate,
@@ -86,6 +92,8 @@ export default function OrganiserRecurringHubV2Page() {
   const [saveBlocked, setSaveBlocked] = useState("");
   const [saveWarning, setSaveWarning] = useState("");
   const [unsavedSchedule, setUnsavedSchedule] = useState(false);
+  // A new schedule version remounts the schedule tab, which must stay on the month of the new session.
+  const [scheduleMonth, setScheduleMonth] = useState<string>();
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
 
@@ -156,12 +164,12 @@ export default function OrganiserRecurringHubV2Page() {
     ? (getRecurrenceOverview(template, undefined, sessionStarts).status === "Ended" ? "inactive" : "active")
     : "unavailable";
 
-  const save = async (version: number, changes: UpdateRecurrenceTemplateData) => {
+  const writeSeries = async (version: number, send: () => ReturnType<typeof updateRecurrenceTemplate>) => {
     if (saveBlocked) throw new ConflictError(saveBlocked);
     if (saving.current) throw new Error("A series save is already in progress.");
     saving.current = true;
     try {
-      const result = await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
+      const result = await send();
       if (currentSeries.current === recurrenceTemplateId) {
         setSaveWarning(result.warning ? SAVE_WARNINGS[result.warning] : "");
       }
@@ -205,6 +213,14 @@ export default function OrganiserRecurringHubV2Page() {
     } finally {
       saving.current = false;
     }
+  };
+
+  const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
+    writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
+
+  const createSession = (version: number, date: RecurrenceDateKey, month: string) => {
+    setScheduleMonth(month);
+    return writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
   };
 
   const saveEventData = (data: Partial<NewEventData>) => {
@@ -322,6 +338,8 @@ export default function OrganiserRecurringHubV2Page() {
               capacity={reservedSlotLimit(eventData.eventTicketTypes)}
               readOnly={readOnly}
               onSave={save}
+              onCreateSession={createSession}
+              initialMonth={scheduleMonth}
               onUnsavedChange={setUnsavedSchedule}
             />
           </div>

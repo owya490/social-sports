@@ -28,7 +28,7 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Choose when sessions are created",
     target: "series-timing",
-    body: "\"Create days before\" sets how many days before a date its session is created. Clear \"Create new sessions\" to stop new sessions.",
+    body: "\"Create days before\" sets how many days before a date its session is created. \"Create session now\" creates one session at once. Clear \"Create new sessions\" to stop new sessions.",
   },
   {
     title: "Save your changes",

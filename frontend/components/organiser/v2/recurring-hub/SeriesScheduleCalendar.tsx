@@ -33,7 +33,13 @@ export type SeriesScheduleCalendarProps = {
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCreateSession?: (date: RecurrenceDateKey) => void;
+  creatableDates?: ReadonlySet<RecurrenceDateKey>;
+  creatingDate?: RecurrenceDateKey;
+  createBlockedReason?: string;
 };
+
+const CREATE_BLOCKED_ID = "series-create-blocked";
 
 export const SERIES_DATE_LABELS: Record<SeriesDateKind, string> = {
   scheduled: "Scheduled",
@@ -93,6 +99,10 @@ function DateRow({
   onCancelDate,
   onUndoCancelDate,
   onDeleteSession,
+  onCreateSession,
+  creating,
+  busy,
+  createBlocked,
 }: {
   entry: SeriesDateEntry;
   date: RecurrenceDateKey;
@@ -101,6 +111,10 @@ function DateRow({
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCreateSession?: (date: RecurrenceDateKey) => void;
+  creating: boolean;
+  busy: boolean;
+  createBlocked: boolean;
 }) {
   const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
@@ -112,7 +126,8 @@ function DateRow({
       : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
-      <div className="min-w-0 flex-1 break-words">
+      {/* On a phone, two buttons beside the date leave too little room for it. */}
+      <div className={`min-w-0 flex-1 break-words ${onCreateSession && !readOnly ? "basis-full sm:basis-0" : ""}`}>
         <p
           className={`text-sm font-semibold font-sans ${entry.kind === "created" || entry.kind === "scheduled" ? "text-foreground" : "text-foreground-muted"}`}
         >
@@ -136,7 +151,16 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {toggle ? <SeriesDateActionButton {...toggle} /> : null}
+          {toggle ? <SeriesDateActionButton {...toggle} disabled={busy} /> : null}
+          {onCreateSession ? (
+            <SeriesDateActionButton
+              label={creating ? "Creating…" : "Create session now"}
+              ariaLabel={creating ? `Creating the session on ${longDate}` : `Create the session on ${longDate} now`}
+              describedBy={createBlocked ? CREATE_BLOCKED_ID : undefined}
+              disabled={busy || createBlocked}
+              onClick={() => onCreateSession(entry.date)}
+            />
+          ) : null}
           {sessionId && onDeleteSession ? (
             <SeriesDateActionButton
               label="Delete session"
@@ -173,6 +197,10 @@ export function SeriesScheduleCalendar({
   onCancelDate,
   onUndoCancelDate,
   onDeleteSession,
+  onCreateSession,
+  creatableDates,
+  creatingDate,
+  createBlockedReason,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -195,6 +223,8 @@ export function SeriesScheduleCalendar({
     .sort((a, b) => a.date.localeCompare(b.date));
   const weeks = Array.from({ length: gridDates.length / 7 }, (_, week) => gridDates.slice(week * 7, week * 7 + 7));
   const title = formatSeriesDate(`${month}-01`, "month");
+  const canCreate = (entry: SeriesDateEntry) =>
+    Boolean(onCreateSession) && entry.kind === "scheduled" && Boolean(creatableDates?.has(entry.date));
 
   return (
     <div className="space-y-4" data-tour="series-calendar">
@@ -293,6 +323,11 @@ export function SeriesScheduleCalendar({
       </div>
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
+        {createBlockedReason && !readOnly && monthEntries.some(({ entry }) => canCreate(entry)) ? (
+          <p id={CREATE_BLOCKED_ID} className="mb-2 text-sm text-foreground-secondary font-sans">
+            {createBlockedReason}
+          </p>
+        ) : null}
         {monthEntries.length === 0 ? (
           <p className="py-6 text-center text-sm text-foreground-muted font-sans">No series dates in {title}.</p>
         ) : (
@@ -307,6 +342,10 @@ export function SeriesScheduleCalendar({
                 onCancelDate={onCancelDate}
                 onUndoCancelDate={onUndoCancelDate}
                 onDeleteSession={onDeleteSession}
+                onCreateSession={canCreate(entry) ? onCreateSession : undefined}
+                creating={entry.date === creatingDate}
+                busy={Boolean(creatingDate)}
+                createBlocked={Boolean(createBlockedReason)}
               />
             ))}
           </ul>

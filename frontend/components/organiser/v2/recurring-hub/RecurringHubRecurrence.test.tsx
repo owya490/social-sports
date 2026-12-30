@@ -13,6 +13,11 @@ type AnyElement = ReactElement<{
   onBack: () => void;
   onConfirm: () => void;
   onUndoCancelDate: (date: string) => void;
+  onCreateSession: (date: string) => void;
+  creatableDates: Set<string>;
+  creatingDate?: string;
+  createBlockedReason?: string;
+  readOnly?: boolean;
   after: { dates: Record<string, { status: string }> };
   disabled?: boolean;
   schedule: { dates: Record<string, unknown> };
@@ -54,6 +59,7 @@ describe("RecurringHubRecurrence draft", () => {
     capacity: 10,
     readOnly: false,
     onSave: jest.fn(),
+    onCreateSession: jest.fn(),
     onUnsavedChange: jest.fn(),
   };
 
@@ -248,5 +254,79 @@ describe("RecurringHubRecurrence draft", () => {
     await save();
 
     expect(onSave).toHaveBeenLastCalledWith(4, expect.objectContaining({ scheduledDates: ["2099-03-13"] }));
+  });
+
+  const savedDate = {
+    ...props.template,
+    eventData: {
+      ...props.template.eventData,
+      isActive: true,
+      isPrivate: false,
+      paused: false,
+      paymentsActive: true,
+    },
+    schedule: {
+      ...props.template.schedule,
+      version: 4,
+      dates: { "2099-03-06": { status: RecurrenceDateStatus.SCHEDULED, eventId: null } },
+    },
+  };
+
+  it("creates a saved Scheduled date after one confirmation that states the date and time", async () => {
+    let finish = () => {};
+    const onCreateSession = jest.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const confirm = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    Object.assign(window, { confirm });
+    const { render, calendar } = mount({ onCreateSession, template: savedDate });
+
+    expect([...calendar().creatableDates]).toEqual(["2099-03-06"]);
+    calendar().onCreateSession("2099-03-06");
+    expect(onCreateSession).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenLastCalledWith(
+      "Create the session for Friday 6 March 2099 at 7:00 pm now? People can book it at once."
+    );
+
+    calendar().onCreateSession("2099-03-06");
+    expect(calendar().creatingDate).toBe("2099-03-06");
+    // The buttons stay on the page, and a second request does nothing.
+    expect(calendar().readOnly).toBe(false);
+    calendar().onCreateSession("2099-03-06");
+    expect(findAll(render(), "fieldset").every((fieldset) => fieldset.props.disabled)).toBe(true);
+    expect(onCreateSession).toHaveBeenCalledTimes(1);
+    expect(onCreateSession).toHaveBeenCalledWith(4, "2099-03-06", expect.any(String));
+
+    finish();
+    await new Promise(setImmediate);
+    expect(calendar().creatingDate).toBeUndefined();
+  });
+
+  it("says that a private session is private, and shows a failure", async () => {
+    const confirm = jest.fn().mockReturnValue(true);
+    Object.assign(window, { confirm });
+    const { render, calendar } = mount({
+      onCreateSession: jest.fn().mockRejectedValue(new Error("offline")),
+      template: { ...savedDate, eventData: { ...savedDate.eventData, isPrivate: true } },
+    });
+
+    calendar().onCreateSession("2099-03-06");
+    await new Promise(setImmediate);
+
+    expect(confirm.mock.calls[0][0]).toContain("It is private. People with the link can book it at once.");
+    expect(findAll(render(), "p")[0].props.children).toBe("Could not create the session. Try again.");
+  });
+
+  it("does not create while there are unsaved changes, and offers no date of an inactive series", () => {
+    const confirm = jest.fn();
+    Object.assign(window, { confirm });
+    const { calendar, setEndDate } = mount({ template: savedDate });
+    expect(calendar().createBlockedReason).toBeUndefined();
+
+    setEndDate("2099-03-20");
+    expect(calendar().createBlockedReason).toBe("Save or discard your changes before you create a session now.");
+    calendar().onCreateSession("2099-03-06");
+    expect(confirm).not.toHaveBeenCalled();
+
+    const inactive = mount({ template: { ...savedDate, eventData: { ...savedDate.eventData, isActive: false } } });
+    expect(inactive.calendar().creatableDates.size).toBe(0);
   });
 });

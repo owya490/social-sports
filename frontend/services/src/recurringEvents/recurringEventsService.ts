@@ -3,6 +3,7 @@ import { EndpointType } from "@/interfaces/FunctionsTypes";
 import {
   Frequency,
   NewRecurrenceFormData,
+  RecurrenceDateKey,
   RecurrenceDateStatus,
   RecurrencePattern,
   ReservedSlot,
@@ -28,7 +29,7 @@ interface SavedRecurrenceTemplate {
   warning?: "PUBLICATION_INCOMPLETE" | "SERIES_HELD" | "REFRESH_REQUIRED";
 }
 
-// The edit is saved even when the server cannot read the series again; version and schedule are then null.
+// The write is saved even when the server cannot read the series again; version and schedule are then null.
 type UpdatedRecurrenceTemplate =
   | SavedRecurrenceTemplate
   | (Omit<SavedRecurrenceTemplate, "version" | "schedule"> & { version: null; schedule: null });
@@ -147,6 +148,20 @@ export async function updateRecurrenceTemplate(
   };
   return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate>(
     EndpointType.UPDATE_RECURRENCE_TEMPLATE,
+    content,
+    { attachAuth: true }
+  );
+}
+
+export async function createRecurrenceSession(
+  recurrenceTemplateId: RecurrenceTemplateId,
+  date: RecurrenceDateKey,
+  version: number
+) {
+  recurringEventsServiceLogger.info(`Creating the session on ${date} of series ${recurrenceTemplateId}`);
+  const content = { recurrenceTemplateId, date, version };
+  return executeGlobalAppControllerFunction<typeof content, UpdatedRecurrenceTemplate & { eventId: EventId }>(
+    EndpointType.CREATE_RECURRENCE_SESSION,
     content,
     { attachAuth: true }
   );

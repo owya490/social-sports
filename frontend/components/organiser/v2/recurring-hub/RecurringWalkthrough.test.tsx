@@ -114,6 +114,7 @@ it("has a target on the Recurrence tab for each step", () => {
       capacity={10}
       readOnly={false}
       onSave={jest.fn()}
+      onCreateSession={jest.fn()}
       onUnsavedChange={jest.fn()}
     />
   );

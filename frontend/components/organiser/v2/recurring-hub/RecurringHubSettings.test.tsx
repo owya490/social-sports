@@ -9,7 +9,11 @@ import {
   getOrganiserEvents,
   tryGetOrganiserEventsFromCache,
 } from "@/services/src/organiser/organiserEventsService";
-import { getRecurrenceTemplate, updateRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
+import {
+  createRecurrenceSession,
+  getRecurrenceTemplate,
+  updateRecurrenceTemplate,
+} from "@/services/src/recurringEvents/recurringEventsService";
 import { EventHubListing } from "../event-hub/EventHubListing";
 import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHubStage";
 import { runOptimisticSave, SettingsAutosaveOperation } from "../event-hub/useSettingsAutosave";
@@ -47,6 +51,7 @@ jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
   getRecurrenceOverview: () => ({ status: "Active", upcoming: [] }),
   getRecurrencePatternLabel: () => "Weekly",
   updateRecurrenceTemplate: jest.fn(),
+  createRecurrenceSession: jest.fn(),
 }));
 
 jest.mock("@/services/src/waitlist/waitlistService", () => ({ WAITLIST_ENABLED: false }));
@@ -227,6 +232,25 @@ describe("Recurring series saves", () => {
     await expect(updateData!(eventId, { name: "Updated series" })).rejects.toThrow(shown);
 
     expect(setState).toHaveBeenCalledWith(shown);
+  });
+
+  it("reloads the series and the new session after it creates one date", async () => {
+    const { setState } = renderSeries();
+    const refreshed = { ...template, schedule: saved };
+    const events = ["session-1", "session-2"].map((id) => ({ ...EmptyEventData, eventId: id as EventId }));
+    jest.mocked(createRecurrenceSession).mockResolvedValueOnce(
+      { recurrenceTemplateId, eventId: "session-1" as EventId, version: 2, schedule: saved }
+    );
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(refreshed);
+    jest.mocked(getOrganiserEvents).mockResolvedValueOnce(events);
+    const { onCreateSession } = jest.mocked(RecurringHubRecurrence).mock.calls[0][0];
+
+    await onCreateSession(1, "2026-12-23", "2026-12");
+
+    expect(createRecurrenceSession).toHaveBeenCalledWith(recurrenceTemplateId, "2026-12-23", 1);
+    expect(setState).toHaveBeenCalledWith("2026-12");
+    expect(setState).toHaveBeenCalledWith(events);
+    expect(setState).toHaveBeenCalledWith(refreshed);
   });
 
   it("keeps the schedule draft mounted on other tabs", () => {
