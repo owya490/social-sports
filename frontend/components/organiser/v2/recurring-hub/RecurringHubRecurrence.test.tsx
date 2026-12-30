@@ -299,7 +299,8 @@ describe("RecurringHubRecurrence draft", () => {
     calendar().onCreateSession("2099-03-06");
     expect(onCreateSession).not.toHaveBeenCalled();
     expect(confirm).toHaveBeenLastCalledWith(
-      "Create the session for Friday 6 March 2099 at 7:00 pm now? People can book it at once."
+      "Create the session for Friday 6 March 2099 at 7:00 pm now? People can book it at once. " +
+        "If you delete it later, this date cannot be used again."
     );
 
     calendar().onCreateSession("2099-03-06");
@@ -368,8 +369,32 @@ describe("RecurringHubRecurrence draft", () => {
     calendar().onCreateSession("2099-03-06");
 
     expect(confirm).toHaveBeenCalledWith(
-      `Create the session for Friday 6 March 2099 at 7:00 pm now? ${notice}`.trim()
+      ["Create the session for Friday 6 March 2099 at 7:00 pm now?", notice,
+        "If you delete it later, this date cannot be used again."].filter(Boolean).join(" ")
     );
+  });
+
+  it("says that a session has started", () => {
+    // 19:30 on 6 March 2099 in Sydney, during the session.
+    jest.useFakeTimers({ now: new Date("2099-03-06T08:30:00Z") });
+    const confirm = jest.fn().mockReturnValue(false);
+    Object.assign(window, { confirm });
+    const { calendar } = mount({
+      template: {
+        ...savedDate,
+        eventData: {
+          ...savedDate.eventData,
+          startDate: Timestamp.fromMillis(0),
+          endDate: Timestamp.fromMillis(3_600_000),
+          registrationDeadline: Timestamp.fromMillis(0),
+        },
+      },
+    });
+
+    calendar().onCreateSession("2099-03-06");
+    jest.useRealTimers();
+
+    expect(confirm.mock.calls[0][0]).toContain("It has already started. Registration for it has closed.");
   });
 
   it("shows the month that the page keeps, and tells the page when it changes", () => {

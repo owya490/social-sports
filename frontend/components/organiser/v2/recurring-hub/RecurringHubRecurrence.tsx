@@ -183,9 +183,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
   }
 
-  function bookingNotice(date: RecurrenceDateKey) {
+  function bookingNotice(startMs: number) {
     const booking = newSessionBooking({
-      startMs: sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime(),
+      startMs,
       deadlineBeforeStartMs: deadlineOffset,
       nowMs: now.getTime(),
       paused: eventData.paused,
@@ -206,7 +206,13 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   async function createSession(date: RecurrenceDateKey) {
     if (disabled || unsaved) return;
     const when = `${formatSeriesDate(date, "long")} at ${formatStartTime(schedule.startTime)}`;
-    if (!window.confirm(`Create the session for ${when} now? ${bookingNotice(date)}`.trim())) return;
+    const startMs = sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime();
+    const notices = [
+      startMs <= now.getTime() ? "It has already started." : "",
+      bookingNotice(startMs),
+      "If you delete it later, this date cannot be used again.",
+    ];
+    if (!window.confirm(`Create the session for ${when} now? ${notices.filter(Boolean).join(" ")}`)) return;
     setCreatingDate(date);
     setError("");
     try {
