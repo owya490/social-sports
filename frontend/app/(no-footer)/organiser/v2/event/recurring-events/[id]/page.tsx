@@ -14,7 +14,7 @@ import { RecurringHubHeader } from "@/components/organiser/v2/recurring-hub/Recu
 import { RecurringHubNav } from "@/components/organiser/v2/recurring-hub/RecurringHubNav";
 import { RecurringHubPastEvents } from "@/components/organiser/v2/recurring-hub/RecurringHubPastEvents";
 import { RecurringHubRecurrence } from "@/components/organiser/v2/recurring-hub/RecurringHubRecurrence";
-import { SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
+import { formatSeriesDate, SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
 import { RecurringHubSettings } from "@/components/organiser/v2/recurring-hub/RecurringHubSettings";
 import { RecurringWalkthrough } from "@/components/organiser/v2/recurring-hub/RecurringWalkthrough";
 import { SeriesReadOnlyNotice } from "@/components/organiser/v2/recurring-hub/SeriesReadOnlyNotice";
@@ -97,6 +97,8 @@ export default function OrganiserRecurringHubV2Page() {
   const [unsavedSchedule, setUnsavedSchedule] = useState(false);
   // A new schedule version remounts the schedule tab, which must stay on the month the organiser is on.
   const [scheduleMonth, setScheduleMonth] = useState<string>();
+  // The result of the last schedule write, and the date whose session link still needs focus.
+  const [scheduleStatus, setScheduleStatus] = useState<{ message: string; focusDate?: RecurrenceDateKey }>();
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
 
@@ -130,6 +132,7 @@ export default function OrganiserRecurringHubV2Page() {
         setTemplate(template);
         setSaveBlocked("");
         setSaveWarning("");
+        setScheduleStatus(undefined);
       } catch (error) {
         if (!isActive) return;
         logger.error(`Failed to load recurrence template ${recurrenceTemplateId}: ${error}`);
@@ -142,6 +145,11 @@ export default function OrganiserRecurringHubV2Page() {
       isActive = false;
     };
   }, [loadSessions, recurrenceTemplateId, router, user.userId]);
+
+  const handleUnsavedChange = useCallback((unsaved: boolean) => {
+    setUnsavedSchedule(unsaved);
+    if (unsaved) setScheduleStatus(undefined);
+  }, []);
 
   const handleSectionChange = (next: RecurringHubSection) => {
     if (next === section || saving.current) return;
@@ -171,6 +179,7 @@ export default function OrganiserRecurringHubV2Page() {
     if (saveBlocked) throw new ConflictError(saveBlocked);
     if (saving.current) throw new Error("A series save is already in progress.");
     saving.current = true;
+    setScheduleStatus(undefined);
     try {
       const result = await send();
       if (currentSeries.current === recurrenceTemplateId) {
@@ -221,8 +230,11 @@ export default function OrganiserRecurringHubV2Page() {
   const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
     writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
 
-  const createSession = (version: number, date: RecurrenceDateKey) =>
-    writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
+  const createSession = async (version: number, date: RecurrenceDateKey) => {
+    await writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
+    if (currentSeries.current !== recurrenceTemplateId) return;
+    setScheduleStatus({ message: `Session created for ${formatSeriesDate(date, "long")}.`, focusDate: date });
+  };
 
   const saveEventData = (data: Partial<NewEventData>) => {
     if (!schedule) throw new Error("This series is being updated.");
@@ -344,8 +356,16 @@ export default function OrganiserRecurringHubV2Page() {
               onCreateSession={createSession}
               month={scheduleMonth}
               onMonthChange={setScheduleMonth}
-              onUnsavedChange={setUnsavedSchedule}
+              onUnsavedChange={handleUnsavedChange}
+              focusDate={scheduleStatus?.focusDate}
+              onDateFocused={() => setScheduleStatus((status) => status && { message: status.message })}
             />
+            {/* Always on the page, so that a screen reader announces each new message. */}
+            <p role="status" className={scheduleStatus
+              ? "sticky bottom-4 z-10 mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              : "sr-only"}>
+              {scheduleStatus?.message}
+            </p>
           </div>
         )}
 

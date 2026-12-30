@@ -282,11 +282,18 @@ describe("Recurring series saves", () => {
         ? node as ReactElement<ComponentProps<typeof RecurringHubRecurrence>>
         : find(node.props.children);
     };
+    const findStatus = (node: unknown): ReactElement<{ children?: unknown }> | undefined => {
+      if (Array.isArray(node)) return node.map(findStatus).find(Boolean);
+      if (!isValidElement<{ children?: unknown; role?: string }>(node)) return undefined;
+      return node.props.role === "status" ? node : findStatus(node.props.children);
+    };
+    const render = () => {
+      index = 0;
+      return OrganiserRecurringHubV2Page();
+    };
     return {
-      schedule: () => {
-        index = 0;
-        return find(OrganiserRecurringHubV2Page())!;
-      },
+      schedule: () => find(render())!,
+      status: () => findStatus(render())!,
       restore: () => spies.forEach((spy) => spy.mockRestore()),
     };
   }
@@ -308,6 +315,41 @@ describe("Recurring series saves", () => {
       const after = page.schedule();
       expect(after.key).not.toBe(before.key);
       expect(after.props.month).toBe("2027-03");
+    } finally {
+      page.restore();
+    }
+  });
+
+  it("says that a session was created until the next edit or write", async () => {
+    const page = mountPage();
+    try {
+      const updated = { ...schedule, version: 2 };
+      const response = { recurrenceTemplateId, version: 2, schedule: updated };
+      // The month test leaves one unused response in each queue.
+      jest.mocked(createRecurrenceSession).mockReset().mockResolvedValueOnce(response);
+      jest.mocked(updateRecurrenceTemplate).mockReset().mockRejectedValueOnce(new Error("offline"));
+      jest.mocked(getRecurrenceTemplate).mockReset().mockResolvedValueOnce({ ...template, schedule: updated });
+      const message = () => page.status().props.children;
+      const create = () => page.schedule().props.onCreateSession(1, "2027-01-08");
+
+      expect(message()).toBeUndefined();
+      await create();
+      expect(message()).toBe("Session created for Friday 8 January 2027.");
+      expect(page.schedule().props.focusDate).toBe("2027-01-08");
+
+      page.schedule().props.onDateFocused();
+      expect(page.schedule().props.focusDate).toBeUndefined();
+      expect(message()).toBe("Session created for Friday 8 January 2027.");
+
+      page.schedule().props.onUnsavedChange(true);
+      expect(message()).toBeUndefined();
+
+      jest.mocked(createRecurrenceSession).mockResolvedValueOnce({ ...response, version: 3 });
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: { ...updated, version: 3 } });
+      await page.schedule().props.onCreateSession(2, "2027-01-08");
+      expect(message()).toBeDefined();
+      await expect(page.schedule().props.onSave(3, {})).rejects.toThrow("offline");
+      expect(message()).toBeUndefined();
     } finally {
       page.restore();
     }

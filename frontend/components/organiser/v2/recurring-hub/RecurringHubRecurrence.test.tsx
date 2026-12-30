@@ -65,6 +65,7 @@ describe("RecurringHubRecurrence draft", () => {
     onCreateSession: jest.fn(),
     onMonthChange: jest.fn(),
     onUnsavedChange: jest.fn(),
+    onDateFocused: jest.fn(),
   };
 
   // Calls the component as a function, with state that lasts between calls.
@@ -395,6 +396,14 @@ describe("RecurringHubRecurrence draft", () => {
     jest.useRealTimers();
 
     expect(confirm.mock.calls[0][0]).toContain("It has already started. Registration for it has closed.");
+  });
+
+  it("passes the new session to the calendar only while the page accepts changes", () => {
+    const focusDate = (readOnly: boolean) =>
+      (mount({ readOnly, focusDate: "2099-03-06" }).calendar() as never as { focusDate?: string }).focusDate;
+
+    expect(focusDate(false)).toBe("2099-03-06");
+    expect(focusDate(true)).toBeUndefined();
   });
 
   it("shows the month that the page keeps, and tells the page when it changes", () => {

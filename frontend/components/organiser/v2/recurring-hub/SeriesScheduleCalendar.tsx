@@ -5,6 +5,7 @@ import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEve
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import {
   buildSeriesDateEntries,
@@ -36,6 +37,9 @@ export type SeriesScheduleCalendarProps = {
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creatingDate?: RecurrenceDateKey;
   createBlockedReason?: string;
+  /** Moves focus to the session link of this date. */
+  focusDate?: RecurrenceDateKey;
+  onDateFocused?: () => void;
 };
 
 const CREATE_BLOCKED_ID = "series-create-blocked";
@@ -102,6 +106,8 @@ function DateRow({
   creating,
   busy,
   createBlocked,
+  focusLink,
+  onLinkFocused,
 }: {
   entry: SeriesDateEntry;
   date: RecurrenceDateKey;
@@ -114,7 +120,16 @@ function DateRow({
   creating: boolean;
   busy: boolean;
   createBlocked: boolean;
+  focusLink: boolean;
+  onLinkFocused?: () => void;
 }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // An effect runs after the parent view takes focus on mount.
+  useEffect(() => {
+    if (!focusLink || !link.current) return;
+    link.current.focus();
+    onLinkFocused?.();
+  }, [focusLink, onLinkFocused]);
   const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
   // Cancel and undo share one button element, so that keyboard focus stays on it.
@@ -140,6 +155,7 @@ function DateRow({
       </div>
       {sessionId ? (
         <Link
+          ref={link}
           href={sessionHref(sessionId)}
           target="_blank"
           rel="noopener noreferrer"
@@ -199,6 +215,8 @@ export function SeriesScheduleCalendar({
   onCreateSession,
   creatingDate,
   createBlockedReason,
+  focusDate,
+  onDateFocused,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -342,6 +360,8 @@ export function SeriesScheduleCalendar({
                 creating={entry.date === creatingDate}
                 busy={Boolean(creatingDate)}
                 createBlocked={Boolean(createBlockedReason)}
+                focusLink={entry.date === focusDate}
+                onLinkFocused={onDateFocused}
               />
             ))}
           </ul>

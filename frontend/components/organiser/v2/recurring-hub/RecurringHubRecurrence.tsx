@@ -45,9 +45,12 @@ type Props = {
   month?: string;
   onMonthChange: (month: string) => void;
   onUnsavedChange: (unsaved: boolean) => void;
+  /** The date of a new session, until its link has focus. */
+  focusDate?: RecurrenceDateKey;
+  onDateFocused: () => void;
 };
 
-export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave, onCreateSession, month: shownMonth, onMonthChange: setMonth, onUnsavedChange }: Props) {
+export function RecurringHubRecurrence({ template, sessions, sessionStarts, capacity, readOnly, onSave, onCreateSession, month: shownMonth, onMonthChange: setMonth, onUnsavedChange, focusDate, onDateFocused }: Props) {
   const { schedule, eventData, recurrenceData } = template;
   const now = new Date();
   const today = dateKeyInTimeZone(now, schedule.timeZone);
@@ -339,6 +342,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             now={now}
             readOnly={locked}
             creatingDate={creatingDate}
+            // A read-only page focuses its banner instead.
+            focusDate={readOnly ? undefined : focusDate}
+            onDateFocused={onDateFocused}
             createBlockedReason={unsaved ? "Save or discard your changes before you create a session now." : undefined}
             onCreateSession={eventData.isActive ? (date) => void createSession(date) : undefined}
             onPrevMonth={() => setMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}
