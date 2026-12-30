@@ -53,7 +53,7 @@ export function DiscardChangesModal({
       isOpen={isOpen}
       onClose={onKeepEditing}
       title="Discard unsaved changes?"
-      description="Your changes haven't been saved. You can keep editing or discard them to close."
+      description="Your changes haven't been saved. You can keep editing or discard them."
       state="warning"
       customIconBgColor="bg-transparent"
       customIconTextColor="text-foreground-secondary"

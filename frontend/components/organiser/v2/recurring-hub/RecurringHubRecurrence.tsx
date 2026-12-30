@@ -137,18 +137,20 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     };
     // Links and menus inside the site do not unload the page.
     const holdMove = (href: string) => {
+      // A save that runs cannot be discarded.
+      if (saving) return false;
       const url = new URL(href, window.location.href);
       // Another site unloads the page, and a link to this page keeps the draft.
       if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return false;
       setLeaveHref(`${url.pathname}${url.search}${url.hash}`);
       return true;
     };
-    // Capture runs before the link moves. The link's own handler still closes its menu.
+    // Capture runs before the link moves. A link that must run its own handler asks by itself.
     const handleClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element).closest("a[href]");
-      if (!link || link.hasAttribute("download")) return;
+      if (!link || link.hasAttribute("download") || link.hasAttribute("data-asks-leave")) return;
       if ((link.getAttribute("target") ?? "_self") !== "_self") return;
       if (holdMove(link.getAttribute("href")!)) event.preventDefault();
     };
@@ -160,7 +162,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       document.removeEventListener("click", handleClick, true);
       clearGuard();
     };
-  }, [unsaved, readOnly]);
+  }, [unsaved, readOnly, saving]);
 
   function discard() {
     setDraft(schedule);
@@ -172,6 +174,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setNewDate("");
     setAddNote(undefined);
     setError("");
+    setPreview(false);
   }
 
   const canSchedule = (date: string) => {
@@ -276,6 +279,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   async function save() {
     if (disabled) return;
     setSaving(true);
+    setLeaveHref(undefined);
     setError("");
     // The default month can differ after a write, so keep the month that the organiser sees.
     setMonth(month);

@@ -30,6 +30,7 @@ import {
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import Image from "@/components/elements/AppImage";
 import Link from "next/link";
+import { holdLeave } from "@/components/organiser/leaveGuard";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useState, type TransitionEvent } from "react";
 
@@ -250,10 +251,17 @@ function UserAccountMenu({
           </div>
           <div className="my-1 border-t border-border" role="separator" aria-hidden />
           <MenuItem>
-            {({ focus }) => (
+            {({ focus, close }) => (
               <Link
                 href="/"
-                onClick={onNavigate}
+                // Headless UI leaves the menu open when another handler stops the click first.
+                data-asks-leave
+                onClick={(event) => {
+                  onNavigate?.();
+                  if (!holdLeave("/")) return;
+                  event.preventDefault();
+                  close();
+                }}
                 className={`${
                   focus ? "bg-surface-hover text-foreground" : "text-foreground-secondary"
                 } flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium`}
