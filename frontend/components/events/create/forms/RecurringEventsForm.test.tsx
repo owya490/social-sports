@@ -23,8 +23,8 @@ describe("RecurringEventsForm", () => {
     return recurrenceDates.map((date) => date.toDate().getDate());
   }
 
-  it("lists the dates after the first session", () => {
-    expect(previewDates("2027-03-01")).toEqual([8, 15]);
+  it("lists every session date, with the first", () => {
+    expect(previewDates("2027-03-01")).toEqual([1, 8, 15]);
   });
 
   it.each(["", "20277-03-01", "9999-12-31"])("shows no dates for the start date %p", (startDate) => {

@@ -1,6 +1,6 @@
 import { Timestamp } from "firebase/firestore";
 
-const TABLE_HEAD = ["#", "Recurrence Date"];
+const TABLE_HEAD = ["#", "Session date"];
 
 interface RecurringEventsPreviewTableProps {
   recurrenceDates: Timestamp[];

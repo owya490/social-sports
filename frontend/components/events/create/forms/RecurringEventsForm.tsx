@@ -20,7 +20,6 @@ export const MAX_RECURRENCE_AMOUNT = MAX_SCHEDULED_DATES - 1;
 function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): Timestamp[] {
   try {
     return generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount))
-      .slice(1)
       .map((date) => Timestamp.fromDate(dateYmdInLocalToDate(date)));
   } catch {
     return [];
@@ -105,6 +104,7 @@ export const RecurringEventsForm = ({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => handleRecurrenceFrequencyChange(opt.value)}
                 className={`rounded-xl border px-3 py-1.5 text-sm font-medium font-sans transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                   active
@@ -120,7 +120,7 @@ export const RecurringEventsForm = ({
       </fieldset>
       <div>
         <label htmlFor="recurrence-amount" className="block text-xs font-medium text-foreground-muted font-sans mb-1.5">
-          Number of recurrences
+          Number of sessions
         </label>
         <select
           id="recurrence-amount"
@@ -132,7 +132,7 @@ export const RecurringEventsForm = ({
             value += 1;
             return (
               <option key={`numberOfRecurrence-option-${idx}`} value={`${value}`}>
-                {value == 1 ? "Once" : `${value} times`}
+                {`${value + 1} sessions`}
               </option>
             );
           })}
@@ -143,7 +143,7 @@ export const RecurringEventsForm = ({
           htmlFor="recurrence-days-before"
           className="block text-xs font-medium text-foreground-muted font-sans mb-1.5"
         >
-          Days prior for event creation
+          Open bookings (days before)
         </label>
         <select
           id="recurrence-days-before"
@@ -159,7 +159,7 @@ export const RecurringEventsForm = ({
             value += 1;
             return (
               <option key={`maxPriorEventCreate-option-${idx}`} value={`${value}`}>
-                {`${value} days`}
+                {value === 1 ? "1 day" : `${value} days`}
               </option>
             );
           })}
@@ -211,7 +211,7 @@ export const RecurringEventsForm = ({
                 <div className="my-4" id="recurrenceSelectors">
                   <Select
                     size="md"
-                    label="Number of recurrences?"
+                    label="Number of sessions"
                     value={newRecurrenceData.recurrenceAmount.toString()}
                     onChange={handleRecurrenceAmountChange}
                   >
@@ -219,7 +219,7 @@ export const RecurringEventsForm = ({
                       value += 1;
                       return (
                         <Option key={`numberOfRecurrence-option-${idx}`} value={`${value}`}>
-                          {value == 1 ? "Once" : `${value} times`}
+                          {`${value + 1} sessions`}
                         </Option>
                       );
                     })}
@@ -234,7 +234,7 @@ export const RecurringEventsForm = ({
                         <div className="my-4" id="recurrenceSelectors" key={`createDaysBefore-${idx}`}>
                           <Select
                             size="md"
-                            label="Number of days prior for event creation?"
+                            label="Open bookings (days before)"
                             value={newRecurrenceData.createDaysBefore.toString()}
                             onChange={handleCreateDaysBeforeChange}
                           >
@@ -245,7 +245,7 @@ export const RecurringEventsForm = ({
                               value += 1;
                               return (
                                 <Option key={`maxPriorEventCreate-option-${idx}`} value={`${value}`}>
-                                  {`${value} days`}
+                                  {value === 1 ? "1 day" : `${value} days`}
                                 </Option>
                               );
                             })}
