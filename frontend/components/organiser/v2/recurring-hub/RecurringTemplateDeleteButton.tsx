@@ -1,5 +1,6 @@
 "use client";
 
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { Logger } from "@/observability/logger";
 import { deleteRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
@@ -24,25 +25,26 @@ export function RecurringTemplateDeleteButton({
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const name = templateName.trim() || "this template";
 
   const closeConfirm = () => {
     if (deleting) return;
     setConfirmOpen(false);
-    setError(false);
+    setError("");
   };
 
   const handleDelete = async () => {
     if (disabled || deleting) return;
     setDeleting(true);
-    setError(false);
+    setError("");
     try {
       await deleteRecurrenceTemplate(recurrenceTemplateId);
       router.push("/organiser/v2/event/recurring-events");
     } catch (deleteError) {
       setDeleting(false);
-      setError(true);
+      // A conflict says why this series cannot be deleted, which a retry may not fix.
+      setError(deleteError instanceof ConflictError ? deleteError.message : "Could not delete this template. Try again.");
       logger.error(`Failed to delete recurrence template ${recurrenceTemplateId}: ${deleteError}`);
     }
   };
@@ -69,7 +71,7 @@ export function RecurringTemplateDeleteButton({
               <button
                 type="button"
                 onClick={() => {
-                  setError(false);
+                  setError("");
                   setConfirmOpen(true);
                 }}
                 className={`${
@@ -99,7 +101,7 @@ export function RecurringTemplateDeleteButton({
             </p>
             {error ? (
               <p className="mt-3 text-sm text-danger font-sans" role="alert">
-                Could not delete this template. Try again.
+                {error}
               </p>
             ) : null}
             <div className="mt-5 flex justify-end gap-2">

@@ -5,8 +5,6 @@ import { Ticket } from "@/interfaces/TicketTypes";
 
 export const GENERAL_TICKET_TYPE_NAME = "General Admission";
 
-type InventoryFields = Partial<{ price: number; capacity: number; vacancy: number }>;
-
 type EventWithInventory = {
   eventTicketTypes?: EventTicketTypesMap | null;
   price?: number;
@@ -370,33 +368,4 @@ export function getAttachedFormIdsForEvent(event: EventWithInventory): FormId[] 
     }
   }
   return ids;
-}
-
-/** In-memory merge for APIs that send full event objects (e.g. recurrence templates). */
-export function mergeInventoryIntoEventData<T extends EventWithInventory>(
-  event: T,
-  fields: InventoryFields
-): T {
-  const patch: InventoryFields = {};
-  for (const key of ["price", "capacity", "vacancy"] as const) {
-    if (fields[key] !== undefined) {
-      patch[key] = fields[key];
-    }
-  }
-  if (Object.keys(patch).length === 0) {
-    return event;
-  }
-
-  const general = findGeneralAdmissionTicketType(event.eventTicketTypes);
-  if (!general) {
-    return { ...event, ...patch };
-  }
-
-  return {
-    ...event,
-    eventTicketTypes: {
-      ...event.eventTicketTypes!,
-      [general.id]: { ...general, ...patch },
-    },
-  };
 }

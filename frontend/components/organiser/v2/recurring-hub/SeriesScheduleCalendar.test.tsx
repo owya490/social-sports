@@ -2,6 +2,7 @@ import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { RecurringHubPastEvents } from "./RecurringHubPastEvents";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import { SeriesReadOnlyNotice } from "./SeriesReadOnlyNotice";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
@@ -33,6 +34,21 @@ const schedule: RecurrenceSchedule = {
   version: 4,
   lastPattern: null,
 };
+
+describe("RecurringHubPastEvents", () => {
+  it("lists created and cancelled dates and links only to created sessions", () => {
+    const markup = renderToStaticMarkup(<RecurringHubPastEvents schedule={schedule} />);
+
+    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1"[^>]*>/g)!;
+    expect(sessionLinks).toHaveLength(2);
+    expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
+    expect(markup).toContain("22 March 2027");
+    expect(markup).toContain(">Cancelled<");
+    expect(markup).toContain(">Session deleted<");
+    expect(markup).not.toContain("event-22b");
+    expect(markup).not.toContain("8 March 2027");
+  });
+});
 
 describe("SeriesScheduleCalendar", () => {
   const props: ComponentProps<typeof SeriesScheduleCalendar> = {
@@ -72,6 +88,8 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
     expect(markup.match(/Open session/g)).toHaveLength(1);
+    const sessionLinks = markup.match(/<a [^>]*href="\/organiser\/v2\/event\/[^>]*>/g)!;
+    expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
     expect(markup).not.toContain("February");
   });
 

@@ -58,8 +58,6 @@ export function buildDuplicatedNewEventData(event: EventData, overrides: Duplica
   const {
     eventId: _eventId,
     organiser: _organiser,
-    recurrenceTemplateId: _recurrenceTemplateId,
-    recurrenceDate: _recurrenceDate,
     nameTokens: _nameTokens,
     locationTokens: _locationTokens,
     eventPromos: _eventPromos,

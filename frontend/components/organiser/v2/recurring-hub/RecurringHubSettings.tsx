@@ -11,13 +11,12 @@ import { useSettingsAutosave } from "@/components/organiser/v2/event-hub/useSett
 import { ConnectStripeCta } from "@/components/organiser/v2/settings/ConnectStripeCta";
 import { useUser } from "@/components/utility/UserContext";
 import { NewEventData } from "@/interfaces/EventTypes";
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import {
   clampMaxTicketsPerTransaction,
   getOrganiserMaxTicketsPerTransactionLimit,
   getTicketCountOptions,
 } from "@/services/src/events/eventsUtils/ticketLimits";
-import { updateRecurrenceTemplateEventData } from "@/services/src/recurringEvents/recurringEventsService";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
 import { WAITLIST_ENABLED } from "@/services/src/waitlist/waitlistService";
 import { isFreeEvent } from "@/utilities/priceUtils";
@@ -34,7 +33,7 @@ import { RecurringSeriesStatus } from "./recurringHubTypes";
 type RecurringHubSettingsProps = {
   loading: boolean;
   readOnly?: boolean;
-  recurrenceTemplateId: RecurrenceTemplateId;
+  onSave: (data: Partial<NewEventData>) => Promise<void>;
   paused: boolean;
   setPaused: (value: boolean) => void;
   seriesStatus: RecurringSeriesStatus;
@@ -83,7 +82,7 @@ function SettingsGroup({
 export function RecurringHubSettings({
   loading,
   readOnly = false,
-  recurrenceTemplateId,
+  onSave,
   paused,
   setPaused,
   seriesStatus,
@@ -132,9 +131,12 @@ export function RecurringHubSettings({
       apply,
       rollback,
       persist: async () => {
-        const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, data);
-        if (!success) {
-          throw new Error("Failed to update recurrence template settings");
+        try {
+          await onSave(data);
+        } catch (error) {
+          if (!(error instanceof ConflictError)) throw error;
+          // The page explains the conflict, so restore the value without a second error.
+          rollback();
         }
       },
     });
@@ -301,7 +303,7 @@ export function RecurringHubSettings({
                 value={maxTicketsPerTransaction}
                 onChange={(e) => persistMaxTickets(Number(e.target.value))}
                 disabled={editingDisabled}
-                className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-xl border border-border bg-background py-2 pl-3 pr-9 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {getTicketCountOptions(maxTicketsAllowed).map((count) => (
                   <option key={count} value={count}>

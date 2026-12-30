@@ -1,7 +1,6 @@
 import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
 import { EmptyEventData, EventData } from "@/interfaces/EventTypes";
 import { PromoId } from "@/interfaces/PromoTypes";
-import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { Timestamp } from "firebase/firestore";
 import { buildDuplicatedNewEventData } from "../src/events/eventsUtils/duplicateEventUtils";
 
@@ -10,8 +9,6 @@ describe("buildDuplicatedNewEventData", () => {
   const source: EventData = {
     ...EmptyEventData,
     eventId: "event-original" as EventData["eventId"],
-    recurrenceTemplateId: "weekly-series" as RecurrenceTemplateId,
-    recurrenceDate: "2026-09-04",
     name: "Friday Social",
     capacity: 20,
     vacancy: 3,
@@ -36,8 +33,6 @@ describe("buildDuplicatedNewEventData", () => {
     expect(duplicated.name).toBe("Copy of Friday Social");
     expect(duplicated).not.toHaveProperty("eventId");
     expect(duplicated).not.toHaveProperty("organiser");
-    expect(duplicated).not.toHaveProperty("recurrenceTemplateId");
-    expect(duplicated).not.toHaveProperty("recurrenceDate");
     expect(duplicated.attendees).toEqual({});
     expect(duplicated.accessCount).toBe(0);
     expect(duplicated.vacancy).toBe(20);
