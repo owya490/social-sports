@@ -8,11 +8,14 @@ import {
 import Loading from "@/components/loading/Loading";
 import { useUser } from "@/components/utility/UserContext";
 import { EmptyEventData, EventId, NewEventData } from "@/interfaces/EventTypes";
+import { EventTicketTypeId } from "@/interfaces/EventTicketTypeTypes";
+import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { RecurrenceSchedule, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { UserData } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { createEvent } from "@/services/src/events/eventsService";
 import { bustOrganiserEventsCache } from "@/services/src/organiser/organiserEventsService";
-import { buildNewEventInventory } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
+import { buildNewEventInventory, createEventTicketTypeId } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
 import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils/ticketLimits";
 import {
   getImageAndThumbnailUrlsWithDefaults,
@@ -25,7 +28,7 @@ import { dateAndTimeInLocalToTimestamp } from "@/services/src/datetimeUtils";
 import { withInactiveStripePaymentDefaults } from "@/services/src/stripe/stripeUtils";
 import { Timestamp } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 const createEventLogger = new Logger("CreateEvent");
 
@@ -43,6 +46,8 @@ export default function CreateEvent() {
   const [AlertMessage, setAlertMessage] = useState("");
 
   const [data, setData] = useState(createEventInitialData);
+  // The server compares the full create request, including the generated ticket ID.
+  const seriesIds = useRef<{ id: RecurrenceTemplateId; ticketTypeId: EventTicketTypeId }>();
 
   const [eventThumbnailsUrls, setEventThumbnailUrls] = useState<string[]>([]);
   const [eventImageUrls, setEventImageUrls] = useState<string[]>([]);
@@ -98,6 +103,10 @@ export default function CreateEvent() {
     }
 
     try {
+      if (eventFormData.newRecurrenceData.recurrenceEnabled) {
+        await createSeriesWorkflow(eventFormData, user);
+        return;
+      }
       const eventId = await createEventWorkflow(eventFormData, user);
       if (eventId !== null) {
         router.push(`/organiser/v2/event/${eventId}`);
@@ -109,20 +118,59 @@ export default function CreateEvent() {
     }
   }
 
+  async function createSeriesWorkflow(formData: CreateEventFormData, user: UserData): Promise<void> {
+    setLoading(true);
+    const [imageUrl, thumbnailUrl] = getImageAndThumbnailUrlsWithDefaults({ ...formData });
+    const { id, ticketTypeId } = (seriesIds.current ??= {
+      id: crypto.randomUUID() as string as RecurrenceTemplateId,
+      ticketTypeId: createEventTicketTypeId(),
+    });
+    const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl, ticketTypeId);
+    let schedule: RecurrenceSchedule;
+    let warning: string | undefined;
+    try {
+      ({ schedule, warning } = await createRecurrenceTemplate(
+        id,
+        newEventData,
+        formData.newRecurrenceData,
+        formData.startTime
+      ));
+    } catch (error) {
+      createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
+      onSubmitFailure(
+        error instanceof ConflictError
+          ? error.message
+          : "Could not confirm creation. Check your recurring events or try again on this page."
+      );
+      return;
+    }
+    bustOrganiserEventsCache();
+    // The first session is not created yet when its create date is still ahead.
+    const [firstDate] = Object.keys(schedule.dates).sort();
+    const firstEventId = schedule.dates[firstDate]?.eventId;
+    if (firstEventId) {
+      try {
+        await sendEmailOnCreateEventV2(firstEventId, newEventData.isPrivate ? "Private" : "Public");
+      } catch (error) {
+        createEventLogger.error(`Create email failed for event ${firstEventId}: ${error}`);
+      }
+    }
+    if (warning === "SERIES_HELD") {
+      window.alert("The series was saved, but publication is on hold. Contact support.");
+    } else if (warning) {
+      window.alert("The series was saved, but some sessions may not have opened. Check today's sessions now.");
+    }
+    router.push(`/organiser/v2/event/recurring-events/${id}`);
+  }
+
   async function createEventWorkflow(formData: CreateEventFormData, user: UserData): Promise<EventId | null> {
     setLoading(true);
     const [imageUrl, thumbnailUrl] = getImageAndThumbnailUrlsWithDefaults({ ...formData });
 
     const newEventData = convertFormDataToEventData(formData, user, imageUrl, thumbnailUrl);
-    const newRecurrenceData = formData.newRecurrenceData;
     let newEventId: EventId | null = null;
     try {
-      if (newRecurrenceData.recurrenceEnabled) {
-        const [firstEventId] = await createRecurrenceTemplate(newEventData, newRecurrenceData);
-        newEventId = firstEventId;
-      } else {
-        newEventId = await createEvent(newEventData);
-      }
+      newEventId = await createEvent(newEventData);
       if (newEventId === null) {
         onSubmitFailure("Failed to create event. Please try again.");
         return null;
@@ -149,7 +197,8 @@ export default function CreateEvent() {
     formData: CreateEventFormData,
     user: UserData,
     imageUrl: string,
-    thumbnailUrl: string
+    thumbnailUrl: string,
+    ticketTypeId?: EventTicketTypeId
   ): NewEventData {
     const paymentFields = withInactiveStripePaymentDefaults(formData, user.stripeAccountActive);
     return {
@@ -191,7 +240,7 @@ export default function CreateEvent() {
         formData.maxTicketsPerTransaction,
         formData.capacity
       ),
-      ...buildNewEventInventory(formData.price, formData.capacity),
+      ...buildNewEventInventory(formData.price, formData.capacity, null, ticketTypeId),
     };
   }
 
