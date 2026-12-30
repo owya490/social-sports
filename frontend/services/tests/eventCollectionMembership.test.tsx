@@ -33,7 +33,9 @@ jest.mock("next/navigation", () => {
 });
 jest.mock("@/components/utility/UserContext", () => ({ useUser: () => ({ user: { userId: "organiser" } }) }));
 jest.mock("@/components/organiser/v2/collection-hub/CollectionHubHeader", () => ({ CollectionHubHeader: () => null }));
-jest.mock("@/components/organiser/v2/collection-hub/CollectionHubDetails", () => ({ CollectionHubDetails: () => null }));
+jest.mock("@/components/organiser/v2/collection-hub/CollectionHubDetails", () => ({
+  CollectionHubDetails: () => null,
+}));
 jest.mock("@/components/organiser/v2/collection-hub/CollectionHubEvents", () => ({ CollectionHubEvents: () => null }));
 jest.mock("@/components/organiser/v2/collection-hub/CollectionHubNav", () => ({ CollectionHubNav: () => null }));
 jest.mock("@/components/organiser/v2/collection-hub/CollectionHubSettings", () => ({
@@ -77,7 +79,7 @@ function renderPage() {
     if (Array.isArray(node)) return node.map((child) => find(child, name)).find(Boolean);
     const element = node as ReactElement<Record<string, any>> | undefined;
     if (!element?.props) return undefined;
-    if (typeof element.type === "function" && element.type.toString() && element.props[name]) return element.props;
+    if (element.props[name]) return element.props;
     return find(element.props.children, name);
   };
   return async (handler: string) => {
