@@ -150,6 +150,12 @@ public class RecurrenceScheduleCronService {
                     logDone(seriesId, attempt);
                     return attempt;
                 }
+                case HELD_INACTIVE -> {
+                    // Errors alert the operators. An InActive series creates no sessions, so nobody has to act.
+                    logger.warn("InActive series {} is held: {} ({})", seriesId, attempt.holdReason(),
+                            attempt.holdDetail());
+                    return attempt;
+                }
                 case CONVERTED -> {
                     if (converted) {
                         throw new IllegalStateException("Series " + seriesId + " converted twice");
@@ -197,7 +203,7 @@ public class RecurrenceScheduleCronService {
     }
 
     enum Outcome {
-        NOT_FOUND, HELD, CONVERTED, CREATED, DONE
+        NOT_FOUND, HELD, HELD_INACTIVE, CONVERTED, CREATED, DONE
     }
 
     record Attempt(Outcome outcome, HoldReason holdReason, String holdDetail, String date, String eventId,
@@ -210,7 +216,11 @@ public class RecurrenceScheduleCronService {
         }
 
         static Attempt held(HoldReason reason, String detail) {
-            return new Attempt(Outcome.HELD, reason, detail, null, null, List.of(), List.of(), List.of(),
+            return held(Outcome.HELD, reason, detail);
+        }
+
+        static Attempt held(Outcome outcome, HoldReason reason, String detail) {
+            return new Attempt(outcome, reason, detail, null, null, List.of(), List.of(), List.of(),
                     List.of(), List.of(), false);
         }
 
@@ -262,7 +272,8 @@ public class RecurrenceScheduleCronService {
                     sessionLocations(EventsRepository.getStoredEventsInTransaction(pastEventIds, transaction)),
                     cutoverDate);
             if (result.isHeld()) {
-                return Attempt.held(result.holdReason(), result.holdDetail());
+                return Attempt.held(copy.isActive() ? Outcome.HELD : Outcome.HELD_INACTIVE, result.holdReason(),
+                        result.holdDetail());
             }
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(result.schedule(), now, Map.of(), Map.of()),
                     transaction);
