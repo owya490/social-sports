@@ -141,8 +141,8 @@ public final class RecurrenceSeriesRepository {
 
     public static List<DocumentSnapshot> readSessionCandidates(String uid, Set<String> hints,
             Transaction transaction) throws ExecutionException, InterruptedException {
-        // Old sessions lack backlinks and the organiser list can omit a series. Read membership
-        // separately so unrelated event data cannot prevent deletion.
+        // A session does not name its series, and the organiser list can omit a series. Read only the
+        // membership fields so that other series data cannot prevent deletion.
         String[] membership = {"schedule.dates", "recurrenceData.pastRecurrences"};
         List<DocumentSnapshot> candidates = new ArrayList<>();
         Set<String> missing = new HashSet<>(hints);
