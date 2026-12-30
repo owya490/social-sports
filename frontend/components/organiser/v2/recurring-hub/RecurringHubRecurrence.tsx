@@ -219,7 +219,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         </div>
       ) : (
         <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" className="space-y-6 outline-none">
-          <form onSubmit={applyPattern}>
+          <form onSubmit={applyPattern} data-tour="series-pattern">
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
               <label className="text-sm">Frequency
                 <select className={fieldClass} value={pattern.frequency}
@@ -250,7 +250,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
               </div>
             </fieldset>
           </form>
-          <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
+          <fieldset disabled={disabled} data-tour="series-timing" className="grid gap-3 sm:grid-cols-3">
             <label className="text-sm">Start time
               <input type="time" value={draft.startTime.slice(0, 5)} className={fieldClass}
                 onChange={(event) => {
@@ -293,9 +293,11 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             {unsaved && (
               <EventHubGhostButton disabled={saving} onClick={discard}>Discard changes</EventHubGhostButton>
             )}
-            <EventHubPrimaryButton disabled={disabled || !unsaved || !validSettings} onClick={review}>
-              Review changes
-            </EventHubPrimaryButton>
+            <span data-tour="series-review" className="flex">
+              <EventHubPrimaryButton disabled={disabled || !unsaved || !validSettings} onClick={review}>
+                Review changes
+              </EventHubPrimaryButton>
+            </span>
           </div>
         </div>
       )}
