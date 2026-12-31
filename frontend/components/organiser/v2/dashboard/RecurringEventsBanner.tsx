@@ -26,19 +26,14 @@ export function RecurringEventsBanner() {
         <Link
           href="/organiser/v2/event/recurring-events"
           onClick={dismiss}
-          className="group flex flex-col items-start gap-3 rounded-xl py-4 pl-4 pr-12 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:flex-row sm:items-center sm:gap-4"
+          className="group flex flex-col items-start gap-2 rounded-xl py-4 pl-4 pr-12 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:flex-row sm:items-center sm:gap-4"
         >
           <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast sm:flex">
             <ArrowPathIcon className="h-5 w-5" aria-hidden />
           </span>
-          <div>
-            <h2 className="text-base font-semibold leading-tight text-foreground">New: choose your own recurring dates</h2>
-            <p className="mt-1 hidden text-sm leading-snug text-foreground-secondary sm:block">
-              Add, move or cancel one date in a series, or create a session early.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold leading-tight text-foreground">New recurring events are here</h2>
           <span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground underline-offset-4 group-hover:underline sm:ml-auto">
-            See recurring events
+            Take a look
             <ArrowRightIcon className="h-4 w-4 stroke-2" aria-hidden />
           </span>
         </Link>
