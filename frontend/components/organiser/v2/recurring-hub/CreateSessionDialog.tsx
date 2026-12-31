@@ -34,7 +34,7 @@ export function CreateSessionDialog({ open, prompt, onClose, onConfirm }: Create
         {prompt?.notices.map((notice) => <li key={notice}>{notice}</li>)}
       </ul>
       <p className="mt-3 text-sm text-foreground-secondary font-sans">
-        If you delete it later, this date cannot be used again.
+        If you delete this session later, you cannot add this date to this series again.
       </p>
       <div className="mt-5 flex justify-end gap-2">
         <EventHubGhostButton onClick={unlessDoubleClick(onClose)}>Cancel</EventHubGhostButton>
