@@ -2,7 +2,7 @@ import { DEFAULT_RECURRENCE_FORM_DATA, Frequency, NewRecurrenceFormData } from "
 import { Timestamp } from "firebase/firestore";
 import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { newDateRefusal, RecurringEventsForm } from "./RecurringEventsForm";
+import { createdNote, newDateRefusal, RecurringEventsForm } from "./RecurringEventsForm";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
 
 jest.mock("./form.css", () => ({}));
@@ -69,6 +69,14 @@ describe("RecurringEventsForm", () => {
     ["2027-03-08", undefined],
   ])("checks the added date %p", (date, refusal) => {
     expect(newDateRefusal(date, series)).toBe(refusal);
+  });
+
+  it("says when each session is created, by the rule of the nightly job", () => {
+    const now = new Date("2027-02-20T12:00:00Z");
+    const localDay = new Date("2027-02-20T13:00:00Z").getDate();
+    expect(createdNote("2027-03-02", 9, now)).toMatch(new RegExp(`^Created (Sat|Sun) ${localDay} Feb$`));
+    expect(createdNote("2027-03-02", 10, now)).toBe("Created immediately");
+    expect(createdNote("2027-03-02", 28, now)).toBe("Created immediately");
   });
 
   it("refuses a date when the series has 99 dates", () => {

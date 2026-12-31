@@ -7,11 +7,13 @@ const TABLE_HEAD = ["#", "Session date"];
 
 interface RecurringEventsPreviewTableProps {
   recurrenceDates: Timestamp[];
+  /** Says when the session of a date is created. */
+  createdNote: (date: Timestamp) => string;
   /** Shows a remove button on each date after the first. */
   onRemove?: (date: Timestamp) => void;
 }
 
-export const RecurringEventsPreviewTable = ({ recurrenceDates, onRemove }: RecurringEventsPreviewTableProps) => {
+export const RecurringEventsPreviewTable = ({ recurrenceDates, createdNote, onRemove }: RecurringEventsPreviewTableProps) => {
   const body = useRef<HTMLTableSectionElement>(null);
   const removedIndex = useRef<number>();
 
@@ -54,6 +56,7 @@ export const RecurringEventsPreviewTable = ({ recurrenceDates, onRemove }: Recur
                 </td>
                 <td className={classes}>
                   <span className="text-sm text-foreground font-sans">{label}</span>
+                  <span className="mt-0.5 block text-xs text-foreground-muted font-sans">{createdNote(date)}</span>
                 </td>
                 {onRemove && (
                   <td className={`text-right ${isLast ? "px-3 py-1.5" : "px-3 py-1.5 border-b border-border"}`}>

@@ -63,8 +63,7 @@ function RecurrencePanelBody({
   return (
     <>
       <p className="text-sm text-foreground-muted font-sans mb-4 leading-relaxed">
-        Choose how often this event repeats. Each session, including the first, is created the chosen number of days before its
-        date. If that day is today or has passed, the session is created immediately.
+        Choose how often this event repeats. The list of dates shows when each session is created.
       </p>
       <RecurringEventsForm
         startDate={startDate}
