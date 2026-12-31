@@ -591,7 +591,8 @@ describe("RecurringHubRecurrence draft", () => {
     setEndDate("2099-03-27");
     apply();
     expect(note()).toBe("Your 2 extra dates stay in the series: Saturday 7 March 2099, Saturday 21 March 2099. " +
-      'Use "Cancel date" to remove one.');
+      'Use "Cancel date" to remove one. Friday 13 March 2099 stays out of the series, because it was removed before. ' +
+      'Use "Add date" to add it.');
     apply();
 
     const scheduled = () => Object.entries(calendar().schedule.dates)
@@ -621,6 +622,32 @@ describe("RecurringHubRecurrence draft", () => {
     expect(Object.entries(calendar().schedule.dates)
       .filter(([, entry]) => (entry as ReturnType<typeof date>).status === SCHEDULED).map(([key]) => key).sort())
       .toEqual(expected);
+  });
+
+  it("does not call a left-out date extra after the organiser adds it again", () => {
+    const { apply, add, note, setEndDate } = addable({ template: saved({ "2099-03-06": date(SCHEDULED) }, "2099-03-13") });
+    add("2099-03-13");
+    setEndDate("2099-03-20");
+    apply();
+
+    expect(note()).toBeUndefined();
+  });
+
+  it("names a saved extra date that it removes from a monthly series near a month end", () => {
+    const template = saved({ "2099-05-01": date(SCHEDULED), "2099-05-15": date(SCHEDULED) }, "2099-05-01");
+    const { apply, note, setEndDate } = addable({
+      template: {
+        ...template,
+        schedule: {
+          ...template.schedule,
+          lastPattern: { startDate: "2099-05-01", endDate: "2099-05-01", frequency: Frequency.MONTHLY },
+        },
+      },
+    });
+    setEndDate("2099-06-01");
+    apply();
+
+    expect(note()).toBe('"Update dates" removed Friday 15 May 2099. Add it again if you need it.');
   });
 
   it("leaves no mark for a date that was added and cancelled in the same draft", () => {
@@ -943,7 +970,7 @@ describe("RecurringHubRecurrence draft", () => {
   });
 
   it.each([
-    ["a lost response", new TypeError("Failed to fetch"), "Could not confirm the save. Refresh the page to check."],
+    ["a lost response", new TypeError("Failed to fetch"), 'Could not confirm the save. Select "Save schedule" again. It cannot save twice.'],
     ["a refusal for people", new ValidationError("Add a ticket type before reserving places"),
       "Add a ticket type before reserving places"],
     ["a refusal for developers", new ValidationError("startTime must use HH:mm"), "Could not save the schedule. Try again."],
