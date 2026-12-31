@@ -208,6 +208,38 @@ describe("recurringEventsService GAC calls", () => {
     );
   });
 
+  it("sends the chosen dates in place of the pattern dates, and always the pattern", async () => {
+    const startDate = Timestamp.fromDate(new Date(2027, 2, 1, 19, 0));
+    const id = "template-1" as RecurrenceTemplateId;
+    const create = (dates?: string[]) =>
+      createRecurrenceTemplate(id, { ...eventData, startDate }, { ...recurrenceData, dates }, "19:00");
+    const pattern = { frequency: Frequency.WEEKLY, startDate: "2027-03-01", endDate: "2027-03-15" };
+
+    await create();
+    await create(["2027-03-01", "2027-03-03", "2027-03-18"]);
+    await create(["2027-03-01", "2027-03-03", "2027-03-18"]);
+
+    const [unchanged, custom, retry] = executeGac.mock.calls.map((call) => JSON.stringify(call[1]));
+    // The server hashes the full request, so an untouched series must send the same text as before.
+    expect(unchanged).toBe(JSON.stringify({
+      recurrenceTemplateId: id,
+      eventData: {
+        ...eventData,
+        startDate: startDate.toDate(),
+        endDate: eventData.endDate.toDate(),
+        registrationDeadline: eventData.registrationDeadline.toDate(),
+      },
+      dates: ["2027-03-01", "2027-03-08", "2027-03-15"],
+      startTime: "19:00",
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      createDaysBefore: 3,
+      recurrenceEnabled: true,
+      pattern,
+    }));
+    expect(JSON.parse(custom)).toMatchObject({ dates: ["2027-03-01", "2027-03-03", "2027-03-18"], pattern });
+    expect(retry).toBe(custom);
+  });
+
   it("keeps the entered time for later weeks when daylight saving moves the first start forward", async () => {
     const startDate = Timestamp.fromDate(new Date(2027, 9, 3, 3, 30));
     const id = "template-1" as RecurrenceTemplateId;

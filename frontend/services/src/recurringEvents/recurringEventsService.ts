@@ -50,7 +50,7 @@ export type UpdateRecurrenceTemplateData = {
 export async function createRecurrenceTemplate(
   recurrenceTemplateId: RecurrenceTemplateId,
   eventData: NewEventData,
-  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots }: NewRecurrenceFormData,
+  { frequency, recurrenceAmount, createDaysBefore, recurrenceEnabled, reservedSlots, dates }: NewRecurrenceFormData,
   startTime: string
 ): Promise<SavedRecurrenceTemplate> {
   recurringEventsServiceLogger.info(`Creating recurrence template ${recurrenceTemplateId}`);
@@ -64,13 +64,14 @@ export async function createRecurrenceTemplate(
       endDate: eventData.endDate.toDate(),
       registrationDeadline: eventData.registrationDeadline.toDate(),
     },
-    dates: generatePatternDates(pattern),
+    dates: dates ?? generatePatternDates(pattern),
     // Daylight saving can move the first start past the time entered for the series.
     startTime,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     createDaysBefore,
     recurrenceEnabled,
     reservedSlots,
+    // Sent with chosen dates too: the Recurrence tab compares the saved dates with it.
     pattern,
   };
 

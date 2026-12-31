@@ -1,7 +1,11 @@
+import { formatSeriesDate } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
+import { EventHubGhostButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
-import { dateYmdInLocalToDate } from "@/services/src/datetimeUtils";
+import { dateYmdInLocalToDate, formatDateInLocalYmd } from "@/services/src/datetimeUtils";
 import { MAX_CREATE_DAYS_BEFORE } from "@/services/src/recurringEvents/recurringEventsConstants";
 import {
+  addDays,
+  addMonthsClamped,
   generatePatternDates,
   MAX_SCHEDULED_DATES,
   newSeriesPattern,
@@ -9,6 +13,7 @@ import {
 import { Radio, Switch } from "@mantine/core";
 import { Option, Select } from "@material-tailwind/react";
 import { Timestamp } from "firebase/firestore";
+import { FormEvent, useState } from "react";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
 import "./form.css";
 
@@ -16,12 +21,35 @@ import "./form.css";
 export const MAX_RECURRENCE_AMOUNT = MAX_SCHEDULED_DATES - 1;
 
 // A date input gives an empty string or a five-digit year while the organiser types.
-function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): Timestamp[] {
+function previewDates(frequency: Frequency, startDate: string, recurrenceAmount: number): string[] {
   try {
-    return generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount))
-      .map((date) => Timestamp.fromDate(dateYmdInLocalToDate(date)));
+    return generatePatternDates(newSeriesPattern(frequency, startDate, recurrenceAmount));
   } catch {
     return [];
+  }
+}
+
+/** Why `date` cannot join the dates of a new series. The first session is on `startDate`. */
+export function newDateRefusal(
+  date: string,
+  { dates, patternDates, startDate, today }: { dates: string[]; patternDates: string[]; startDate: string; today: string }
+): string | undefined {
+  try {
+    addDays(date, 0);
+  } catch {
+    return "Choose a valid date.";
+  }
+  if (dates.includes(date)) return "That date is already in the series.";
+  if (date < today) return "That date is in the past.";
+  // The first session is the one that people see when the organiser creates the series.
+  if (date <= startDate) return `Choose a date after the first session, ${formatSeriesDate(startDate, "long")}.`;
+  // A far year is a typing error.
+  const latest = addMonthsClamped(today, 24);
+  if (date > latest && !patternDates.includes(date)) {
+    return `Choose a date no later than ${formatSeriesDate(latest, "long")}.`;
+  }
+  if (dates.length >= MAX_SCHEDULED_DATES) {
+    return `A series cannot have more than ${MAX_SCHEDULED_DATES} scheduled dates.`;
   }
 }
 
@@ -31,6 +59,8 @@ interface RecurringEventsFormProps {
   setRecurrenceData: (data: NewRecurrenceFormData) => void;
   /** When true, skip the enable switch — parent owns enabling (e.g. create modal). */
   hideEnableSwitch?: boolean;
+  /** Tells the parent which date is in the "Extra session date" field and not yet added. */
+  onPendingDateChange?: (date: string) => void;
 }
 
 export const RecurringEventsForm = ({
@@ -38,9 +68,66 @@ export const RecurringEventsForm = ({
   newRecurrenceData,
   setRecurrenceData,
   hideEnableSwitch = false,
+  onPendingDateChange,
 }: RecurringEventsFormProps) => {
-  const { frequency, recurrenceAmount } = newRecurrenceData;
-  const recurrenceDates = previewDates(frequency, startDate, recurrenceAmount);
+  const { frequency, recurrenceAmount, dates: chosenDates } = newRecurrenceData;
+  const patternDates = previewDates(frequency, startDate, recurrenceAmount);
+  const seriesDates = patternDates.length ? chosenDates ?? patternDates : [];
+  const recurrenceDates = seriesDates.map((date) => Timestamp.fromDate(dateYmdInLocalToDate(date)));
+  const [newDate, setNewDate] = useState("");
+  // The count makes a repeated message a new one, so that a screen reader says it again.
+  const [dateNote, setDateNote] = useState<{ text: string; refused?: boolean; count: number }>();
+  const [resetNote, setResetNote] = useState("");
+
+  const announce = (text: string, refused?: boolean) =>
+    setDateNote((current) => ({ text, refused, count: (current?.count ?? 0) + 1 }));
+
+  const changeNewDate = (date: string) => {
+    setNewDate(date);
+    onPendingDateChange?.(date);
+  };
+
+  // Added and removed dates belong to one pattern, so another pattern starts again without them.
+  const changePattern = (changes: Partial<Pick<NewRecurrenceFormData, "frequency" | "recurrenceAmount">>) => {
+    const next = { ...newRecurrenceData, ...changes };
+    if (next.frequency === frequency && next.recurrenceAmount === recurrenceAmount) return;
+    if (chosenDates) {
+      delete next.dates;
+      setDateNote(undefined);
+      setResetNote("Your date changes were removed. Check the session dates.");
+    }
+    setRecurrenceData(next);
+  };
+
+  const setDates = (dates: string[]) => {
+    const next: NewRecurrenceFormData = { ...newRecurrenceData, dates };
+    if (dates.join() === patternDates.join()) delete next.dates;
+    setResetNote("");
+    setRecurrenceData(next);
+  };
+
+  const removeDate = (date: Timestamp) => {
+    const key = formatDateInLocalYmd(date.toDate());
+    setDates(seriesDates.filter((other) => other !== key));
+    announce(`Removed ${formatSeriesDate(key, "long")}. To get it back, add the date again.`);
+  };
+
+  const addDate = (event: FormEvent) => {
+    event.preventDefault();
+    const refusal = newDateRefusal(newDate, {
+      dates: seriesDates,
+      patternDates,
+      startDate,
+      today: formatDateInLocalYmd(),
+    });
+    if (refusal) {
+      announce(refusal, true);
+      return;
+    }
+    setDates([...seriesDates, newDate].sort());
+    announce(`Added ${formatSeriesDate(newDate, "long")}.`);
+    changeNewDate("");
+  };
 
   const handleRecurrenceEnabledChange = (value: boolean) => {
     setRecurrenceData({
@@ -50,17 +137,11 @@ export const RecurringEventsForm = ({
   };
 
   const handleRecurrenceFrequencyChange = (value: Frequency) => {
-    setRecurrenceData({
-      ...newRecurrenceData,
-      frequency: value,
-    });
+    changePattern({ frequency: value });
   };
 
   const handleRecurrenceAmountChange = (value: string | undefined) => {
-    setRecurrenceData({
-      ...newRecurrenceData,
-      recurrenceAmount: value === undefined ? 1 : parseInt(value),
-    });
+    changePattern({ recurrenceAmount: value === undefined ? 1 : parseInt(value) });
   };
 
   const handleCreateDaysBeforeChange = (value: string | undefined) => {
@@ -103,6 +184,7 @@ export const RecurringEventsForm = ({
             );
           })}
         </div>
+        <p className="mt-2 text-xs text-foreground-muted font-sans">You can remove or add single dates below.</p>
       </fieldset>
       <div>
         <label htmlFor="recurrence-amount" className="block text-xs font-medium text-foreground-muted font-sans mb-1.5">
@@ -123,6 +205,10 @@ export const RecurringEventsForm = ({
             );
           })}
         </select>
+        {/* Always on the page, so that a screen reader announces each new message. */}
+        <p role="status" className={resetNote ? "mt-1.5 text-sm text-foreground font-sans" : "sr-only"}>
+          {resetNote}
+        </p>
       </div>
       <div>
         <label
@@ -152,7 +238,8 @@ export const RecurringEventsForm = ({
 
   return (
     <>
-      <div className="md:grid grid-cols-2 md:space-x-6">
+      {/* The create panel is too narrow to show the settings and the dates side by side. */}
+      <div className={hideEnableSwitch ? "space-y-4" : "md:grid grid-cols-2 md:space-x-6"}>
         <div>
           {!hideEnableSwitch ? (
             <>
@@ -230,10 +317,45 @@ export const RecurringEventsForm = ({
           )}
         </div>
         <div>
+          {hideEnableSwitch && chosenDates && (
+            <p className="mb-2 text-sm text-foreground font-sans">
+              With your changes, this series has {seriesDates.length} {seriesDates.length === 1 ? "session" : "sessions"}.
+            </p>
+          )}
           {showConfig && (
             <div className="flex items-center h-full">
-              <RecurringEventsPreviewTable recurrenceDates={recurrenceDates} />
+              <RecurringEventsPreviewTable
+                recurrenceDates={recurrenceDates}
+                onRemove={hideEnableSwitch ? removeDate : undefined}
+              />
             </div>
+          )}
+          {hideEnableSwitch && seriesDates.length > 0 && (
+            <form noValidate onSubmit={addDate} className="mt-3 font-sans">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="min-w-0 flex-1 text-xs font-medium text-foreground-muted">
+                  Extra session date
+                  <input
+                    type="date"
+                    min={addDays(startDate, 1)}
+                    value={newDate}
+                    className={`mt-1.5 ${clubhouseSelectClass}`}
+                    onChange={(event) => {
+                      changeNewDate(event.target.value);
+                      setDateNote(undefined);
+                    }}
+                  />
+                </label>
+                <EventHubGhostButton type="submit" className="py-2.5">Add date</EventHubGhostButton>
+              </div>
+              <p role="status" className={dateNote ? `mt-2 text-sm ${dateNote.refused ? "text-danger" : "text-foreground"}` : "sr-only"}>
+                {dateNote && <span key={dateNote.count}>{dateNote.text}</span>}
+              </p>
+              <p className="mt-2 text-xs text-foreground-muted leading-relaxed">
+                The first session stays on the event start date. A change to the frequency, number of sessions or start
+                date removes your date changes.
+              </p>
+            </form>
           )}
         </div>
       </div>
