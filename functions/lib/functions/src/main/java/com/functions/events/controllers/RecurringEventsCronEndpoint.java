@@ -1,21 +1,20 @@
 package com.functions.events.controllers;
 
-import com.functions.events.services.RecurrenceScheduleCronService;
-import com.functions.events.services.RecurrenceScheduleCronService.RunResult;
 import com.functions.global.controllers.AbstractConfiguredHttpFunction;
-import com.functions.utils.JavaUtils;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.List;
+
+import static com.functions.events.services.RecurringEventsCronService.createEventsFromRecurrenceTemplates;
 
 public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction {
     private static final Logger logger = LoggerFactory.getLogger(RecurringEventsCronEndpoint.class);
-
-    private record Summary(int created, int held, int failed, int movedToInactive) {
-    }
 
     @Override
     public void service(HttpRequest request, HttpResponse response) throws Exception {
@@ -39,13 +38,12 @@ public class RecurringEventsCronEndpoint extends AbstractConfiguredHttpFunction 
             return;
         }
 
-        RunResult result = new RecurrenceScheduleCronService(Clock.systemUTC(),
-                RecurrenceScheduleCronService.configuredCutoverDate()).runAll();
-        response.setStatusCode(result.failedSeriesIds().isEmpty() ? 200 : 500);
-        response.setContentType("application/json");
-        // This endpoint needs no sign-in, so the response must not name series or events.
-        response.getWriter().write(JavaUtils.objectMapper.writeValueAsString(new Summary(result.createdEventIds().size(),
-                result.heldSeriesIds().size(), result.failedSeriesIds().size(),
-                result.movedToInactiveSeriesIds().size())));
+        ZoneId sydneyZone = ZoneId.of("Australia/Sydney");
+        LocalDate sydneyDate = ZonedDateTime.now(sydneyZone).toLocalDate();
+        
+        List<String> createdEvents = createEventsFromRecurrenceTemplates(sydneyDate);
+
+        response.getWriter()
+                .write("Recurring events processed for: " + sydneyDate + ". Created events: " + createdEvents);
     }
 }

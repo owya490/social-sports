@@ -2,26 +2,17 @@
 
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EventId } from "@/interfaces/EventTypes";
-import { RecurrenceDateKey, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
 import { MAX_SCHEDULED_DATES, sessionStartInstant } from "@/services/src/recurringEvents/recurrenceDates";
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { ReactNode } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
-import {
-  diffSeriesSchedule,
-  formatSeriesDate,
-  formatStartTime,
-  newSessionBooking,
-  SeriesScheduleDiffInput,
-} from "./seriesSchedule";
+import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDiffInput } from "./seriesSchedule";
 
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   paused: boolean;
   registrationDeadlineBeforeStartMs: number;
   acceptsBookings?: boolean;
-  soldOut?: boolean;
-  /** The saved setting, to say when this save changes it. */
-  recurrenceWasEnabled?: boolean;
   saving?: boolean;
   readOnly?: boolean;
   onConfirm: () => void;
@@ -53,8 +44,6 @@ export function SeriesSaveDiff({
   paused,
   registrationDeadlineBeforeStartMs,
   acceptsBookings = true,
-  soldOut = false,
-  recurrenceWasEnabled,
   saving = false,
   readOnly = false,
   onConfirm,
@@ -63,35 +52,19 @@ export function SeriesSaveDiff({
   ...input
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
-  const setting = '"Create new sessions automatically"';
-  const settingChanged = recurrenceWasEnabled !== undefined && recurrenceWasEnabled !== input.recurrenceEnabled;
-  const settingSubject = settingChanged
-    ? `This save turns ${input.recurrenceEnabled ? "on" : "off"} ${setting}.`
-    : `${setting} is off.`;
   function creationLabel(date: RecurrenceDateKey) {
-    const booking = newSessionBooking({
-      startMs: sessionStartInstant(date, input.after.startTime, input.after.timeZone).getTime(),
-      deadlineBeforeStartMs: registrationDeadlineBeforeStartMs,
-      nowMs: input.now.getTime(),
-      paused,
-      acceptsBookings,
-      soldOut,
-      reservedSlots: input.after.reservedSlots,
-    });
-    if (booking === "closed") return "Created immediately, registration closed";
-    if (booking === "paused") return "Created immediately, bookings paused";
-    return booking === "open" ? "Opens for booking immediately" : "Created immediately";
+    const start = sessionStartInstant(date, input.after.startTime, input.after.timeZone);
+    if (start.getTime() - registrationDeadlineBeforeStartMs <= input.now.getTime()) {
+      return "Created immediately, registration closed";
+    }
+    if (paused) return "Created immediately, bookings paused";
+    // Reservations can fill the session before it opens. The schedule has no ticket inventory.
+    if (input.after.reservedSlots?.length) return "Created immediately";
+    if (!acceptsBookings) return "Created immediately";
+    return "Opens for booking immediately";
   }
 
-  // A new pattern drops a date without a cancellation, so only some removed dates are cancelled.
-  const cancelled = diff.removed.filter((date) => input.after.dates[date]?.status === RecurrenceDateStatus.CANCELLED);
-  const dropped = diff.removed.filter((date) => !cancelled.includes(date));
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
-  // An ended series creates nothing until it gets a new date.
-  const endedWithNoNewDate = !input.seriesActive && diff.added.length === 0;
-  const settingEffect = !input.recurrenceEnabled
-    ? "Scheduled dates do not become sessions automatically until you turn it on."
-    : endedWithNoNewDate ? "" : "Scheduled dates become sessions automatically.";
   const publishedSessions = [...diff.createdCollisions, ...diff.createdOutsidePattern];
   const { createDaysBefore } = input.after;
   const reservedSlotsChanged =
@@ -112,26 +85,26 @@ export function SeriesSaveDiff({
           className="rounded-xl border border-border bg-background px-4 py-3 text-sm text-danger font-sans"
         >
           This change would increase the number of scheduled dates to {diff.scheduledCount}, above the limit of{" "}
-          {MAX_SCHEDULED_DATES}. Cancel dates or choose an earlier end date.
+          {MAX_SCHEDULED_DATES}. Remove dates or choose an earlier end date.
         </p>
       ) : null}
 
-      {settingChanged || !input.recurrenceEnabled ? (
+      {!input.recurrenceEnabled ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
-          {settingSubject} {settingEffect}
+          Session creation is off. Scheduled dates do not become sessions until you turn it on.
         </p>
       ) : null}
 
       {reservedSlotsChanged ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
-          Reserved slots change for new sessions. Sessions that exist keep theirs.
+          Reserved slots change for new sessions. Published sessions keep theirs.
         </p>
       ) : null}
 
       {diff.startTimeChanged ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
           Scheduled dates start at {formatStartTime(input.after.startTime)} instead of{" "}
-          {formatStartTime(input.before.startTime)}. Sessions that exist keep their time.
+          {formatStartTime(input.before.startTime)}. Published sessions keep their time.
         </p>
       ) : null}
 
@@ -142,7 +115,7 @@ export function SeriesSaveDiff({
         </p>
       ) : null}
 
-      {input.recurrenceEnabled && endedWithNoNewDate ? (
+      {input.recurrenceEnabled && !input.seriesActive && diff.added.length === 0 ? (
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary font-sans">
           This series is inactive. Add or restore a date to create sessions again.
         </p>
@@ -159,17 +132,15 @@ export function SeriesSaveDiff({
         </DiffSection>
       ) : null}
 
-      {[["Dates cancelled", cancelled] as const, ["Dates removed", dropped] as const].map(([title, dates]) =>
-        dates.length > 0 ? (
-          <DiffSection key={title} title={title} count={dates.length}>
-            {dates.map((date) => (
-              <li key={date} data-date={date} className="py-2.5 text-sm text-foreground-secondary font-sans line-through">
-                {formatSeriesDate(date, "long")}
-              </li>
-            ))}
-          </DiffSection>
-        ) : null
-      )}
+      {diff.removed.length > 0 ? (
+        <DiffSection title="Dates removed" count={diff.removed.length}>
+          {diff.removed.map((date) => (
+            <li key={date} data-date={date} className="py-2.5 text-sm text-foreground-secondary font-sans line-through">
+              {formatSeriesDate(date, "long")}
+            </li>
+          ))}
+        </DiffSection>
+      ) : null}
 
       {unchangedDueDates.length > 0 ? (
         <DiffSection
@@ -187,13 +158,13 @@ export function SeriesSaveDiff({
 
       {publishedSessions.length > 0 ? (
         <DiffSection
-          title={diff.createdCollisions.length > 0 ? "Sessions that stay" : "Sessions outside the new pattern"}
+          title={diff.createdCollisions.length > 0 ? "Published sessions that stay" : "Published sessions outside the new pattern"}
           count={publishedSessions.length}
         >
           {publishedSessions.map((session) => (
             <li key={session.date} data-date={session.sessionDate} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-sm text-foreground font-sans">
-                {formatSeriesDate(session.sessionDate, "short")} already has a session, which stays.
+                {formatSeriesDate(session.sessionDate, "short")} is already published and stays.
                 {diff.createdCollisions.includes(session) && (
                   <span role="alert" className="block text-danger">A scheduled session starts at the same time.</span>
                 )}

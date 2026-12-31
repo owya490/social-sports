@@ -5,7 +5,6 @@ import { DashboardHeader } from "@/components/organiser/v2/dashboard/DashboardHe
 import { DashboardKpiGrid } from "@/components/organiser/v2/dashboard/DashboardKpiGrid";
 import { DashboardLaunchBanner } from "@/components/organiser/v2/dashboard/DashboardLaunchBanner";
 import { DashboardSetupSection } from "@/components/organiser/v2/dashboard/DashboardSetupSection";
-import { RecurringEventsBanner } from "@/components/organiser/v2/dashboard/RecurringEventsBanner";
 import { UpcomingEventsSection } from "@/components/organiser/v2/dashboard/UpcomingEventsSection";
 import { TicketSalesChart } from "@/components/organiser/v2/dashboard/TicketSalesChart";
 import { TopSalesDonutSection } from "@/components/organiser/v2/dashboard/TopSalesDonutSection";
@@ -78,7 +77,6 @@ export function OrganiserDashboardView() {
   return (
     <div className="min-h-screen bg-surface text-foreground pb-2">
       <DashboardLaunchBanner />
-      <RecurringEventsBanner />
       <DashboardHeader firstName={user.firstName} loading={loading && !metrics} />
 
       {error ? (

@@ -9,7 +9,7 @@ type RecurringHubNavProps = {
 
 export function RecurringHubNav({ current, onChange }: RecurringHubNavProps) {
   return (
-    <nav className="bg-background" aria-label="Series sections">
+    <nav className="bg-background" aria-label="Template sections">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div
           role="tablist"

@@ -39,46 +39,6 @@ type EventHubPanelProps = {
   saving?: boolean;
 };
 
-export function DiscardChangesModal({
-  isOpen,
-  onKeepEditing,
-  onDiscard,
-}: {
-  isOpen: boolean;
-  onKeepEditing: () => void;
-  onDiscard: () => void;
-}) {
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onKeepEditing}
-      title="Discard unsaved changes?"
-      description="Your changes haven't been saved. You can keep editing or discard them."
-      state="warning"
-      customIconBgColor="bg-transparent"
-      customIconTextColor="text-foreground-secondary"
-    >
-      <div className="flex flex-wrap justify-center gap-2">
-        <button
-          type="button"
-          data-autofocus
-          onClick={onKeepEditing}
-          className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-medium text-foreground font-sans hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          Keep editing
-        </button>
-        <button
-          type="button"
-          onClick={onDiscard}
-          className="rounded-xl px-3.5 py-2 text-sm font-medium text-danger font-sans hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          Discard changes
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
 function isDesktopViewport() {
   return typeof window !== "undefined" && window.matchMedia(MD_QUERY).matches;
 }
@@ -385,14 +345,36 @@ export function EventHubPanel({
           </div>
         </Dialog>
       </Transition>
-      <DiscardChangesModal
+      <Modal
         isOpen={open && showDiscardPrompt}
-        onKeepEditing={() => setShowDiscardPrompt(false)}
-        onDiscard={() => {
-          setShowDiscardPrompt(false);
-          onClose();
-        }}
-      />
+        onClose={() => setShowDiscardPrompt(false)}
+        title="Discard unsaved changes?"
+        description="Your changes haven't been saved. You can keep editing or discard them to close."
+        state="warning"
+        customIconBgColor="bg-transparent"
+        customIconTextColor="text-foreground-secondary"
+      >
+        <div className="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            data-autofocus
+            onClick={() => setShowDiscardPrompt(false)}
+            className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm font-medium text-foreground font-sans hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Keep editing
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowDiscardPrompt(false);
+              onClose();
+            }}
+            className="rounded-xl px-3.5 py-2 text-sm font-medium text-danger font-sans hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            Discard changes
+          </button>
+        </div>
+      </Modal>
     </>
   );
 }

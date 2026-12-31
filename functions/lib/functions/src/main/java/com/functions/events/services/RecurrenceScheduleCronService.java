@@ -20,13 +20,13 @@ import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
 import com.functions.events.models.RecurrenceDate;
 import com.functions.events.models.RecurrenceDateStatus;
 import com.functions.events.models.RecurrenceSchedule;
+import com.functions.events.models.RecurrenceSessionEventData;
 import com.functions.events.models.RecurrenceTemplate;
 import com.functions.events.repositories.CustomEventLinksRepository;
 import com.functions.events.repositories.EventsRepository;
@@ -41,7 +41,6 @@ import com.functions.events.services.ReservedSlotService.NewEventBooking;
 import com.functions.events.utils.EventIdGenerator;
 import com.functions.events.utils.RecurrenceScheduleTimes;
 import com.functions.firebase.services.FirebaseService;
-import com.functions.global.handlers.Global;
 import com.functions.utils.JavaUtils;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
@@ -56,11 +55,6 @@ import com.google.cloud.firestore.Transaction;
 public class RecurrenceScheduleCronService {
     private static final Logger logger = LoggerFactory.getLogger(RecurrenceScheduleCronService.class);
     static final ZoneId CRON_ZONE = ZoneId.of("Australia/Sydney");
-    // Production needs a date: the first Sydney date on which this job runs, never later. A series that is held
-    // or missed on that run converts later, and a later date cancels the sessions that fell due in between.
-    private static final Map<String, LocalDate> CUTOVER_DATES = Map.of(
-            "socialsports-44162", LocalDate.of(2026, 12, 21),
-            "socialsportsprod", LocalDate.of(2026, 12, 30));
     // A series never has this many dates; the bound only stops a loop that a defect could cause.
     private static final int MAX_ATTEMPTS_PER_SERIES = 1000;
 
@@ -75,12 +69,6 @@ public class RecurrenceScheduleCronService {
     public RecurrenceScheduleCronService(Clock clock, @Nullable LocalDate cutoverDate) {
         this.clock = clock;
         this.cutoverDate = cutoverDate;
-    }
-
-    @Nullable
-    public static LocalDate configuredCutoverDate() {
-        String project = Global.getEnv("PROJECT_NAME");
-        return project == null ? null : CUTOVER_DATES.get(project);
     }
 
     public record RunResult(List<String> createdEventIds, List<String> heldSeriesIds, List<String> failedSeriesIds,
@@ -145,7 +133,7 @@ public class RecurrenceScheduleCronService {
         Set<String> createdDates = new HashSet<>();
         boolean converted = false;
         for (int attempts = 0; attempts < MAX_ATTEMPTS_PER_SERIES; attempts++) {
-            Attempt attempt = FirebaseService.createRetryingFirestoreTransaction(
+            Attempt attempt = FirebaseService.createFirestoreTransaction(
                     transaction -> attempt(seriesId, today, now, eventIdByDate, transaction));
             if (!attempt.cancelledDates().isEmpty()) {
                 logger.info("Series {}: cancelled dates {}, because their sessions are in DeletedEvents", seriesId,
@@ -174,10 +162,6 @@ public class RecurrenceScheduleCronService {
                     }
                     converted = true;
                     logger.info("Series {}: converted to the date map", seriesId);
-                    if (!attempt.missedDates().isEmpty()) {
-                        logger.warn("Series {}: conversion cancelled dates {}, because the old cron missed them",
-                                seriesId, attempt.missedDates());
-                    }
                 }
                 case CREATED -> {
                     created.add(attempt.eventId());
@@ -240,11 +224,6 @@ public class RecurrenceScheduleCronService {
                     List.of(), List.of(), false);
         }
 
-        static Attempt converted(List<String> missedDates) {
-            return new Attempt(Outcome.CONVERTED, null, null, null, null, List.of(), List.of(), missedDates,
-                    List.of(), List.of(), false);
-        }
-
         static Attempt created(String date, String eventId, List<String> changedLinks,
                 List<String> cancelledDates) {
             return new Attempt(Outcome.CREATED, null, null, date, eventId, changedLinks,
@@ -270,7 +249,8 @@ public class RecurrenceScheduleCronService {
         RecurrenceTemplate template = copy.template();
         NewEventData eventData = template == null ? null : template.getEventData();
         RecurrenceData recurrenceData = template == null ? null : template.getRecurrenceData();
-        if (!hasSessionData(eventData, recurrenceData)) {
+        if (eventData == null || eventData.getStartDate() == null || eventData.getEndDate() == null
+                || eventData.getRegistrationDeadline() == null || recurrenceData == null) {
             return Attempt.held(HoldReason.INVALID_DATA,
                     "eventData, its startDate, endDate or registrationDeadline, or recurrenceData is missing");
         }
@@ -288,21 +268,16 @@ public class RecurrenceScheduleCronService {
                 recurrenceData.getPastRecurrences().values().stream().filter(Objects::nonNull)
                         .forEach(pastEventIds::add);
             }
-            // A cutover date after today would cancel dates that are still to be created.
             RecurrenceScheduleConversion.Result result = RecurrenceScheduleConversion.convert(List.of(template),
                     sessionLocations(EventsRepository.getStoredEventsInTransaction(pastEventIds, transaction)),
-                    cutoverDate.isBefore(today) ? cutoverDate : today);
+                    cutoverDate);
             if (result.isHeld()) {
                 return Attempt.held(copy.isActive() ? Outcome.HELD : Outcome.HELD_INACTIVE, result.holdReason(),
                         result.holdDetail());
             }
             RecurrenceSeriesRepository.update(copy, new SeriesWrite(result.schedule(), now, Map.of(), Map.of()),
                     transaction);
-            // A cancelled date without an event ID is one that the old cron missed.
-            return Attempt.converted(result.schedule().getDates().entrySet().stream()
-                    .filter(entry -> entry.getValue().getStatus() == RecurrenceDateStatus.CANCELLED
-                            && entry.getValue().getEventId() == null)
-                    .map(Map.Entry::getKey).sorted().toList());
+            return Attempt.of(Outcome.CONVERTED);
         }
 
         Optional<String> oldFieldsChange = RecurrenceScheduleConversion.oldFieldsChanged(template, schedule);
@@ -362,64 +337,6 @@ public class RecurrenceScheduleCronService {
                 cancelledDates(schedule, reconciled), missed, missedExpired, inactiveDue, move);
     }
 
-    /**
-     * Creates the session of one scheduled date at once, for its organiser. The create date and the
-     * "Create new sessions" setting control only automatic creation. The version check and the shared
-     * series document stop a second request, or the cron, from creating the date again.
-     *
-     * @return the ID of the new event
-     */
-    public String createSessionNow(String seriesId, String date, long version, String uid) throws Exception {
-        RecurringEventsService.validateSeriesDate(date);
-        LocalDate sessionDate = LocalDate.parse(date);
-        Instant now = clock.instant();
-        Map<String, String> eventIdByDate = new HashMap<>();
-        Attempt created = FirebaseService.createRetryingFirestoreTransaction(transaction -> {
-            SeriesCopy copy = RecurringEventsService.requireConvertedSeries(seriesId,
-                    RecurrenceSeriesRepository.readAllCopies(seriesId, transaction), uid);
-            RecurrenceSchedule schedule = copy.schedule();
-            if (!Long.valueOf(version).equals(schedule.getVersion())) {
-                throw new RecurrenceTemplateConflictException(seriesId,
-                        "The series changed. Refresh the page and try again");
-            }
-            RecurringEventsService.requireUnchangedOldFields(copy);
-            NewEventData eventData = copy.template().getEventData();
-            if (!hasSessionData(eventData, copy.template().getRecurrenceData())) {
-                throw new RecurrenceTemplateConflictException(seriesId, "The series is held. Contact support");
-            }
-            if (!copy.isActive()) {
-                throw new RecurrenceTemplateConflictException(seriesId, "This series has ended. Refresh the page");
-            }
-            List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
-                    eventData.getOrganiserId(), seriesId, transaction);
-            // Links need the events of the other sessions. The cron cancels the dates of deleted sessions.
-            Map<String, StoredEvent> storedEvents = links.isEmpty() ? Map.of()
-                    : EventsRepository.getStoredEventsInTransaction(
-                            RecurrenceCustomLinkResolver.createdEventIds(schedule), transaction);
-            RecurrenceDate stored = schedule.getDates().get(date);
-            if (stored == null || stored.getStatus() != RecurrenceDateStatus.SCHEDULED) {
-                throw new RecurrenceTemplateConflictException(seriesId,
-                        "This date is not scheduled. Refresh the page and try again");
-            }
-            Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(),
-                    eventData.getEndDate());
-            if (RecurrenceScheduleTimes.isExpired(schedule, sessionDate, duration, now)) {
-                throw new IllegalArgumentException("The session on " + date + " has ended");
-            }
-            ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
-            return createSession(seriesId, copy, eventData, schedule, sessionDate, now, storedEvents, links,
-                    eventIdByDate, transaction);
-        });
-        logger.info("Series {}: the organiser created event {} for {}, custom links changed: {}",
-                seriesId, created.eventId(), date, created.changedLinks());
-        return created.eventId();
-    }
-
-    private static boolean hasSessionData(NewEventData eventData, RecurrenceData recurrenceData) {
-        return eventData != null && eventData.getStartDate() != null && eventData.getEndDate() != null
-                && eventData.getRegistrationDeadline() != null && recurrenceData != null;
-    }
-
     private Attempt createSession(String seriesId, SeriesCopy copy, NewEventData eventData,
             RecurrenceSchedule schedule, LocalDate date, Instant now,
             Map<String, StoredEvent> storedEvents, List<DocumentSnapshot> links, Map<String, String> eventIdByDate,
@@ -428,7 +345,7 @@ public class RecurrenceScheduleCronService {
                 EventCollectionsService.getEventCollectionDocumentsContainingRecurringTemplate(seriesId, transaction);
 
         String eventId = eventIdByDate.computeIfAbsent(date.toString(), ignored -> EventIdGenerator.newEventId());
-        NewEventData event = sessionEvent(eventData, schedule, date, seriesId);
+        RecurrenceSessionEventData event = sessionEvent(eventData, schedule, date, seriesId);
         NewEventBooking booking = ReservedSlotService.bookReservedSlotsOnNewEvent(event, schedule.getReservedSlots());
 
         RecurrenceSchedule updated = markCreated(schedule, date, eventId);
@@ -449,12 +366,12 @@ public class RecurrenceScheduleCronService {
      * The event of a new session: a copy of the base event at the date's start, with the base event's
      * length and registration deadline offset.
      */
-    static NewEventData sessionEvent(NewEventData baseEvent, RecurrenceSchedule schedule,
+    static RecurrenceSessionEventData sessionEvent(NewEventData baseEvent, RecurrenceSchedule schedule,
             LocalDate date, String seriesId) {
-        NewEventData event;
+        RecurrenceSessionEventData event;
         try {
             event = JavaUtils.objectMapper.readValue(JavaUtils.objectMapper.writeValueAsString(baseEvent),
-                    NewEventData.class);
+                    RecurrenceSessionEventData.class);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to copy the base event of series " + seriesId, e);
         }
@@ -467,6 +384,8 @@ public class RecurrenceScheduleCronService {
         event.setStartDate(start);
         event.setEndDate(Timestamp.ofTimeMicroseconds((startMillis + duration.toMillis()) * 1000));
         event.setRegistrationDeadline(Timestamp.ofTimeMicroseconds((startMillis + deadlineMillis) * 1000));
+        event.setRecurrenceTemplateId(seriesId);
+        event.setRecurrenceDate(date.toString());
         return event;
     }
 

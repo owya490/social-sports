@@ -1,26 +1,18 @@
 import { EventId } from "@/interfaces/EventTypes";
 import {
-  Frequency,
   RecurrenceDate,
   RecurrenceDateKey,
   RecurrenceDateStatus,
-  RecurrencePattern,
   RecurrenceSchedule,
-  ReservedSlot,
 } from "@/interfaces/RecurringEventTypes";
 import {
   addDays,
   addMonthsClamped,
   countScheduledDates,
-  createDate,
   createsSessionImmediately,
   dateKeyInTimeZone,
   dayOfWeek,
-  DUE_RULE_TIME_ZONE,
-  dueRuleToday,
-  generatePatternDates,
   MAX_SCHEDULED_DATES,
-  replaceScheduledDatesFromPattern,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
 
@@ -155,85 +147,6 @@ type PublishedSessionDate = {
   sessionDate: RecurrenceDateKey;
 };
 
-function editableValues({ dates, startTime, createDaysBefore, reservedSlots, lastPattern }: RecurrenceSchedule) {
-  return JSON.stringify([
-    Object.keys(dates).sort().map((date) => [date, dates[date].status, dates[date].eventId ?? null]),
-    // A saved time can have seconds, which the time input drops.
-    startTime.slice(0, 5),
-    String(createDaysBefore),
-    (reservedSlots ?? []).map(({ email, name, slots }) => [email, name, String(slots)]),
-    lastPattern ? [lastPattern.frequency, lastPattern.startDate, lastPattern.endDate] : null,
-  ]);
-}
-
-/** True when the organiser's edits leave every value as it was saved. */
-export function isSameSchedule(saved: RecurrenceSchedule, draft: RecurrenceSchedule): boolean {
-  return editableValues(saved) === editableValues(draft);
-}
-
-/**
- * The dates of the saved pattern from `fromDate`. Undefined when they cannot tell hand changes from pattern
- * dates: without a pattern, and for a monthly pattern near a month end. There, a series that was converted from the
- * old format has other days than its pattern. Each other series has the exact pattern.
- */
-export function savedPatternDates(
-  pattern: RecurrencePattern | null | undefined,
-  fromDate: RecurrenceDateKey
-): RecurrenceDateKey[] | undefined {
-  if (!pattern) return;
-  const day = Number(pattern.startDate.slice(8));
-  if (pattern.frequency === Frequency.MONTHLY && (day === 1 || day > 27)) return;
-  try {
-    return generatePatternDates(pattern, { fromDate });
-  } catch {
-    return;
-  }
-}
-
-/** The dates of a draft after the organiser applies a new pattern, without a loss of hand changes. */
-export function datesAfterPatternUpdate({ saved, draft, patternDates, previousDates, chosen, removed, canSchedule, today }: {
-  saved: RecurrenceSchedule["dates"];
-  draft: RecurrenceSchedule["dates"];
-  /** The dates of the new pattern. */
-  patternDates: RecurrenceDateKey[];
-  /** The dates of the saved pattern, when known. */
-  previousDates: RecurrenceDateKey[] | undefined;
-  /** Dates that the organiser added or restored in this draft. */
-  chosen: RecurrenceDateKey[];
-  /** New dates that the organiser removed in this draft. */
-  removed: RecurrenceDateKey[];
-  canSchedule: (date: RecurrenceDateKey) => boolean;
-  today: RecurrenceDateKey;
-}) {
-  const scheduled = Object.keys(draft).filter((date) => date >= today && isScheduled(draft[date])).sort();
-  const byHand = previousDates
-    ? scheduled.filter((date) => chosen.includes(date) || (isScheduled(saved[date]) && !previousDates.includes(date)))
-    : [];
-  const fromPattern = patternDates.filter((date) => {
-    if (isScheduled(saved[date])) return true;
-    // A date of the saved pattern with no entry is one that the organiser left out.
-    if (!saved[date] && previousDates?.includes(date)) return false;
-    return !removed.includes(date) && canSchedule(date);
-  });
-  const dates = replaceScheduledDatesFromPattern(draft, [...fromPattern, ...byHand], today);
-  return {
-    dates,
-    kept: byHand.filter((date) => !patternDates.includes(date)),
-    leftOut: patternDates.filter((date) => !saved[date] && previousDates?.includes(date) &&
-      !isScheduled(dates[date]) && canSchedule(date)),
-    lost: previousDates ? [] : scheduled.filter((date) => !isScheduled(dates[date])),
-  };
-}
-
-/** True when a session of the series, for example one that was moved, starts at this instant. */
-export function sessionStartsAt(
-  dates: RecurrenceSchedule["dates"],
-  sessionStarts: ReadonlyMap<EventId, Date>,
-  startMs: number
-): boolean {
-  return Object.values(dates).some(({ eventId }) => eventId && sessionStarts.get(eventId)?.getTime() === startMs);
-}
-
 export type SeriesScheduleDiff = {
   added: RecurrenceDateKey[];
   removed: RecurrenceDateKey[];
@@ -339,65 +252,4 @@ export function diffSeriesSchedule({
       startTimeChanged ||
       before.createDaysBefore !== after.createDaysBefore,
   };
-}
-
-/** The session hub cannot tell that a session is part of a series, so links from the series say so. */
-export function seriesSessionHref(eventId: EventId): string {
-  return `/organiser/v2/event/${eventId}?series=1`;
-}
-
-export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
-
-/** What people can do with a session that is created now. */
-export function newSessionBooking({ startMs, deadlineBeforeStartMs, nowMs, paused, acceptsBookings, soldOut, reservedSlots }: {
-  startMs: number;
-  deadlineBeforeStartMs: number;
-  nowMs: number;
-  paused: boolean;
-  acceptsBookings: boolean;
-  soldOut: boolean;
-  reservedSlots?: ReservedSlot[];
-}): NewSessionBooking {
-  if (startMs - deadlineBeforeStartMs <= nowMs) return "closed";
-  if (paused) return "paused";
-  if (!acceptsBookings) return "paymentsOff";
-  // Reservations can fill the session before it opens. The schedule has no ticket inventory.
-  return soldOut || reservedSlots?.length ? "mayBeFull" : "open";
-}
-
-/** When people can book a scheduled date. The nightly job creates its session at 00:00 Sydney time. */
-export function scheduledDateNote({ date, schedule, willOpen, unsaved, now, ...booking }: {
-  date: RecurrenceDateKey;
-  schedule: RecurrenceSchedule;
-  willOpen: boolean;
-  unsaved: boolean;
-  now: Date;
-  deadlineBeforeStartMs: number;
-  paused: boolean;
-  acceptsBookings: boolean;
-  soldOut: boolean;
-}): string {
-  // "Open" means that people can book.
-  if (!willOpen) return `Will not ${booking.paused || !booking.acceptsBookings ? "be created" : "open"} automatically`;
-  const { createDaysBefore } = schedule;
-  // The field accepts any typed number, and a very large one has no date.
-  if (!Number.isInteger(createDaysBefore) || createDaysBefore < 0 || createDaysBefore > 365) return "";
-  const opens = createDate(date, createDaysBefore);
-  const due = opens <= dueRuleToday(now);
-  // A save creates the sessions that are due. Without one, the reason for the delay is unknown here.
-  if (due && !unsaved) return "Not created yet";
-  const jobStart = sessionStartInstant(opens, "00:00", DUE_RULE_TIME_ZONE);
-  const when = due ? "when you save" : formatSeriesDate(dateKeyInTimeZone(jobStart, schedule.timeZone), "short");
-  return {
-    open: `Bookings open ${when}`,
-    mayBeFull: `Session will be created ${when}`,
-    paused: `Session will be created ${when}, with bookings paused`,
-    paymentsOff: `Session will be created ${when}. Bookings are off for this series`,
-    closed: `Session will be created ${when}, after registration closes`,
-  }[newSessionBooking({
-    ...booking,
-    startMs: sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime(),
-    nowMs: due ? now.getTime() : jobStart.getTime(),
-    reservedSlots: schedule.reservedSlots,
-  })];
 }

@@ -1,4 +1,4 @@
-export const RECURRING_HUB_SECTIONS = ["Details", "Sessions", "Recurrence", "Settings"] as const;
+export const RECURRING_HUB_SECTIONS = ["Details", "Past events", "Recurrence", "Settings"] as const;
 
 export type RecurringHubSection = (typeof RECURRING_HUB_SECTIONS)[number];
 

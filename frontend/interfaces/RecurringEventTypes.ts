@@ -117,10 +117,6 @@ export interface NewRecurrenceFormData {
    * Optional - defaults to empty array for backward compatibility.
    */
   reservedSlots?: ReservedSlot[];
-  /**
-   * The dates of the series, only when the organiser removed or added dates of the pattern.
-   */
-  dates?: RecurrenceDateKey[];
 }
 
 export const DEFAULT_RECURRENCE_FORM_DATA: NewRecurrenceFormData = {

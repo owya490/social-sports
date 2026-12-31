@@ -11,12 +11,13 @@ import { useSettingsAutosave } from "@/components/organiser/v2/event-hub/useSett
 import { ConnectStripeCta } from "@/components/organiser/v2/settings/ConnectStripeCta";
 import { useUser } from "@/components/utility/UserContext";
 import { NewEventData } from "@/interfaces/EventTypes";
-import { ConflictError } from "@/interfaces/exceptions/ConflictError";
+import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import {
   clampMaxTicketsPerTransaction,
   getOrganiserMaxTicketsPerTransactionLimit,
   getTicketCountOptions,
 } from "@/services/src/events/eventsUtils/ticketLimits";
+import { updateRecurrenceTemplateEventData } from "@/services/src/recurringEvents/recurringEventsService";
 import { isStripeAccountActive } from "@/services/src/stripe/stripeUtils";
 import { WAITLIST_ENABLED } from "@/services/src/waitlist/waitlistService";
 import { isFreeEvent } from "@/utilities/priceUtils";
@@ -33,7 +34,7 @@ import { RecurringSeriesStatus } from "./recurringHubTypes";
 type RecurringHubSettingsProps = {
   loading: boolean;
   readOnly?: boolean;
-  onSave: (data: Partial<NewEventData>) => Promise<void>;
+  recurrenceTemplateId: RecurrenceTemplateId;
   paused: boolean;
   setPaused: (value: boolean) => void;
   seriesStatus: RecurringSeriesStatus;
@@ -82,7 +83,7 @@ function SettingsGroup({
 export function RecurringHubSettings({
   loading,
   readOnly = false,
-  onSave,
+  recurrenceTemplateId,
   paused,
   setPaused,
   seriesStatus,
@@ -114,9 +115,6 @@ export function RecurringHubSettings({
   const stripeReady = isStripeAccountActive(user.stripeAccountActive);
   const paymentsLockedDescription = "Connect Stripe to enable this setting.";
   const bookingHelpId = useId();
-  // People cannot book a new session while this is off, paused or not.
-  const acceptsBookings = stripeReady && paymentsActive;
-  const acceptTitle = isFree ? "Accept bookings" : "Accept payments";
 
   if (loading) {
     return (
@@ -134,12 +132,9 @@ export function RecurringHubSettings({
       apply,
       rollback,
       persist: async () => {
-        try {
-          await onSave(data);
-        } catch (error) {
-          if (!(error instanceof ConflictError)) throw error;
-          // The page explains the conflict, so restore the value without a second error.
-          rollback();
+        const success = await updateRecurrenceTemplateEventData(recurrenceTemplateId, data);
+        if (!success) {
+          throw new Error("Failed to update recurrence template settings");
         }
       },
     });
@@ -169,30 +164,28 @@ export function RecurringHubSettings({
       {!readOnly && <EventHubSavingIndicator status={saveStatus} onRetry={retrySave} />}
 
       <p className="mb-6 text-sm text-foreground-secondary font-sans leading-relaxed">
-        These settings apply to new sessions only. Sessions that exist stay the same.
+        These settings apply to newly created events. Existing events stay unchanged.
       </p>
       <div className="space-y-2">
         <SettingsGroup title="Registration" flush>
           <EventHubSettingTileRow className="items-start">
             <div className="flex w-full min-w-0 flex-none flex-col sm:w-auto sm:min-w-[12rem] sm:flex-1">
               <EventHubSettingTile
-                title="Bookings on new sessions"
+                title="Bookings on new events"
                 descriptionId={bookingHelpId}
                 icon={<TicketIcon />}
                 tone="green"
                 checked={!paused}
                 disabled={editingDisabled}
                 locked={seriesStatus !== "active"}
-                onLabel={acceptsBookings ? "Open" : "Not paused"}
+                onLabel="Open"
                 offLabel="Paused"
                 onChange={(open) => persistToggle(setPaused, "paused")(!open)}
               />
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 <p id={bookingHelpId} className="text-xs text-foreground-secondary font-sans leading-relaxed">
                   {seriesStatus === "active"
-                    ? acceptsBookings
-                      ? "Pausing bookings does not stop session creation."
-                      : `People cannot book while "${acceptTitle}" is off.`
+                    ? "Pausing bookings does not stop event creation."
                     : seriesStatus === "inactive"
                       ? "Series inactive."
                       : "Status unavailable."}
@@ -209,17 +202,17 @@ export function RecurringHubSettings({
               </div>
             </div>
             <EventHubSettingTile
-              title={acceptTitle}
+              title={isFree ? "Accept bookings" : "Accept payments"}
               description={
                 !stripeReady
                   ? paymentsLockedDescription
                   : isFree
-                    ? "Allow customers to book spots on new sessions."
-                    : "Allow customers to purchase paid tickets on new sessions."
+                    ? "Allow customers to book spots on future occurrences."
+                    : "Allow customers to purchase paid tickets on future occurrences."
               }
               icon={isFree ? <TicketIcon /> : <CreditCardIcon />}
               tone="stripe"
-              checked={acceptsBookings}
+              checked={stripeReady && paymentsActive}
               disabled={!stripeReady || editingDisabled}
               onLabel="On"
               offLabel="Off"
@@ -243,7 +236,7 @@ export function RecurringHubSettings({
             {WAITLIST_ENABLED ? (
               <EventHubSettingTile
                 title="Waitlist"
-                description="Allow customers to join a waitlist when a session is full."
+                description="Allow customers to join a waitlist when an occurrence is full."
                 icon={<QueueListIcon />}
                 tone="sky"
                 checked={waitlistEnabled}
@@ -299,7 +292,7 @@ export function RecurringHubSettings({
               <p className="text-sm font-semibold text-foreground font-sans">Max tickets per transaction</p>
               <p className="mt-1 text-xs text-foreground-muted font-sans leading-relaxed">
                 Cap how many tickets one customer can buy at once (up to {maxTicketsAllowed} for this
-                series).
+                template).
               </p>
             </div>
             <label className="shrink-0">
@@ -308,7 +301,7 @@ export function RecurringHubSettings({
                 value={maxTicketsPerTransaction}
                 onChange={(e) => persistMaxTickets(Number(e.target.value))}
                 disabled={editingDisabled}
-                className="rounded-xl border border-border bg-background py-2 pl-3 pr-9 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium text-foreground font-sans focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {getTicketCountOptions(maxTicketsAllowed).map((count) => (
                   <option key={count} value={count}>

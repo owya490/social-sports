@@ -6,9 +6,9 @@ import {
   SortByCategory,
 } from "@/components/Filter/OrganiserFilterDialog";
 import { TimeSegment } from "@/components/organiser/v2/events/useOrganiserEventFilters";
-import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
-import { getRecurrenceOverview } from "@/services/src/recurringEvents/recurringEventsService";
+import { calculateRecurrenceEnded } from "@/services/src/recurringEvents/recurringEventsService";
+import { Timestamp } from "firebase/firestore";
 import { useCallback, useMemo, useState } from "react";
 
 function filterTemplatesBySearch(templates: RecurrenceTemplate[], searchValue: string): RecurrenceTemplate[] {
@@ -26,22 +26,21 @@ function filterTemplatesBySearch(templates: RecurrenceTemplate[], searchValue: s
   });
 }
 
-export function filterAndSortRecurringTemplates(
-  templates: RecurrenceTemplate[],
-  search: string,
-  timeSegment: TimeSegment,
-  sortByCategory: SortByCategory,
-  sessionStarts?: ReadonlyMap<EventId, Date>
-): RecurrenceTemplate[] {
-  const now = Date.now();
-  const sortDates = new Map<RecurrenceTemplate, number | undefined>();
-  const list = filterTemplatesBySearch(templates, search).filter((template) => {
-    const { status, upcoming, latest } = getRecurrenceOverview(template, now, sessionStarts);
-    sortDates.set(template, (timeSegment === "past" ? latest : upcoming[0])?.getTime());
-    if (timeSegment === "upcoming") return status !== "Updating" && status !== "Ended";
-    if (timeSegment === "past") return status === "Ended";
-    return true;
-  });
+function splitTemplatesByTime(templates: RecurrenceTemplate[]) {
+  const upcoming: RecurrenceTemplate[] = [];
+  const past: RecurrenceTemplate[] = [];
+  for (const template of templates) {
+    if (calculateRecurrenceEnded(template)) {
+      past.push(template);
+    } else {
+      upcoming.push(template);
+    }
+  }
+  return { upcoming, past };
+}
+
+function sortTemplates(templates: RecurrenceTemplate[], sortByCategory: SortByCategory): RecurrenceTemplate[] {
+  const list = [...templates];
   switch (sortByCategory) {
     case SortByCategory.HOT:
       list.sort((a, b) => {
@@ -56,7 +55,9 @@ export function filterAndSortRecurringTemplates(
       });
       break;
     case SortByCategory.TOP_RATED:
-      return list.sort((a, b) => b.eventData.accessCount - a.eventData.accessCount);
+      return list
+        .filter((template) => template.eventData.startDate > Timestamp.now())
+        .sort((a, b) => b.eventData.accessCount - a.eventData.accessCount);
     case SortByCategory.PRICE_ASCENDING:
       list.sort((a, b) => a.eventData.price - b.eventData.price);
       break;
@@ -64,28 +65,18 @@ export function filterAndSortRecurringTemplates(
       list.sort((a, b) => b.eventData.price - a.eventData.price);
       break;
     case SortByCategory.DATE_ASCENDING:
-    case SortByCategory.DATE_DESCENDING: {
-      const direction = sortByCategory === SortByCategory.DATE_ASCENDING ? 1 : -1;
-      list.sort((a, b) => {
-        const aDate = sortDates.get(a);
-        const bDate = sortDates.get(b);
-        if (aDate === bDate) return 0;
-        if (aDate === undefined) return 1;
-        if (bDate === undefined) return -1;
-        return (aDate - bDate) * direction;
-      });
+      list.sort((a, b) => a.eventData.startDate.toMillis() - b.eventData.startDate.toMillis());
       break;
-    }
+    case SortByCategory.DATE_DESCENDING:
+      list.sort((a, b) => b.eventData.startDate.toMillis() - a.eventData.startDate.toMillis());
+      break;
     default:
       break;
   }
   return list;
 }
 
-export function useOrganiserRecurringFilters(
-  allTemplates: RecurrenceTemplate[],
-  sessionStarts?: ReadonlyMap<EventId, Date>
-) {
+export function useOrganiserRecurringFilters(allTemplates: RecurrenceTemplate[]) {
   const [sortBy, setSortBy] = useState<SortByCategory>(DEFAULT_SORT_BY_CATEGORY);
   const [search, setSearch] = useState(DEFAULT_SEARCH);
   const [timeSegment, setTimeSegment] = useState<TimeSegment>("all");
@@ -96,10 +87,19 @@ export function useOrganiserRecurringFilters(
     setTimeSegment("all");
   }, []);
 
-  const filteredTemplates = useMemo(
-    () => filterAndSortRecurringTemplates(allTemplates, search, timeSegment, sortBy, sessionStarts),
-    [allTemplates, search, timeSegment, sortBy, sessionStarts]
-  );
+  const filteredTemplates = useMemo(() => {
+    let list = [...allTemplates];
+
+    list = filterTemplatesBySearch(list, search);
+
+    if (timeSegment === "upcoming") {
+      list = splitTemplatesByTime(list).upcoming;
+    } else if (timeSegment === "past") {
+      list = splitTemplatesByTime(list).past;
+    }
+
+    return sortTemplates(list, sortBy);
+  }, [allTemplates, search, timeSegment, sortBy]);
 
   const handleTimeSegmentChange = useCallback((segment: TimeSegment) => {
     setTimeSegment(segment);

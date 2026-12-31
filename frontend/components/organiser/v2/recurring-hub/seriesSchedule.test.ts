@@ -1,12 +1,9 @@
 import { EventId } from "@/interfaces/EventTypes";
-import { Frequency, RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import {
   buildSeriesDateEntries,
-  savedPatternDates,
   diffSeriesSchedule,
   formatSeriesDate,
-  isSameSchedule,
-  scheduledDateNote,
   monthGridDates,
   SeriesScheduleDiffInput,
 } from "./seriesSchedule";
@@ -259,93 +256,5 @@ describe("diffSeriesSchedule", () => {
     );
 
     expect(diff).toMatchObject({ scheduledCount: afterCount, tooManyDates });
-  });
-});
-
-describe("isSameSchedule", () => {
-  const slot = { email: "a@example.com", name: "A", slots: 1 };
-  const pattern = { frequency: Frequency.WEEKLY, startDate: "2027-03-04", endDate: "2027-03-11" };
-  const saved = schedule(
-    { "2027-03-04": scheduled, "2027-03-11": created("event-1") },
-    { startTime: "19:00:00", reservedSlots: [slot], lastPattern: pattern }
-  );
-
-  it("ignores how equal values are written", () => {
-    expect(isSameSchedule(saved, {
-      ...saved,
-      dates: { "2027-03-11": saved.dates["2027-03-11"], "2027-03-04": { status: RecurrenceDateStatus.SCHEDULED } },
-      startTime: "19:00",
-      reservedSlots: [{ ...slot }],
-      lastPattern: { ...pattern },
-    })).toBe(true);
-  });
-
-  it.each<[string, Partial<RecurrenceSchedule>]>([
-    ["a date is added", { dates: { ...saved.dates, "2027-03-18": scheduled } }],
-    ["a date is removed", { dates: { "2027-03-04": scheduled } }],
-    ["a date is cancelled", { dates: { ...saved.dates, "2027-03-04": cancelled } }],
-    ["a session changes", { dates: { ...saved.dates, "2027-03-11": created("event-2") } }],
-    ["the start time changes", { startTime: "19:30" }],
-    ["the create days change", { createDaysBefore: 2 }],
-    ["the create days are empty", { createDaysBefore: Number.NaN }],
-    ["a reserved email changes", { reservedSlots: [{ ...slot, email: "b@example.com" }] }],
-    ["a reserved name changes", { reservedSlots: [{ ...slot, name: "B" }] }],
-    ["a reserved count changes", { reservedSlots: [{ ...slot, slots: 2 }] }],
-    ["a reservation is removed", { reservedSlots: [] }],
-    ["the frequency changes", { lastPattern: { ...pattern, frequency: Frequency.MONTHLY } }],
-    ["the first date changes", { lastPattern: { ...pattern, startDate: "2027-03-05" } }],
-    ["the end date changes", { lastPattern: { ...pattern, endDate: "2027-03-18" } }],
-  ])("sees an edit when %s", (_case, edit) => {
-    expect(isSameSchedule(saved, { ...saved, ...edit })).toBe(false);
-  });
-});
-
-describe("scheduledDateNote", () => {
-  // 10:00 on 3 March 2027 in Sydney.
-  const note = (overrides: Partial<Parameters<typeof scheduledDateNote>[0]> = {}) => scheduledDateNote({
-    date: "2027-03-20",
-    schedule: schedule({}, { createDaysBefore: 14 }),
-    willOpen: true,
-    unsaved: false,
-    now,
-    deadlineBeforeStartMs: 0,
-    paused: false,
-    acceptsBookings: true,
-    soldOut: false,
-    ...overrides,
-  });
-
-  it.each([
-    ["people can book", {}, "Bookings open Sat 6 Mar"],
-    ["bookings are paused", { paused: true }, "Session will be created Sat 6 Mar, with bookings paused"],
-    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. Bookings are off for this series"],
-    ["the session can be full", { soldOut: true }, "Session will be created Sat 6 Mar"],
-    ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session will be created Sat 6 Mar, after registration closes"],
-    ["sessions do not open", { willOpen: false }, "Will not open automatically"],
-    ["a due date is not created", { date: "2027-03-04" }, "Not created yet"],
-    ["sessions are not created and bookings are paused", { willOpen: false, paused: true }, "Will not be created automatically"],
-    ["the typed number of days is too large", { schedule: schedule({}, { createDaysBefore: 1e12 }) }, ""],
-    ["the series is in Brisbane in summer", {
-      date: "2027-01-20",
-      now: new Date("2026-12-30T00:00:00Z"),
-      schedule: schedule({}, { createDaysBefore: 14, timeZone: "Australia/Brisbane" }),
-    }, "Bookings open Tue 5 Jan"],
-    ["a save opens a due date", { date: "2027-03-04", unsaved: true }, "Bookings open when you save"],
-  ])("says when %s", (_case, overrides, expected) => {
-    expect(note(overrides)).toBe(expected);
-  });
-});
-
-describe("savedPatternDates", () => {
-  const monthly = (startDate: string) => ({ frequency: Frequency.MONTHLY, startDate, endDate: "2027-05-28" });
-
-  // A converted series can have other days than these dates near a month end.
-  it.each(["2027-01-01", "2027-01-28", "2027-01-31"])("is unknown for a monthly pattern from %s", (startDate) => {
-    expect(savedPatternDates(monthly(startDate), "2027-01-01")).toBeUndefined();
-  });
-
-  it("lists the dates of other patterns", () => {
-    expect(savedPatternDates(monthly("2027-01-27"), "2027-04-01")).toEqual(["2027-04-27", "2027-05-27"]);
-    expect(savedPatternDates(null, "2027-01-01")).toBeUndefined();
   });
 });

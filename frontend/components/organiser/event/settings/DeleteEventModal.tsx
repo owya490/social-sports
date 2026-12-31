@@ -18,7 +18,6 @@ interface ShareModalProps {
   loading: boolean;
   error?: string;
   retryEmails?: boolean;
-  seriesSession?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -31,7 +30,6 @@ const DeleteEventModal = ({
   loading,
   error,
   retryEmails,
-  seriesSession,
   onClose,
   onConfirm,
 }: ShareModalProps) => {
@@ -101,15 +99,6 @@ const DeleteEventModal = ({
                     </button>
                   </div>
                   <div className=" text-sm font-bold px-2">Date: {timestampToEventCardDateString(eventStartDate)}</div>
-                  {seriesSession && !retryEmails ? (
-                    <p className="px-2 text-sm text-gray-900">
-                      This deletes only the session on{" "}
-                      {eventStartDate.toDate().toLocaleDateString("en-AU", {
-                        weekday: "long", day: "numeric", month: "long", year: "numeric",
-                      })}
-                      . Other dates in the series stay.
-                    </p>
-                  ) : null}
                   <div className="bg-organiser-light-gray rounded px-2 py-2 ">
                     {hasAttendees && (
                       <div>

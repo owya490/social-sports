@@ -1,3 +1,5 @@
+import { Frequency } from "@/interfaces/RecurringEventTypes";
+
 export enum CollectionPaths {
   RecurrenceTemplates = "RecurringEvents",
 }
@@ -14,5 +16,18 @@ export enum recurringEventsStatus {
   Inactive = "InActive",
 }
 
-// The backend accepts up to 365. Four weeks keeps the list short enough to pick from on a phone.
-export const MAX_CREATE_DAYS_BEFORE = 28;
+export interface FrequencyMetadata {
+  maxPriorDaysForEventCreation: number;
+}
+
+export const RecurringEventsFrequencyMetadata: Record<Frequency, FrequencyMetadata> = {
+  [Frequency.WEEKLY]: {
+    maxPriorDaysForEventCreation: 6,
+  },
+  [Frequency.FORTNIGHTLY]: {
+    maxPriorDaysForEventCreation: 12,
+  },
+  [Frequency.MONTHLY]: {
+    maxPriorDaysForEventCreation: 21,
+  },
+};

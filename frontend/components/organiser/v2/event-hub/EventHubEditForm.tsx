@@ -3,15 +3,11 @@
 import { SPORTS_CONFIG } from "@/config/SportsConfig";
 import { EventData, EventId } from "@/interfaces/EventTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
-import { UserId } from "@/interfaces/UserTypes";
 import { getLocationCoordinates, initializeAutocomplete, useGoogleMapsScript } from "@/services/src/maps/mapsService";
-import { findSeriesDateClash, SeriesDateClash } from "@/services/src/recurringEvents/recurringEventsService";
 import { LinkIcon, MapPinIcon, StarIcon } from "@heroicons/react/24/outline";
 import { Timestamp } from "firebase/firestore";
 import Image from "@/components/elements/AppImage";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { formatSeriesDate } from "../recurring-hub/seriesSchedule";
-import { showMessage } from "../recurring-hub/viewHelpers";
 import { EventHubDescriptionEditor } from "./EventHubDescriptionEditor";
 import { getEventDetailsChanges, type EventDetailsDraft } from "./eventDetailsDraft";
 import {
@@ -20,7 +16,6 @@ import {
   eventHubFieldClass as fieldClass,
   type EventHubScheduleValue,
 } from "./EventHubScheduleFields";
-import { EventHubGhostButton } from "./EventHubStage";
 
 const FORM_ID = "event-hub-edit-details";
 
@@ -28,11 +23,8 @@ type SportId = (typeof SPORTS_CONFIG)[keyof typeof SPORTS_CONFIG]["value"];
 
 export { FORM_ID as EVENT_HUB_EDIT_FORM_ID };
 
-export const SERIES_CHANGES_NOTE = "Changes apply to new sessions only. Sessions that exist stay the same.";
-
 type EventHubEditFormProps = {
   eventId: EventId;
-  organiserId: UserId;
   eventName: string;
   eventDescription: string;
   eventStartDate: Timestamp;
@@ -52,7 +44,6 @@ type EventHubEditFormProps = {
 
 export function EventHubEditForm({
   eventId,
-  organiserId,
   eventName,
   eventDescription,
   eventStartDate,
@@ -93,7 +84,6 @@ export function EventHubEditForm({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [schedule, setSchedule] = useState<EventHubScheduleValue | null>(null);
-  const [foundClash, setFoundClash] = useState<SeriesDateClash & { start: Timestamp }>();
 
   const readOnly = !isActive || ended;
   const changes = getEventDetailsChanges(initialValues, {
@@ -103,7 +93,6 @@ export function EventHubEditForm({
     registrationDeadline: schedule?.registrationDeadline ?? initialValues.registrationDeadline,
   });
   const dirty = Object.keys(changes).length > 0;
-  const clash = foundClash && changes.startDate?.isEqual(foundClash.start) ? foundClash : undefined;
   const canSave = dirty && !readOnly && !saving && Boolean(schedule && !schedule.hasBlockingWarning) && !locationError;
 
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
@@ -143,7 +132,8 @@ export function EventHubEditForm({
     }
   };
 
-  const save = async (withClash = false) => {
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     if (readOnly || saving || !dirty || !schedule || schedule.hasBlockingWarning) return;
 
     if (changes.location !== undefined && !selectionMade && location.trim() !== "") {
@@ -157,18 +147,7 @@ export function EventHubEditForm({
 
     setSaving(true);
     setSaveError("");
-    setFoundClash(undefined);
     try {
-      if (changes.startDate && !series && !withClash) {
-        // The move is still possible when the series cannot be read.
-        const found = await findSeriesDateClash(
-          organiserId, eventId, initialValues.startDate.toDate(), changes.startDate.toDate()
-        ).catch(() => undefined);
-        if (found) {
-          setFoundClash({ ...found, start: changes.startDate });
-          return;
-        }
-      }
       if (changes.location !== undefined) {
         changes.locationLatLng = locationLatLng ?? await getLocationCoordinates(location);
       }
@@ -182,11 +161,6 @@ export function EventHubEditForm({
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void save();
-  };
-
   return (
     <form id={FORM_ID} onSubmit={handleSubmit} aria-busy={saving}>
       <fieldset disabled={saving} className="min-w-0 space-y-8">
@@ -197,9 +171,6 @@ export function EventHubEditForm({
               ? "This event has ended, so its details can't be changed."
               : "These details are view-only. You can copy text, but changes can't be saved."}
           </p>
-        ) : null}
-        {series && !readOnly ? (
-          <p className="text-sm text-foreground-secondary font-sans">{SERIES_CHANGES_NOTE}</p>
         ) : null}
         <Section label="Basic Info">
           <input
@@ -232,26 +203,6 @@ export function EventHubEditForm({
           series={series}
           onChange={setSchedule}
         />
-        {clash ? (
-          <div ref={showMessage} role="alert" className="space-y-3 rounded-xl border border-border bg-surface-muted p-3 text-sm text-foreground font-sans">
-            <p>
-              This session is part of a series, and the series has another session planned for{" "}
-              {formatSeriesDate(clash.date, "long")}. If you save, there will be two sessions on that day. If you want only
-              one, open the series, cancel that date there and save. Then come back and save here again.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <EventHubGhostButton onClick={() => void save(true)}>Save anyway</EventHubGhostButton>
-              <a
-                href={`/organiser/v2/event/recurring-events/${clash.recurrenceTemplateId}?tab=Recurrence`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium underline underline-offset-4"
-              >
-                Open series
-              </a>
-            </div>
-          </div>
-        ) : null}
 
         <Section label="Location">
           {!readOnly && loadError ? <Warning>Error loading maps</Warning> : null}

@@ -4,7 +4,6 @@ import {
   EntityListEmptySecondaryAction,
   EntityListEmptyState,
 } from "@/components/organiser/v2/shared/EntityListEmptyState";
-import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
@@ -12,7 +11,6 @@ import { RecurringTemplateRow, RecurringTemplateRowSkeleton } from "./RecurringT
 
 type RecurringTemplatesListProps = {
   templates: RecurrenceTemplate[];
-  sessionStarts?: ReadonlyMap<EventId, Date>;
   loading: boolean;
   hasAnyTemplates: boolean;
   /** True when the search field has a non-empty query. */
@@ -22,14 +20,13 @@ type RecurringTemplatesListProps = {
 
 export function RecurringTemplatesList({
   templates,
-  sessionStarts,
   loading,
   hasAnyTemplates,
   hasActiveSearch,
   onClearControls,
 }: RecurringTemplatesListProps) {
   return (
-    <section aria-label="Recurring series" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
+    <section aria-label="Recurring templates" className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto pb-10">
       {loading ? (
         <div className="rounded-xl border border-border bg-background overflow-hidden">
           <div className="divide-y divide-border">
@@ -42,7 +39,7 @@ export function RecurringTemplatesList({
         hasAnyTemplates ? (
           <EntityListEmptyState
             variant="search"
-            title={hasActiveSearch ? "No series match your search" : "No series in this view"}
+            title={hasActiveSearch ? "No templates match your search" : "No templates in this view"}
             description={
               hasActiveSearch
                 ? "Try a different name, location, or sport — or clear search to see everything."
@@ -57,7 +54,7 @@ export function RecurringTemplatesList({
           <EntityListEmptyState
             variant="empty"
             icon={ArrowPathIcon}
-            title="No recurring series yet"
+            title="No recurring templates yet"
             description="Create or edit an event and turn on recurrence to start a repeating schedule."
           >
             <Link
@@ -72,7 +69,7 @@ export function RecurringTemplatesList({
         <div className="rounded-xl border border-border bg-background overflow-hidden">
           <div className="divide-y divide-border">
             {templates.map((template) => (
-              <RecurringTemplateRow key={template.recurrenceTemplateId} template={template} sessionStarts={sessionStarts} />
+              <RecurringTemplateRow key={template.recurrenceTemplateId} template={template} />
             ))}
           </div>
         </div>

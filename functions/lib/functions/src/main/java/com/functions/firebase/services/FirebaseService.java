@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 
 import com.functions.global.handlers.Global;
 import com.google.api.core.ApiFuture;
-import com.google.api.gax.rpc.AbortedException;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.Transaction;
@@ -136,24 +135,6 @@ public class FirebaseService {
 
     public static Firestore getFirestore() {
         return db;
-    }
-
-    /**
-     * As {@link #createFirestoreTransaction}, but Firestore also retries the callback when lock
-     * contention aborts a read in it. Such a read throws an ExecutionException, and Firestore retries
-     * only an ApiException that the callback throws itself. The callback must be safe to run again.
-     */
-    public static <T> T createRetryingFirestoreTransaction(Transaction.Function<T> consumer) throws Exception {
-        return createFirestoreTransaction(transaction -> {
-            try {
-                return consumer.updateCallback(transaction);
-            } catch (ExecutionException e) {
-                if (e.getCause() instanceof AbortedException aborted) {
-                    throw aborted;
-                }
-                throw e;
-            }
-        });
     }
 
     public static <T> T createFirestoreTransaction(Transaction.Function<T> consumer) throws Exception {

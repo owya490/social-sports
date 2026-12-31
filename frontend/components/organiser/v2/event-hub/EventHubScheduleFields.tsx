@@ -167,9 +167,6 @@ export function EventHubScheduleFields({
           onTimeChange={(v) => setStartTime(formatTimeTo12Hour(v))}
           readOnly={readOnly || series}
         />
-        {series && !readOnly ? (
-          <p className="text-xs text-foreground-secondary font-sans">Change the start time in Recurrence.</p>
-        ) : null}
         <TimeRow
           label="End"
           filled={false}

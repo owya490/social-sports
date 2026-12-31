@@ -41,10 +41,6 @@ describe("ReservedSlotsForm", () => {
     expect(setReservedSlots).toHaveBeenCalledWith([{ ...attendee, slots: 3 }]);
   });
 
-  it("does not report a change when the slot number stays the same", () => {
-    expect(renderSlots(String(attendee.slots))).not.toHaveBeenCalledWith([attendee]);
-  });
-
   it("does not add spots above the event capacity", () => {
     const setState = jest.fn();
     renderSlots("3", 4, setState);

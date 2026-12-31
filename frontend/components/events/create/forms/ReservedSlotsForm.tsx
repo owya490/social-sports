@@ -19,10 +19,9 @@ interface EditableSlotInputProps {
   min?: number;
   max?: number;
   size?: "md" | "lg";
-  ariaLabel: string;
 }
 
-const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md", ariaLabel }: EditableSlotInputProps) => {
+const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md" }: EditableSlotInputProps) => {
   const [localValue, setLocalValue] = useState(String(value));
 
   // Sync local state when prop value changes (e.g., from parent update)
@@ -34,10 +33,11 @@ const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md", ariaLab
     const parsed = Number(localValue);
     if (!Number.isSafeInteger(parsed) || parsed < min) {
       setLocalValue(String(value));
+    } else if (max !== undefined && parsed > max) {
+      setLocalValue(String(max));
+      onChange(max);
     } else {
-      const next = max !== undefined && parsed > max ? max : parsed;
-      setLocalValue(String(next));
-      if (next !== value) onChange(next);
+      onChange(parsed);
     }
   };
 
@@ -45,7 +45,6 @@ const EditableSlotInput = ({ value, onChange, min = 1, max, size = "md", ariaLab
     <Input
       crossOrigin={undefined}
       type="number"
-      aria-label={ariaLabel}
       value={localValue}
       onChange={(e) => setLocalValue(e.target.value)}
       onBlur={handleBlur}
@@ -156,10 +155,11 @@ export const ReservedSlotsForm = ({
   };
 
   return (
-    <div>
-      <p className="text-sm mb-5">
-        Reserve spots for specific people. Each new session books these spots for them, and they appear in its attendee
-        list.
+    <div className="mt-6">
+      <label className="text-black text-lg font-semibold">Reserved Slots</label>
+      <p className="text-sm mb-5 mt-2">
+        Reserve spots for specific attendees. These users will have guaranteed spots in each recurring event and appear
+        in Manage Attendees.
       </p>
 
       {/* Add new reserved slot */}
@@ -167,7 +167,6 @@ export const ReservedSlotsForm = ({
         <div>
           <Input
             label="Email Address"
-            aria-label="Email Address"
             crossOrigin={undefined}
             value={newEmail}
             onChange={(e) => {
@@ -183,7 +182,6 @@ export const ReservedSlotsForm = ({
         <div>
           <Input
             label="Attendee Name"
-            aria-label="Attendee Name"
             crossOrigin={undefined}
             value={newName}
             onChange={(e) => {
@@ -199,7 +197,6 @@ export const ReservedSlotsForm = ({
         <div>
           <Input
             label="Slots"
-            aria-label="Slots"
             crossOrigin={undefined}
             type="number"
             value={newSlots}
@@ -214,10 +211,9 @@ export const ReservedSlotsForm = ({
         <button
           type="button"
           onClick={handleAddSlot}
-          className="flex items-center justify-center gap-1.5 bg-black text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors h-[42px] px-4"
+          className="flex items-center justify-center bg-black text-white rounded-lg hover:bg-gray-800 transition-colors h-[42px] w-[42px]"
         >
-          <PlusIcon className="w-5 h-5" aria-hidden />
-          Add
+          <PlusIcon className="w-5 h-5" />
         </button>
       </div>
 
@@ -253,7 +249,6 @@ export const ReservedSlotsForm = ({
                   <span className="text-sm text-gray-800 truncate">{slot.name}</span>
                   <div>
                     <EditableSlotInput
-                      ariaLabel={`Slots for ${slot.name}`}
                       value={slot.slots}
                       onChange={(newValue) => handleUpdateSlots(slot.email, slot.name, newValue)}
                       min={1}
@@ -264,7 +259,6 @@ export const ReservedSlotsForm = ({
                   <button
                     type="button"
                     onClick={() => handleRemoveSlot(slot.email, slot.name)}
-                    aria-label={`Remove ${slot.name}`}
                     className="w-[42px] h-[42px] flex items-center justify-center text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                   >
                     <TrashIcon className="w-5 h-5" />
@@ -280,7 +274,6 @@ export const ReservedSlotsForm = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveSlot(slot.email, slot.name)}
-                      aria-label={`Remove ${slot.name}`}
                       className="p-1 text-red-500 hover:bg-red-50 rounded transition-colors flex-shrink-0"
                     >
                       <TrashIcon className="w-4 h-4" />
@@ -290,7 +283,6 @@ export const ReservedSlotsForm = ({
                     <span className="text-xs text-gray-500">Slots:</span>
                     <div className="w-20">
                       <EditableSlotInput
-                        ariaLabel={`Slots for ${slot.name}`}
                         value={slot.slots}
                         onChange={(newValue) => handleUpdateSlots(slot.email, slot.name, newValue)}
                         min={1}

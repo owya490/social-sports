@@ -7,50 +7,69 @@ import {
 } from "@/components/organiser/v2/shared/EntityHoverPreview";
 import { EntityRowThumbnail } from "@/components/organiser/v2/shared/EntityRowThumbnail";
 import { EntityRowStatuses } from "@/components/organiser/v2/shared/EntityRowStatuses";
-import { EventId } from "@/interfaces/EventTypes";
-import { RecurrenceDateStatus, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
+import { Frequency, RecurrenceTemplate } from "@/interfaces/RecurringEventTypes";
 import { timestampToEventCardDateString } from "@/services/src/datetimeUtils";
-import {
-  getRecurrenceOverview,
-  getRecurrencePatternLabel,
-} from "@/services/src/recurringEvents/recurringEventsService";
+import { calculateRecurrenceEnded } from "@/services/src/recurringEvents/recurringEventsService";
 import { getEventPriceDisplay } from "@/utilities/priceUtils";
 import { ArrowPathIcon, CalendarDaysIcon, MapPinIcon } from "@heroicons/react/24/outline";
-import { Timestamp } from "firebase/firestore";
 import Link from "next/link";
 import Skeleton from "react-loading-skeleton";
 
-const STATUS_STYLES = {
-  Updating: "bg-surface-muted border border-border",
-  Ended: "bg-surface-muted border border-border",
-  Active: "bg-foreground",
-  Paused: "bg-foreground-secondary",
-  "All sessions created": "bg-foreground-secondary",
-};
+function frequencyLabel(frequency: Frequency): string {
+  switch (frequency) {
+    case Frequency.WEEKLY:
+      return "Weekly";
+    case Frequency.FORTNIGHTLY:
+      return "Fortnightly";
+    case Frequency.MONTHLY:
+      return "Monthly";
+    default:
+      return frequency;
+  }
+}
+
+function statusMeta(template: RecurrenceTemplate): {
+  label: string;
+  dotClass: string;
+  ariaLabel: string;
+} {
+  const ended = calculateRecurrenceEnded(template);
+  if (ended) {
+    return {
+      label: "Ended",
+      dotClass: "bg-surface-muted border border-border",
+      ariaLabel: "Recurrence ended",
+    };
+  }
+  if (template.recurrenceData.recurrenceEnabled) {
+    return {
+      label: "Active",
+      dotClass: "bg-foreground",
+      ariaLabel: "Recurrence enabled",
+    };
+  }
+  return {
+    label: "Paused",
+    dotClass: "bg-foreground-secondary",
+    ariaLabel: "Recurrence paused",
+  };
+}
 
 type RecurringTemplateRowProps = {
   template: RecurrenceTemplate;
-  sessionStarts?: ReadonlyMap<EventId, Date>;
 };
 
-export function RecurringTemplateRow({ template, sessionStarts }: RecurringTemplateRowProps) {
-  const { eventData, schedule, recurrenceTemplateId } = template;
+export function RecurringTemplateRow({ template }: RecurringTemplateRowProps) {
+  const { eventData, recurrenceData, recurrenceTemplateId } = template;
   const thumbnailSrc = eventData.thumbnail || eventData.image;
-  const { status, upcoming: [next] } = getRecurrenceOverview(template, undefined, sessionStarts);
-  const dateCount = Object.values(schedule?.dates ?? {})
-    .filter(({ status }) => status !== RecurrenceDateStatus.CANCELLED).length;
-  const scheduleLine = schedule
-    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"}`
-    : "";
-  const createLine = schedule && status === "Active"
-    ? `creates sessions ${schedule.createDaysBefore} ${schedule.createDaysBefore === 1 ? "day" : "days"} before`
-    : "";
+  const status = statusMeta(template);
+  const scheduleLine = `${frequencyLabel(recurrenceData.frequency)} · ${recurrenceData.recurrenceAmount} times · creates ${recurrenceData.createDaysBefore}d before`;
 
   return (
     <EntityHoverPreview
       cover={<EntityHoverCover src={eventData.image || eventData.thumbnail} />}
       title={eventData.name}
-      body={<RecurringHoverBody template={template} sessionStarts={sessionStarts} />}
+      body={<RecurringHoverBody template={template} />}
       flags={eventData.formId ? "Form attached" : undefined}
     >
       <Link
@@ -64,7 +83,7 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 text-sm font-semibold text-foreground font-sans line-clamp-2 break-words leading-snug">
+            <p className="min-w-0 text-sm font-semibold text-foreground font-sans truncate leading-snug">
               {eventData.name}
             </p>
             <div className="shrink-0 flex items-center gap-2">
@@ -72,27 +91,26 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
                 {getEventPriceDisplay(eventData.price, true)}
               </span>
               <span
-                className={`h-2.5 w-2.5 rounded-full shrink-0 ${STATUS_STYLES[status]}`}
-                title={status}
+                className={`h-2.5 w-2.5 rounded-full shrink-0 ${status.dotClass}`}
+                aria-label={status.ariaLabel}
+                title={status.label}
               />
             </div>
           </div>
 
-          {next && (
-            <p className="text-xs text-foreground-muted font-sans truncate mt-1 flex items-center gap-1">
-              <CalendarDaysIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
-              Next: {timestampToEventCardDateString(Timestamp.fromDate(next))}
-            </p>
-          )}
+          <p className="text-xs text-foreground-muted font-sans truncate mt-1 flex items-center gap-1">
+            <CalendarDaysIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
+            Next: {timestampToEventCardDateString(eventData.startDate)}
+          </p>
           <p className="text-xs text-foreground-muted font-sans truncate mt-0.5 flex items-center gap-1">
             <MapPinIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
             {eventData.location}
           </p>
           <EntityRowStatuses labels={eventData.isPrivate ? ["Private"] : []} />
-          <p className="text-xs text-foreground-muted font-sans mt-1.5 flex items-start gap-1">
+          <p className="text-xs text-foreground-muted font-sans truncate mt-1.5 flex items-center gap-1">
             <ArrowPathIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0 break-words">
-              {[status, scheduleLine, createLine].filter(Boolean).join(" · ")}
+            <span className="truncate">
+              {status.label} · {scheduleLine}
             </span>
           </p>
         </div>
