@@ -1,4 +1,4 @@
-import { EventId, TeamBoard } from "@/interfaces/EventTypes";
+import { EventId, StoredTeamBoard, TeamBoard } from "@/interfaces/EventTypes";
 import { Logger } from "@/observability/logger";
 import { doc, onSnapshot, setDoc, Unsubscribe } from "firebase/firestore";
 import { db } from "../../firebase";
@@ -28,7 +28,7 @@ export async function saveEventTeamBoard(eventId: EventId, board: TeamBoard): Pr
 
 export function subscribeToEventTeamBoard(
   eventId: EventId,
-  onChange: (board: TeamBoard) => void,
+  onChange: (board: StoredTeamBoard) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   eventTeamsLogger.info(`subscribeToEventTeamBoard, ${eventId}`);

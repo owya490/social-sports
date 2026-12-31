@@ -135,12 +135,18 @@ export type EventTeam = {
   targetSize: number | null;
 };
 
-/** How many of one order's tickets sit on each team. */
-export type TeamTicketSplit = Record<string, number>;
+export type TeamAssignment = {
+  teamId: string | null;
+  label: string;
+};
 
 export type TeamBoard = {
   teams: EventTeam[];
-  assignments: Record<string, TeamTicketSplit>;
+  assignments: Record<string, TeamAssignment>;
+};
+
+export type StoredTeamBoard = TeamBoard & {
+  legacyOrders?: Record<string, Record<string, number> | string>;
 };
 
 export interface EventMetadata {
