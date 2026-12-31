@@ -16,13 +16,13 @@ import {
   createRecurrenceSession,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
-  findSeriesDateClash,
   getRecurrenceOverview,
   getRecurrencePatternLabel,
+  findSeriesDateClash,
   updateRecurrenceTemplate,
 } from "../src/recurringEvents/recurringEventsService";
-import { getPrivateUserById } from "../src/users/usersService";
 import { findRecurrenceTemplateDoc } from "../src/recurringEvents/recurringEventsUtils";
+import { getPrivateUserById } from "../src/users/usersService";
 
 jest.mock("../src/functions/functionsUtils", () => ({
   executeGlobalAppControllerFunction: jest.fn(),
