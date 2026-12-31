@@ -42,24 +42,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 const logger = new Logger("OrganiserCollectionHubV2");
 
-async function loadMembers(collection: EventCollection) {
-  const eventPromises = collection.eventIds.map((eventId: EventId) => getEventById(eventId));
-  const { successful: events } = await executeResilientPromises(eventPromises, collection.eventIds, logger);
-
-  const templatePromises = collection.recurringEventTemplateIds.map((templateId: RecurrenceTemplateId) =>
-    getRecurrenceTemplate(templateId)
-  );
-  const { successful: templates } = await executeResilientPromises(
-    templatePromises,
-    collection.recurringEventTemplateIds,
-    logger
-  );
-
-  events.sort((a, b) => b.startDate.toDate().getTime() - a.startDate.toDate().getTime());
-  templates.sort((a, b) => b.eventData.startDate.toMillis() - a.eventData.startDate.toMillis());
-  return { events, templates };
-}
-
 export default function OrganiserCollectionHubV2Page() {
   const params = useParams<{ id: string }>();
   const collectionId = params.id as EventCollectionId;
@@ -113,12 +95,31 @@ export default function OrganiserCollectionHubV2Page() {
 
         setCollection(nextCollection);
 
-        const members = await loadMembers(nextCollection);
+        const eventPromises = nextCollection.eventIds.map((eventId: EventId) => getEventById(eventId));
+        const { successful: loadedEvents } = await executeResilientPromises(
+          eventPromises,
+          nextCollection.eventIds,
+          logger
+        );
+
+        const templatePromises = nextCollection.recurringEventTemplateIds.map((templateId: RecurrenceTemplateId) =>
+          getRecurrenceTemplate(templateId)
+        );
+        const { successful: loadedTemplates } = await executeResilientPromises(
+          templatePromises,
+          nextCollection.recurringEventTemplateIds,
+          logger
+        );
 
         if (!active) return;
 
-        setEvents(members.events);
-        setTemplates(members.templates);
+        loadedEvents.sort((a, b) => b.startDate.toDate().getTime() - a.startDate.toDate().getTime());
+        loadedTemplates.sort(
+          (a, b) => b.eventData.startDate.toMillis() - a.eventData.startDate.toMillis()
+        );
+
+        setEvents(loadedEvents);
+        setTemplates(loadedTemplates);
         setLoading(false);
       } catch (error) {
         logger.error(`Failed to load collection hub: ${error}`);
@@ -170,12 +171,22 @@ export default function OrganiserCollectionHubV2Page() {
         recurringEventTemplateIds: templateIds,
       });
 
-      // The stored lists can also hold changes from the nightly job or another tab.
-      const storedCollection = await getEventCollectionById(collectionId);
-      const members = await loadMembers(storedCollection);
-      setCollection(storedCollection);
-      setEvents(members.events);
-      setTemplates(members.templates);
+      const updatedEvents = allOrganiserEvents.filter((event) => eventIds.includes(event.eventId));
+      const updatedTemplates = allOrganiserTemplates.filter((template) =>
+        templateIds.includes(template.recurrenceTemplateId)
+      );
+      updatedEvents.sort((a, b) => b.startDate.toDate().getTime() - a.startDate.toDate().getTime());
+      updatedTemplates.sort(
+        (a, b) => b.eventData.startDate.toMillis() - a.eventData.startDate.toMillis()
+      );
+
+      setEvents(updatedEvents);
+      setTemplates(updatedTemplates);
+      setCollection((prev) => ({
+        ...prev,
+        eventIds,
+        recurringEventTemplateIds: templateIds,
+      }));
       setAddOpen(false);
     } catch (error) {
       logger.error(`Failed to save membership: ${error}`);

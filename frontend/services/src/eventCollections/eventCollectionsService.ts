@@ -271,8 +271,7 @@ type EventCollectionMembership = Pick<EventCollection, "eventIds" | "recurringEv
 
 /**
  * Saves only what changed between `opened` and `chosen`, so that members which the nightly job or another tab added
- * stay. Firestore cannot union and remove on one field in one update, so a batch holds two updates. A batch needs no
- * read and no retry, and both updates apply together.
+ * stay. Firestore cannot union and remove on one field in one update, so a batch holds two updates.
  */
 export async function updateEventCollectionMembership(
   collectionId: EventCollectionId,
