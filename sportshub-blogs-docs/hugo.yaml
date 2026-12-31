@@ -63,7 +63,7 @@ menu:
       weight: 6
       params:
         type: search
-    - name: GitHub
+    - name: SPORTSHUB
       weight: 7
       url: "https://www.sportshub.net.au/"
       params:

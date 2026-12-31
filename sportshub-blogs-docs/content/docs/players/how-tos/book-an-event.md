@@ -1,76 +1,72 @@
 ---
 title: Book an Event
 weight: 2
+prev: /docs/players/how-tos/event-searching
+next: /docs/players/how-tos/contact-organiser
 ---
 
 ## How to Book an Event
 
-Booking sports events on SPORTSHUB is quick and secure with our integrated Stripe checkout.
+You can book paid and free events directly on SPORTSHUB when the organiser turns on online bookings.
 
 ### Step-by-Step Booking
 
-1. **Find Your Event**
+1. **Open an Event**
 
-   - Browse events on the [dashboard](https://www.sportshub.net.au/dashboard)
-   - Click on any event that interests you
+   - Browse events at [sportshub.net.au](https://www.sportshub.net.au/) or open a direct event link.
+   - Review the date, time, location, description, and registration closing time.
 
 2. **Choose Your Tickets**
 
-   - Select the number of tickets you need
-   - Review the event details and price
+   - Select a ticket type (if the event has more than one).
+   - Select the number of tickets you want.
+   - Any early bird or group discounts apply automatically at checkout.
 
-3. **Complete Payment Workflow**
-   ![book-now-button](/images/docs/players/how-tos/book-now-button.png)
+3. **Complete Checkout**
 
-   - Click **"Book Now"** to proceed to secure checkout
-   - Fill out any Forms needed by the organiser
-   - Enter your payment details:
-     - Full name for booking
-     - Phone number
-     - Payment information
-   - Apply any promotional codes if available
+   ![Book Now button on the event page](/images/docs/players/how-tos/book-now-button.png)
 
-   ![stripe-payment-page](/images/docs/players/how-tos/stripe-payment-page.png)
+   - Select **Book Now**.
+   - If you see a **Checkout** summary, check the total and any discounts. Choose a payment method, or select **Book Now** if the total is $0.
+   - Your **15-minute** ticket hold starts when you choose a payment method. For a free booking, it starts when you select **Book Now**. Opening the summary alone doesn’t reserve tickets.
+   - Complete any registration form required by the organiser (one form per ticket).
+   - Enter your contact details. If you’re paying by card, enter your payment details and any promo code on the Stripe page.
 
-4. **Confirmation**
-   - You'll receive an email confirmation immediately from info@sportshub.net.au
-     - Please check your spam or junk if you do not see the confirmation.
-   - Your booking is secured once payment is processed
+   ![Stripe checkout with the order total and payment fields](/images/docs/players/how-tos/stripe-payment-page.png)
 
-![booking-confirmation-email](/images/docs/players/how-tos/booking-confirmation-email.png)
+4. **Check Your Confirmation Email**
+
+   - Once your booking is confirmed, SPORTSHUB sends a confirmation email from `info@sportshub.net.au`.
+   - Check your spam or junk folder if you do not see the email.
+
+![Example booking confirmation email](/images/docs/players/how-tos/booking-confirmation-email.png)
 
 ### Events That Require Organiser Approval
 
-Some events require the organiser to approve your booking before it's confirmed. Here's what to expect:
+Some events require the organiser to approve your booking before it is confirmed:
 
-1. **Find your event** and select your tickets as usual
-2. Click **Request to Book** instead of **Book Now**
-3. You'll see a message that organiser approval is required and that **your card won't be charged until you're approved**
-4. Complete checkout — your card details are collected, but you are not charged yet
-5. You'll receive an email confirming your request was submitted
+1. Select your ticket type and quantity.
+2. Select **Request to Book**.
+3. Review the notice confirming that organiser approval is required and your card will not be charged until the organiser approves your request.
+4. Complete any required form and enter your card details. SPORTSHUB places a hold on your card without charging it yet.
+5. Check your email for confirmation that your request was submitted.
 
-The organiser has **48 hours** to review your request. After that:
+The organiser has **48 hours** to review your request:
 
-- **If approved** — your card is charged and you'll receive a booking confirmation
-- **If rejected** — the hold on your card is released and you won't be charged
+- **Approved**: Your card is charged and you receive a booking confirmation email.
+- **Declined or not reviewed within 48 hours**: The hold on your card is released and you are not charged.
 
 > [!NOTE]
-> Not all events require approval. If you see **Book Now**, your booking is confirmed immediately after payment.
+> If the booking button says **Book Now**, your booking is confirmed as soon as payment completes.
 
-### Important Notes
+### Events Without Online Booking
 
-- **Registration Deadlines**: Pay attention to registration closing times
-- **Payment Security**: All payments are processed securely through Stripe
-- **Ticket Limits**: Events have limited capacity - book early to avoid disappointment
-  > [!NOTE] We secure you tickets the moment you click book now.
-  > Your tickets are secured for a **max of 15 minutes** before your session expires.
+If an organiser turns off online bookings for an event, the event page shows a **Contact Now** button instead of **Book Now**. Select **Contact Now**, check the link and select **Proceed**.
 
-### After Booking
+### Changes and Refunds
 
-- Check your email for confirmation and event details
-- Add the event to your calendar
-- Contact the organiser if you have questions about the event
+Event organisers manage bookings, changes, and refunds for their events. If you need to change or cancel a booking, [contact the organiser directly](/docs/players/how-tos/contact-organiser/).
 
 ---
 
-**Need help?** [Contact support](/docs/contact-us) or reach out to the event organiser directly.
+**Need help?** [Contact SPORTSHUB](/docs/contact-us/) for website issues, or contact the event organiser for event questions.

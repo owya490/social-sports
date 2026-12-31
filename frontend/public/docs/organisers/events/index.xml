@@ -1,371 +1,309 @@
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SPORTSHUB – Events in SPORTSHUB</title><link>https://www.sportshub.net.au/docs/organisers/events/</link><description>Recent content in Events in SPORTSHUB on SPORTSHUB</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><atom:link href="https://www.sportshub.net.au/docs/organisers/events/index.xml" rel="self" type="application/rss+xml"/><item><title>Create Event</title><link>https://www.sportshub.net.au/docs/organisers/events/create-event/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/create-event/</guid><description>
 &lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>This guide walks you through creating an event on SPORTSHUB. Whether you&amp;rsquo;re organizing a casual pickup game or a competitive tournament, the event creation process is designed to be intuitive while giving you full control over all the details that matter to your participants.&lt;/p>
-&lt;p>Creating an event allows you to:&lt;/p>
-&lt;ul>
-&lt;li>Set up public events that appear on the main dashboard for anyone to join&lt;/li>
-&lt;li>Create private events accessible only via direct link&lt;/li>
-&lt;li>Configure payment options for paid events&lt;/li>
-&lt;li>Add rich descriptions with images and detailed information&lt;/li>
-&lt;li>Manage participant and event logistics&lt;/li>
-&lt;/ul>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Use the &lt;strong>Create Event&lt;/strong> page to set up a single or recurring event. After you create an event, SPORTSHUB opens its page in Organiser Hub so you can add more ticket types, forms, promotions, or settings.&lt;/p>
 &lt;h2>Step-by-Step Event Creation&lt;span class="hx:absolute hx:-mt-20" id="step-by-step-event-creation">&lt;/span>
-&lt;a href="#step-by-step-event-creation" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>1. Navigate to Create Event&lt;span class="hx:absolute hx:-mt-20" id="1-navigate-to-create-event">&lt;/span>
-&lt;a href="#1-navigate-to-create-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-button.png" alt="create-event-button" loading="lazy" />
-Click the &lt;strong>&amp;ldquo;Create Event&amp;rdquo;&lt;/strong> button located in the top right corner of any page. This will take you to the event creation form where you can configure all aspects of your event.&lt;/p>
-&lt;h3>2. Fill Out Basic Event Information&lt;span class="hx:absolute hx:-mt-20" id="2-fill-out-basic-event-information">&lt;/span>
-&lt;a href="#2-fill-out-basic-event-information" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-details.png" alt="create-event-details" loading="lazy" />
-Complete the essential event details including:&lt;/p>
+&lt;a href="#step-by-step-event-creation" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>1. Open Create Event&lt;span class="hx:absolute hx:-mt-20" id="1-open-create-event">&lt;/span>
+&lt;a href="#1-open-create-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-button.png" alt="create-event-button" loading="lazy" />&lt;/p>
+&lt;p>Select &lt;strong>Create Event&lt;/strong> in the top navigation bar (or open &lt;a href="https://www.sportshub.net.au/event/create" target="_blank" rel="noopener">sportshub.net.au/event/create&lt;/a>).&lt;/p>
+&lt;h3>2. Choose Photos, Sport, and Visibility&lt;span class="hx:absolute hx:-mt-20" id="2-choose-photos-sport-and-visibility">&lt;/span>
+&lt;a href="#2-choose-photos-sport-and-visibility" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-images.jpg" alt="create-event-images" loading="lazy" />&lt;/p>
 &lt;ul>
-&lt;li>Event title and sport type&lt;/li>
-&lt;li>Date, time, and duration&lt;/li>
-&lt;li>Location and venue details&lt;/li>
-&lt;li>Participant limits and pricing&lt;/li>
-&lt;li>Privacy settings (public/private)&lt;/li>
+&lt;li>&lt;strong>Event photos&lt;/strong>: Select the photo area to upload or choose images from your gallery:
+&lt;ul>
+&lt;li>&lt;strong>Event Thumbnails&lt;/strong>: Square (1:1) image shown on event cards.&lt;/li>
+&lt;li>&lt;strong>Event Images&lt;/strong>: Widescreen (16:9) banner shown on the event page.&lt;/li>
+&lt;li>If you do not upload images, SPORTSHUB uses default images for your selected sport.&lt;/li>
 &lt;/ul>
-&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-green-200 hx:bg-green-100 hx:text-green-900 hx:dark:border-green-200/30 hx:dark:bg-green-900/30 hx:dark:text-green-200">
-&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>&lt;/svg>Tip&lt;/p>
+&lt;/li>
+&lt;li>&lt;strong>Sport&lt;/strong>: Select the sport for your event.&lt;/li>
+&lt;li>&lt;strong>Visibility&lt;/strong>: Select &lt;strong>Public&lt;/strong> (listed on the SPORTSHUB home page) or &lt;strong>Private&lt;/strong> (accessible only by direct link).&lt;/li>
+&lt;/ul>
+&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-indigo-200 hx:bg-indigo-100 hx:text-indigo-900 hx:dark:border-indigo-200/30 hx:dark:bg-indigo-900/30 hx:dark:text-indigo-200">
+&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Important&lt;/p>
 &lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>To create paid events, you&amp;rsquo;ll need to have Stripe connected to your account. You can choose to absorb Stripe processing fees yourself or pass them on to participants by adjusting the settings in the Additional Settings during event creation.&lt;/p>&lt;/div>
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>You cannot change an event between &lt;strong>Public&lt;/strong> and &lt;strong>Private&lt;/strong> after you create it.&lt;/p>&lt;/div>
 &lt;/div>
 &lt;/div>
-&lt;p>In &lt;strong>Additional Settings&lt;/strong>, you can also enable &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a> — this requires you to manually approve each booking before the player is charged.&lt;/p>
-&lt;h3>3. Upload Event Images&lt;span class="hx:absolute hx:-mt-20" id="3-upload-event-images">&lt;/span>
-&lt;a href="#3-upload-event-images" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-images.jpg" alt="create-event-images" loading="lazy" />&lt;/p>
-&lt;p>Add visual appeal to your event by uploading:&lt;/p>
+&lt;h3>3. Enter Event Details&lt;span class="hx:absolute hx:-mt-20" id="3-enter-event-details">&lt;/span>
+&lt;a href="#3-enter-event-details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/create-event-details.png" alt="create-event-details" loading="lazy" />&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>Thumbnail image&lt;/strong>: A smaller image that appears in event listings and cards. This will need to be in a square aspect ratio.&lt;/li>
-&lt;li>&lt;strong>Event banner image&lt;/strong>: A larger hero image displayed on the event detail page. This will need to be in 16:9 aspect ratio.&lt;/li>
+&lt;li>&lt;strong>Event name&lt;/strong>: Enter a clear title (up to 100 characters).&lt;/li>
+&lt;li>&lt;strong>Start and End&lt;/strong>: Set the start date, start time, end date, and end time. The registration closing time defaults to the start time, and you can change it later in Organiser Hub.&lt;/li>
+&lt;li>&lt;strong>Location&lt;/strong>: Search for the venue and select a suggestion from the dropdown list.&lt;/li>
+&lt;li>&lt;strong>Description&lt;/strong>: Select &lt;strong>Description&lt;/strong> to add details such as skill level, equipment to bring, and venue instructions, then select &lt;strong>Done&lt;/strong>.&lt;/li>
 &lt;/ul>
-&lt;p>High-quality images help attract more participants and give your event a professional appearance.&lt;/p>
-&lt;h3>4. Write a Meaningful Description&lt;span class="hx:absolute hx:-mt-20" id="4-write-a-meaningful-description">&lt;/span>
-&lt;a href="#4-write-a-meaningful-description" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Use the rich text editor to create a compelling event description that may include:&lt;/p>
+&lt;h3>4. Set Event Options&lt;span class="hx:absolute hx:-mt-20" id="4-set-event-options">&lt;/span>
+&lt;a href="#4-set-event-options" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
+&lt;li>&lt;strong>Ticket Price&lt;/strong>: Enter &lt;code>$0.00&lt;/code> for a free event, or enter a price of at least &lt;code>$0.50&lt;/code> AUD for a paid event.&lt;/li>
+&lt;li>&lt;strong>Capacity&lt;/strong>: Set the maximum number of attendees.&lt;/li>
+&lt;li>&lt;strong>Accept payments&lt;/strong> (or &lt;strong>Accept bookings&lt;/strong> for free events): Requires an active &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/stripe-setup/" >Stripe connection&lt;/a>. Turn this on to accept online bookings. Select this row to open the &lt;strong>Payments&lt;/strong> (or &lt;strong>Bookings&lt;/strong>) panel:
 &lt;ul>
-&lt;li>What participants can expect&lt;/li>
-&lt;li>Skill level requirements&lt;/li>
-&lt;li>What to bring or wear&lt;/li>
-&lt;li>Any special instructions or rules&lt;/li>
-&lt;li>Contact information for questions&lt;/li>
+&lt;li>&lt;strong>Pass Stripe fee to customer&lt;/strong> (paid events): Pass card and platform fees to players at checkout, or turn off to absorb them.&lt;/li>
+&lt;li>&lt;strong>Promotional codes&lt;/strong> (paid events): Allow players to enter &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/promo-codes/" >Stripe promo codes&lt;/a> at checkout.&lt;/li>
+&lt;li>&lt;strong>Pause bookings on create&lt;/strong>: Create the event with bookings paused so you can finish setting up ticket types, forms, promotions, or &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a> before players book.&lt;/li>
 &lt;/ul>
-&lt;p>A well-written description helps set proper expectations and reduces participant questions.&lt;/p>
-&lt;h2>After Creating Your Event&lt;span class="hx:absolute hx:-mt-20" id="after-creating-your-event">&lt;/span>
-&lt;a href="#after-creating-your-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Once your event is created, you will receive an email confirmation and can:&lt;/p>
-&lt;h3>Find Your Event&lt;span class="hx:absolute hx:-mt-20" id="find-your-event">&lt;/span>
-&lt;a href="#find-your-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Public events&lt;/strong>: Appear on the main dashboard where anyone can discover and join them&lt;/li>
-&lt;li>&lt;strong>Private events&lt;/strong>: Only accessible via the direct link you can share with intended participants&lt;/li>
+&lt;/li>
+&lt;li>&lt;strong>Recurring&lt;/strong>: Turn this on to configure a &lt;a href="https://www.sportshub.net.au/docs/organisers/events/recurring-events/" >recurring schedule&lt;/a>.&lt;/li>
 &lt;/ul>
-&lt;h3>Manage Your Event&lt;span class="hx:absolute hx:-mt-20" id="manage-your-event">&lt;/span>
-&lt;a href="#manage-your-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Access comprehensive event management tools through the &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/" >Organiser Hub&lt;/a>, where you can:&lt;/p>
+&lt;h3>5. Publish&lt;span class="hx:absolute hx:-mt-20" id="5-publish">&lt;/span>
+&lt;a href="#5-publish" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Select &lt;strong>Create Event&lt;/strong>. SPORTSHUB creates the event, sends you a confirmation email, and opens the event in Organiser Hub.&lt;/p>
+&lt;h2>After You Create an Event&lt;span class="hx:absolute hx:-mt-20" id="after-you-create-an-event">&lt;/span>
+&lt;a href="#after-you-create-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>In &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-events/" >Organiser Hub&lt;/a>, you can:&lt;/p>
 &lt;ul>
-&lt;li>Monitor registrations and participant details&lt;/li>
-&lt;li>Update event information&lt;/li>
-&lt;li>Manage and manually add/ remove Participants&lt;/li>
-&lt;li>Alter event settings and pause bookings.&lt;/li>
-&lt;/ul>
-&lt;p>Your newly created event will be immediately available for participants to join, and you&amp;rsquo;ll receive notifications as people register.&lt;/p></description></item><item><title>Recurring Events</title><link>https://www.sportshub.net.au/docs/organisers/events/recurring-events/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/recurring-events/</guid><description>
+&lt;li>Add multiple ticket types and attach &lt;a href="https://www.sportshub.net.au/docs/organisers/events/promotions/" >Promotions&lt;/a> on the &lt;strong>Details&lt;/strong> tab&lt;/li>
+&lt;li>Attach &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/forms/create-form/" >Registration Forms&lt;/a> on the &lt;strong>Forms&lt;/strong> tab&lt;/li>
+&lt;li>Turn on &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a>, &lt;strong>Show attendees on event page&lt;/strong>, &lt;strong>Hide vacancy&lt;/strong>, or &lt;strong>Max tickets per transaction&lt;/strong> on the &lt;strong>Settings&lt;/strong> tab&lt;/li>
+&lt;li>Manage attendees, copy emails, export CSV lists, and organise teams on the &lt;strong>Registrations&lt;/strong> tab&lt;/li>
+&lt;/ul></description></item><item><title>Recurring Events</title><link>https://www.sportshub.net.au/docs/organisers/events/recurring-events/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/recurring-events/</guid><description>
 &lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Recurring events are perfect for &amp;ldquo;set and forget&amp;rdquo; activities that happen on a regular schedule. Whether you&amp;rsquo;re running weekly training sessions, monthly tournaments, or fortnightly social games, this feature automatically creates events at your chosen intervals, saving you time and ensuring consistency for your participants.&lt;/p>
-&lt;p>This feature is ideal for:&lt;/p>
-&lt;ul>
-&lt;li>Regular training sessions or classes&lt;/li>
-&lt;li>Weekly social games&lt;/li>
-&lt;li>Any event that follows a predictable schedule&lt;/li>
-&lt;/ul>
-&lt;h2>Setting Up Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="setting-up-recurring-events">&lt;/span>
-&lt;a href="#setting-up-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Enable recurring events during event creation by accessing the &lt;strong>Additional Settings&lt;/strong> section and configuring the recurrence parameters.&lt;/p>
-&lt;h2>Recurrence Parameters&lt;span class="hx:absolute hx:-mt-20" id="recurrence-parameters">&lt;/span>
-&lt;a href="#recurrence-parameters" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/recurring-event-parameters.png" alt="recurring-event-parameters" loading="lazy" />&lt;/p>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Recurring events automatically create future event pages on a regular schedule. Use recurring events for weekly social games, fortnightly sessions, or monthly events.&lt;/p>
+&lt;h2>Set Up a Recurring Event&lt;span class="hx:absolute hx:-mt-20" id="set-up-a-recurring-event">&lt;/span>
+&lt;a href="#set-up-a-recurring-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open &lt;strong>Create Event&lt;/strong> and fill in your event details.&lt;/li>
+&lt;li>Under &lt;strong>Event Options&lt;/strong>, turn on &lt;strong>Recurring&lt;/strong> to open the &lt;strong>Recurring event&lt;/strong> panel.&lt;/li>
+&lt;li>Set your schedule options and select &lt;strong>Save recurrence&lt;/strong>.&lt;/li>
+&lt;li>Select &lt;strong>Create Event&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;h2>Schedule Options&lt;span class="hx:absolute hx:-mt-20" id="schedule-options">&lt;/span>
+&lt;a href="#schedule-options" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/recurring-event-parameters.png" alt="recurring-event-parameters" loading="lazy" />&lt;/p>
 &lt;table>
 &lt;thead>
 &lt;tr>
-&lt;th>Parameter&lt;/th>
+&lt;th>Option&lt;/th>
 &lt;th>Description&lt;/th>
 &lt;/tr>
 &lt;/thead>
 &lt;tbody>
 &lt;tr>
-&lt;td>&lt;strong>Enable Recurrence&lt;/strong>&lt;/td>
-&lt;td>Toggle to activate the recurring event feature for this event&lt;/td>
+&lt;td>&lt;strong>Frequency&lt;/strong>&lt;/td>
+&lt;td>Choose how often events repeat: &lt;strong>Weekly&lt;/strong>, &lt;strong>Fortnightly&lt;/strong>, or &lt;strong>Monthly&lt;/strong>.&lt;/td>
 &lt;/tr>
 &lt;tr>
-&lt;td>&lt;strong>Recurrence Frequency&lt;/strong>&lt;/td>
-&lt;td>Choose how often events repeat: Weekly, Fortnightly, or Monthly&lt;/td>
+&lt;td>&lt;strong>Number of recurrences&lt;/strong>&lt;/td>
+&lt;td>Choose how many future events to create (1 to 99, not including the first event).&lt;/td>
 &lt;/tr>
 &lt;tr>
-&lt;td>&lt;strong>Number of Recurrences&lt;/strong>&lt;/td>
-&lt;td>Set the total number of events to create (&lt;strong>not including&lt;/strong> the initial event)&lt;/td>
-&lt;/tr>
-&lt;tr>
-&lt;td>&lt;strong>Create Days Prior&lt;/strong>&lt;/td>
-&lt;td>Specify how many days before each event date the event page should be created and become available for bookings&lt;/td>
+&lt;td>&lt;strong>Create days before&lt;/strong>&lt;/td>
+&lt;td>Choose how many days before each date SPORTSHUB creates the event page for bookings. Maximums: &lt;strong>6 days&lt;/strong> (Weekly), &lt;strong>12 days&lt;/strong> (Fortnightly), or &lt;strong>21 days&lt;/strong> (Monthly).&lt;/td>
 &lt;/tr>
 &lt;/tbody>
 &lt;/table>
-&lt;h2>Preview Your Recurring Schedule&lt;span class="hx:absolute hx:-mt-20" id="preview-your-recurring-schedule">&lt;/span>
-&lt;a href="#preview-your-recurring-schedule" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/recurring-event-schedule.png" alt="recurring-event-schedule" loading="lazy" />&lt;/p>
-&lt;p>During event creation, you&amp;rsquo;ll see a table showing all future recurrence dates based on your settings. This preview helps you verify the schedule is correct before creating the events.&lt;/p>
+&lt;h2>Preview Your Schedule&lt;span class="hx:absolute hx:-mt-20" id="preview-your-schedule">&lt;/span>
+&lt;a href="#preview-your-schedule" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/recurring-event-schedule.png" alt="recurring-event-schedule" loading="lazy" />&lt;/p>
+&lt;p>The &lt;strong>Upcoming dates&lt;/strong> list shows every scheduled date so you can check the schedule before saving.&lt;/p>
 &lt;h2>How Recurring Events Work&lt;span class="hx:absolute hx:-mt-20" id="how-recurring-events-work">&lt;/span>
 &lt;a href="#how-recurring-events-work" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
-&lt;li>&lt;strong>First Event&lt;/strong>: Created immediately upon submission and is available for booking right away&lt;/li>
-&lt;li>&lt;strong>Future Events&lt;/strong>: Created automatically according to your &amp;ldquo;Create Days Prior&amp;rdquo; setting&lt;/li>
-&lt;li>&lt;strong>Consistent Details&lt;/strong>: Each recurring event uses the same title, description, images, and settings as your original event&lt;/li>
+&lt;li>&lt;strong>First event&lt;/strong>: Created right away when you select &lt;strong>Create Event&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Future events&lt;/strong>: Created automatically according to your &lt;strong>Create days before&lt;/strong> setting.&lt;/li>
+&lt;li>&lt;strong>Shared template&lt;/strong>: Each new event copies the title, description, images, ticket types, forms, promotions, and settings from the recurring template.&lt;/li>
 &lt;/ul>
-&lt;h2>Managing Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="managing-recurring-events">&lt;/span>
-&lt;a href="#managing-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>After creation, you can view and manage your recurring event template through the &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/" >Organiser Hub&lt;/a>. This allows you to:&lt;/p>
-&lt;ul>
-&lt;li>Reference all events in the series&lt;/li>
-&lt;li>Make changes to future events if needed&lt;/li>
-&lt;li>Manage the overall recurring schedule&lt;/li>
-&lt;/ul>
-&lt;p>Recurring events provide a powerful way to maintain regular activities with minimal ongoing effort, ensuring your community always knows when and where to find your events.&lt;/p></description></item><item><title>Custom Links</title><link>https://www.sportshub.net.au/docs/organisers/events/custom-links/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/custom-links/</guid><description>
+&lt;h2>Manage Your Recurring Series&lt;span class="hx:absolute hx:-mt-20" id="manage-your-recurring-series">&lt;/span>
+&lt;a href="#manage-your-recurring-series" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Open &lt;strong>Organiser Hub → Recurring events&lt;/strong> to edit the template, reserve spots for regular players, pause future creation, or view past events. See &lt;a href="https://www.sportshub.net.au/docs/organisers/organiser-hub/manage-recurring-events/" >Manage Recurring Events&lt;/a> for full steps.&lt;/p></description></item><item><title>Custom Links</title><link>https://www.sportshub.net.au/docs/organisers/events/custom-links/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/custom-links/</guid><description>
 &lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Custom links allow you to create memorable, branded URLs for your events that are much easier to share and remember than the default event ID links. Instead of sharing a long, complex URL, you can create something simple like &lt;code>https://www.sportshub.net.au/event/&amp;lt;username&amp;gt;/weekly-tennis&lt;/code> that participants can easily type and remember.&lt;/p>
-&lt;p>Custom links are particularly valuable for:&lt;/p>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Custom links give your events short, readable URLs that are easier to share than default event IDs. For example:&lt;/p>
+&lt;p>&lt;code>https://www.sportshub.net.au/event/&amp;lt;username&amp;gt;/weekly-tennis&lt;/code>&lt;/p>
+&lt;h2>Create a Custom Link&lt;span class="hx:absolute hx:-mt-20" id="create-a-custom-link">&lt;/span>
+&lt;a href="#create-a-custom-link" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open &lt;a href="https://www.sportshub.net.au/organiser/v2/event/custom-links" target="_blank" rel="noopener">Organiser Hub → Custom event links&lt;/a>.&lt;/li>
+&lt;li>Select &lt;strong>Add link&lt;/strong>.&lt;/li>
+&lt;li>Fill in the link details and select &lt;strong>Save&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/custom-links.png" alt="custom-links" loading="lazy" />&lt;/p>
+&lt;h2>Link Fields and Rules&lt;span class="hx:absolute hx:-mt-20" id="link-fields-and-rules">&lt;/span>
+&lt;a href="#link-fields-and-rules" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Name&lt;span class="hx:absolute hx:-mt-20" id="name">&lt;/span>
+&lt;a href="#name" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Enter a name (3 to 50 characters) to help you identify this link in Organiser Hub.&lt;/p>
+&lt;h3>Slug&lt;span class="hx:absolute hx:-mt-20" id="slug">&lt;/span>
+&lt;a href="#slug" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>The slug is the last part of your URL (&lt;code>.../event/&amp;lt;username&amp;gt;/&amp;lt;slug&amp;gt;&lt;/code>). It must follow these rules:&lt;/p>
 &lt;ul>
-&lt;li>Regular events that you promote frequently&lt;/li>
-&lt;li>Social media sharing and marketing&lt;/li>
-&lt;li>Recurring events that automatically update to the latest occurrence&lt;/li>
-&lt;/ul>
-&lt;h2>Creating Custom Links&lt;span class="hx:absolute hx:-mt-20" id="creating-custom-links">&lt;/span>
-&lt;a href="#creating-custom-links" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Navigate to the &lt;strong>Custom Links&lt;/strong> section in your &lt;a href="https://www.sportshub.net.au/organiser/event/custom-links" target="_blank" rel="noopener">Organiser Hub&lt;/a> under the Events menu to set up your custom links.
-&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/custom-links.png" alt="custom-links" loading="lazy" />&lt;/p>
-&lt;h2>Setting Up Your Custom Link&lt;span class="hx:absolute hx:-mt-20" id="setting-up-your-custom-link">&lt;/span>
-&lt;a href="#setting-up-your-custom-link" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Custom Link Name&lt;span class="hx:absolute hx:-mt-20" id="custom-link-name">&lt;/span>
-&lt;a href="#custom-link-name" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Choose a descriptive name for internal reference - this helps you identify the purpose of each custom link in your dashboard.&lt;/p>
-&lt;h3>Custom Link URL&lt;span class="hx:absolute hx:-mt-20" id="custom-link-url">&lt;/span>
-&lt;a href="#custom-link-url" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Create your custom URL following these simple rules:&lt;/p>
-&lt;ul>
-&lt;li>Must be between 3 and 30 characters long&lt;/li>
-&lt;li>Use only lowercase letters, numbers, and hyphens&lt;/li>
-&lt;li>No spaces or special characters allowed&lt;/li>
-&lt;li>Must be unique across the your custom links&lt;/li>
+&lt;li>3 to 30 characters long&lt;/li>
+&lt;li>Lowercase letters, numbers, and hyphens only&lt;/li>
+&lt;li>No spaces or special characters&lt;/li>
+&lt;li>Cannot start or end with a hyphen (&lt;code>-&lt;/code>), and cannot contain consecutive hyphens (&lt;code>--&lt;/code>)&lt;/li>
+&lt;li>Unique across your custom links&lt;/li>
 &lt;/ul>
 &lt;p>&lt;strong>Good examples:&lt;/strong> &lt;code>weekly-tennis&lt;/code>, &lt;code>friday-soccer&lt;/code>, &lt;code>badminton-club&lt;/code>&lt;/p>
-&lt;p>&lt;strong>Avoid:&lt;/strong> &lt;code>Weekly Tennis&lt;/code> (spaces), &lt;code>TENNIS&lt;/code> (uppercase), &lt;code>tennis@club&lt;/code> (special characters)&lt;/p>
-&lt;h3>Link Type Selection&lt;span class="hx:absolute hx:-mt-20" id="link-type-selection">&lt;/span>
-&lt;a href="#link-type-selection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Choose between two link types:&lt;/p>
+&lt;p>&lt;strong>Avoid:&lt;/strong> &lt;code>Weekly Tennis&lt;/code> (spaces and uppercase), &lt;code>tennis@club&lt;/code> (special character), &lt;code>-tennis&lt;/code> (leading hyphen)&lt;/p>
+&lt;h3>What It Opens&lt;span class="hx:absolute hx:-mt-20" id="what-it-opens">&lt;/span>
+&lt;a href="#what-it-opens" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Choose whether the link points to a single event or a recurring series:&lt;/p>
 &lt;table>
 &lt;thead>
 &lt;tr>
-&lt;th>Link Type&lt;/th>
-&lt;th>Description&lt;/th>
+&lt;th>Type&lt;/th>
+&lt;th>What It Opens&lt;/th>
 &lt;th>Best For&lt;/th>
 &lt;/tr>
 &lt;/thead>
 &lt;tbody>
 &lt;tr>
-&lt;td>&lt;strong>Event Reference&lt;/strong>&lt;/td>
-&lt;td>Points to a specific single event&lt;/td>
-&lt;td>One-off events, special tournaments, unique occasions&lt;/td>
+&lt;td>&lt;strong>Event&lt;/strong>&lt;/td>
+&lt;td>A single active event (public or private)&lt;/td>
+&lt;td>One-off sessions or tournaments&lt;/td>
 &lt;/tr>
 &lt;tr>
-&lt;td>&lt;strong>Recurring Event Reference&lt;/strong>&lt;/td>
-&lt;td>Points to a recurring event template&lt;/td>
-&lt;td>Regular weekly/monthly activities, ongoing classes&lt;/td>
+&lt;td>&lt;strong>Series&lt;/strong>&lt;/td>
+&lt;td>An active recurring event template&lt;/td>
+&lt;td>Weekly, fortnightly, or monthly sessions&lt;/td>
 &lt;/tr>
 &lt;/tbody>
 &lt;/table>
-&lt;h3>Event Selection&lt;span class="hx:absolute hx:-mt-20" id="event-selection">&lt;/span>
-&lt;a href="#event-selection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>After choosing your link type, select from:&lt;/p>
+&lt;p>For a &lt;strong>Series&lt;/strong> link, SPORTSHUB automatically redirects players to the latest upcoming event in that series. You can keep sharing the same link without updating it each week.&lt;/p>
+&lt;h2>Manage Existing Links&lt;span class="hx:absolute hx:-mt-20" id="manage-existing-links">&lt;/span>
+&lt;a href="#manage-existing-links" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>On the &lt;strong>Custom event links&lt;/strong> page, you can:&lt;/p>
 &lt;ul>
-&lt;li>&lt;strong>Upcoming events&lt;/strong> (for event references)&lt;/li>
-&lt;li>&lt;strong>Active recurring templates&lt;/strong> (for recurring event references)&lt;/li>
-&lt;/ul>
-&lt;h2>Benefits of Custom Links&lt;span class="hx:absolute hx:-mt-20" id="benefits-of-custom-links">&lt;/span>
-&lt;a href="#benefits-of-custom-links" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Automatic Updates&lt;span class="hx:absolute hx:-mt-20" id="automatic-updates">&lt;/span>
-&lt;a href="#automatic-updates" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>For recurring events, your custom link automatically redirects to the next upcoming event in the series. This means you can share the same link everywhere without constantly updating it.&lt;/p>
-&lt;h3>Professional Appearance&lt;span class="hx:absolute hx:-mt-20" id="professional-appearance">&lt;/span>
-&lt;a href="#professional-appearance" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Your final URL will look like: &lt;code>https://www.sportshub.net.au/event/username/custom-link&lt;/code>&lt;/p>
-&lt;p>This creates a clean, professional appearance that builds trust and is easy to share across all your marketing channels.&lt;/p>
-&lt;h3>Easy Sharing&lt;span class="hx:absolute hx:-mt-20" id="easy-sharing">&lt;/span>
-&lt;a href="#easy-sharing" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Custom links are perfect for:&lt;/p>
-&lt;ul>
-&lt;li>Social media posts and bios where a consistent link prevents continuous updating&lt;/li>
-&lt;li>A recognisable link that allows your audience to quickly identify which event is which&lt;/li>
-&lt;li>A repeating social sport session where users can bookmark one link and access the new event weekly&lt;/li>
-&lt;/ul>
-&lt;p>Custom links transform complex event URLs into memorable, brandable web addresses that make promoting your events significantly easier.&lt;/p></description></item><item><title>Event Collections</title><link>https://www.sportshub.net.au/docs/organisers/events/event-collections/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/event-collections/</guid><description>
+&lt;li>Select the copy icon on any row to copy the full URL&lt;/li>
+&lt;li>Select a link to edit its name, slug, or destination, or select &lt;strong>Delete&lt;/strong> to remove it&lt;/li>
+&lt;/ul></description></item><item><title>Event Collections</title><link>https://www.sportshub.net.au/docs/organisers/events/event-collections/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/event-collections/</guid><description>
 &lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Event Collections allow you to organize and group related events together into shareable, branded pages. You can bundle individual events and recurring event templates, making it easier to share multiple events with participants and manage themed event series.&lt;/p>
-&lt;h2>Creating and Setting Up Your Collection&lt;span class="hx:absolute hx:-mt-20" id="creating-and-setting-up-your-collection">&lt;/span>
-&lt;a href="#creating-and-setting-up-your-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Navigate to the &lt;strong>Event Collections&lt;/strong> section in your &lt;a href="https://www.sportshub.net.au/organiser/event/event-collection" target="_blank" rel="noopener">Organiser Hub&lt;/a> under the Events menu and click &lt;strong>&amp;ldquo;Create Collection&amp;rdquo;&lt;/strong>.&lt;/p>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Event Collections group related events and recurring event templates onto one shareable page. Use collections to organise sessions by sport, venue, skill level, or season.&lt;/p>
+&lt;h2>Create a Collection&lt;span class="hx:absolute hx:-mt-20" id="create-a-collection">&lt;/span>
+&lt;a href="#create-a-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open &lt;a href="https://www.sportshub.net.au/organiser/v2/event/event-collection" target="_blank" rel="noopener">Organiser Hub → Event collections&lt;/a>.&lt;/li>
+&lt;li>Select &lt;strong>Create collection&lt;/strong>.&lt;/li>
+&lt;/ol>
 &lt;p>&lt;img src="https://www.sportshub.net.au/images/docs/organisers/events/event-collection-organiser.png" alt="event-collection-organiser" loading="lazy" />&lt;/p>
-&lt;h3>Collection Details&lt;span class="hx:absolute hx:-mt-20" id="collection-details">&lt;/span>
-&lt;a href="#collection-details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>&lt;strong>Name and Description:&lt;/strong> Click on the collection name or description to edit them inline. Choose a clear, descriptive name and provide context about what participants can expect.&lt;/li>
-&lt;li>&lt;strong>Image:&lt;/strong> Click the collection image area to upload a banner image or choose from previously uploaded images. The image appears on collection cards and at the top of the collection page.&lt;/li>
-&lt;li>&lt;strong>Privacy Settings:&lt;/strong> Collections can be set to &lt;strong>Public&lt;/strong> or &lt;strong>Private&lt;/strong>:&lt;/li>
+&lt;h2>Edit Collection Details&lt;span class="hx:absolute hx:-mt-20" id="edit-collection-details">&lt;/span>
+&lt;a href="#edit-collection-details" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Open your collection in Organiser Hub and use the &lt;strong>Details&lt;/strong> tab:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Name and description&lt;/strong>: Select &lt;strong>Edit details&lt;/strong>, update the name or description, and select &lt;strong>Save changes&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Cover image&lt;/strong>: Select &lt;strong>Change photo&lt;/strong> to upload a 16:9 image or pick one from your gallery, then select &lt;strong>Save photo&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Visibility&lt;/strong>: Use the &lt;strong>Visibility&lt;/strong> switch to choose &lt;strong>Public collection&lt;/strong> or &lt;strong>Private collection&lt;/strong>:&lt;/li>
 &lt;/ul>
 &lt;table>
 &lt;thead>
 &lt;tr>
-&lt;th>Privacy Setting&lt;/th>
-&lt;th>Description&lt;/th>
-&lt;th>Best For&lt;/th>
+&lt;th>Visibility&lt;/th>
+&lt;th>Who Can See It&lt;/th>
 &lt;/tr>
 &lt;/thead>
 &lt;tbody>
 &lt;tr>
 &lt;td>&lt;strong>Public&lt;/strong>&lt;/td>
-&lt;td>Visible on your organiser profile page and discoverable by anyone&lt;/td>
-&lt;td>Showcasing your main event offerings, public programs&lt;/td>
+&lt;td>Shown on your organiser profile page and accessible by link&lt;/td>
 &lt;/tr>
 &lt;tr>
 &lt;td>&lt;strong>Private&lt;/strong>&lt;/td>
-&lt;td>Only accessible via direct link—hidden from your profile&lt;/td>
-&lt;td>Exclusive events, test collections, limited access&lt;/td>
+&lt;td>Hidden from your profile page; accessible by direct link only&lt;/td>
 &lt;/tr>
 &lt;/tbody>
 &lt;/table>
-&lt;p>You can toggle between public and private at any time. All changes are saved automatically when you finish editing.&lt;/p>
-&lt;h2>Adding Events to Your Collection&lt;span class="hx:absolute hx:-mt-20" id="adding-events-to-your-collection">&lt;/span>
-&lt;a href="#adding-events-to-your-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Adding Individual Events&lt;span class="hx:absolute hx:-mt-20" id="adding-individual-events">&lt;/span>
-&lt;a href="#adding-individual-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Click &lt;strong>&amp;ldquo;Add Events&amp;rdquo;&lt;/strong> in the Events tab, select the events you want to include (selected events show a checkmark), then click &lt;strong>&amp;ldquo;Save Selection&amp;rdquo;&lt;/strong>. You can add multiple events at once, and events can belong to multiple collections.&lt;/p>
-&lt;h3>Adding Recurring Event Templates&lt;span class="hx:absolute hx:-mt-20" id="adding-recurring-event-templates">&lt;/span>
-&lt;a href="#adding-recurring-event-templates" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Switch to the &lt;strong>&amp;ldquo;Recurring Events&amp;rdquo;&lt;/strong> tab, click &lt;strong>&amp;ldquo;Add Recurring Events&amp;rdquo;&lt;/strong>, select your recurring event templates, and click &lt;strong>&amp;ldquo;Save Selection&amp;rdquo;&lt;/strong>.&lt;/p>
+&lt;p>You can change visibility between public and private at any time.&lt;/p>
+&lt;h2>Add and Remove Events&lt;span class="hx:absolute hx:-mt-20" id="add-and-remove-events">&lt;/span>
+&lt;a href="#add-and-remove-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Open the &lt;strong>Events&lt;/strong> tab inside your collection:&lt;/p>
+&lt;h3>Add Single Events&lt;span class="hx:absolute hx:-mt-20" id="add-single-events">&lt;/span>
+&lt;a href="#add-single-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Select the &lt;strong>Events&lt;/strong> sub-tab, then select &lt;strong>Add&lt;/strong>.&lt;/li>
+&lt;li>Tick the events you want to include.&lt;/li>
+&lt;li>Select &lt;strong>Save selection&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;p>Events can belong to more than one collection.&lt;/p>
+&lt;h3>Add Recurring Event Templates&lt;span class="hx:absolute hx:-mt-20" id="add-recurring-event-templates">&lt;/span>
+&lt;a href="#add-recurring-event-templates" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Select the &lt;strong>Recurring&lt;/strong> sub-tab, then select &lt;strong>Add&lt;/strong>.&lt;/li>
+&lt;li>Tick the recurring templates you want to include.&lt;/li>
+&lt;li>Select &lt;strong>Save selection&lt;/strong>.&lt;/li>
+&lt;/ol>
 &lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-indigo-200 hx:bg-indigo-100 hx:text-indigo-900 hx:dark:border-indigo-200/30 hx:dark:bg-indigo-900/30 hx:dark:text-indigo-200">
 &lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Important&lt;/p>
 &lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>When you add a recurring event template to a collection, all future events created from that template will automatically be added to the collection. This means you can &amp;ldquo;set and forget&amp;rdquo;—your collection stays up-to-date with new recurring events without manual intervention.&lt;/p>&lt;/div>
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>When you add a recurring event template to a collection, SPORTSHUB automatically adds every future event generated from that template to the collection.&lt;/p>&lt;/div>
 &lt;/div>
 &lt;/div>
-&lt;h2>Managing Your Collection&lt;span class="hx:absolute hx:-mt-20" id="managing-your-collection">&lt;/span>
-&lt;a href="#managing-your-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>To remove an event or recurring template, hover over the event card and click the trash icon that appears. This only removes it from the collection—the event itself remains active.&lt;/p>
-&lt;p>You can edit collection details at any time by clicking on the name, description, image, or privacy badge. All changes are saved automatically.&lt;/p>
-&lt;h2>Sharing Your Collection&lt;span class="hx:absolute hx:-mt-20" id="sharing-your-collection">&lt;/span>
-&lt;a href="#sharing-your-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Each collection has a unique, shareable link displayed at the bottom of the collection editor. Click &lt;strong>&amp;ldquo;Copy&amp;rdquo;&lt;/strong> to copy the link to your clipboard and share it via social media, email, your website, or printed materials.&lt;/p>
+&lt;h3>Remove Items&lt;span class="hx:absolute hx:-mt-20" id="remove-items">&lt;/span>
+&lt;a href="#remove-items" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Select &lt;strong>Remove&lt;/strong> on an event or recurring template to take it out of the collection. Removing an item from a collection does not delete the event or template.&lt;/p>
+&lt;h2>Share Your Collection&lt;span class="hx:absolute hx:-mt-20" id="share-your-collection">&lt;/span>
+&lt;a href="#share-your-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>On the &lt;strong>Details&lt;/strong> tab, select &lt;strong>Copy&lt;/strong> on the collection URL bar or use the &lt;strong>Share&lt;/strong> buttons. You can also select &lt;strong>Collection page&lt;/strong> in the header to view the public page.&lt;/p>
+&lt;p>The public collection page displays your cover image, description, an interactive calendar, and tabs for &lt;strong>Upcoming Events&lt;/strong> and &lt;strong>Past Events&lt;/strong>.&lt;/p>
+&lt;h2>Delete a Collection&lt;span class="hx:absolute hx:-mt-20" id="delete-a-collection">&lt;/span>
+&lt;a href="#delete-a-collection" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Open the &lt;strong>Settings&lt;/strong> tab inside the collection and select &lt;strong>Delete collection&lt;/strong>. Your events and recurring templates remain in your account.&lt;/p></description></item><item><title>Event Settings</title><link>https://www.sportshub.net.au/docs/organisers/events/event-settings/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/event-settings/</guid><description>
+&lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Event settings control how players view and book your event. Open any event (or recurring event template) in &lt;a href="https://www.sportshub.net.au/organiser/v2/event/dashboard" target="_blank" rel="noopener">Organiser Hub&lt;/a> and select the &lt;strong>Settings&lt;/strong> tab. Changes save automatically.&lt;/p>
+&lt;p>On a recurring event template, setting changes apply only to future events generated from that template. Existing events stay unchanged.&lt;/p>
+&lt;h2>Registration&lt;span class="hx:absolute hx:-mt-20" id="registration">&lt;/span>
+&lt;a href="#registration" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>&lt;strong>Registration (Open / Paused)&lt;/strong>: Pause new bookings while keeping the event page visible.&lt;/li>
+&lt;li>&lt;strong>Payments&lt;/strong> (or &lt;strong>Bookings&lt;/strong> for free events): Turn online checkout on or off. Requires an active &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/stripe-setup/" >Stripe connection&lt;/a>. When turned off, the event page shows &lt;strong>Contact Now&lt;/strong> instead of &lt;strong>Book Now&lt;/strong>.&lt;/li>
+&lt;li>&lt;strong>Booking approval&lt;/strong>: Require manual organiser approval before confirming bookings and charging players. Requires an active Stripe connection. See &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a> for full details.&lt;/li>
+&lt;/ul>
+&lt;h2>Checkout (Paid Events Only)&lt;span class="hx:absolute hx:-mt-20" id="checkout-paid-events-only">&lt;/span>
+&lt;a href="#checkout-paid-events-only" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>These settings require an active Stripe connection:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>Pass Stripe fee to customer&lt;/strong>: Add card processing and platform fees at checkout for the player to pay. Turn this off to absorb the fees yourself.&lt;/li>
+&lt;li>&lt;strong>Promotional codes&lt;/strong>: Allow players to enter &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/promo-codes/" >Stripe promo codes&lt;/a> during Stripe checkout.&lt;/li>
+&lt;/ul>
+&lt;h2>Visibility&lt;span class="hx:absolute hx:-mt-20" id="visibility">&lt;/span>
+&lt;a href="#visibility" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Hide Vacancy&lt;span class="hx:absolute hx:-mt-20" id="hide-vacancy">&lt;/span>
+&lt;a href="#hide-vacancy" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Turn on &lt;strong>Hide vacancy&lt;/strong> to hide the remaining ticket count on the public event page. Players still see when an event is sold out.&lt;/p>
+&lt;h3>Show Attendees on Event Page&lt;span class="hx:absolute hx:-mt-20" id="show-attendees-on-event-page">&lt;/span>
+&lt;a href="#show-attendees-on-event-page" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Turn on &lt;strong>Show attendees on event page&lt;/strong> to display a &lt;strong>Who&amp;rsquo;s going&lt;/strong> section on the public event page.&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>What players see&lt;/strong>: Each attendee appears with an initial avatar and their full name (up to 6 attendees in the desktop preview and 8 on mobile, with a &lt;strong>View all&lt;/strong> button for larger lists).&lt;/li>
+&lt;li>&lt;strong>Privacy&lt;/strong>: Only full names appear. Email addresses, phone numbers, ticket types, and payment details are never shown. This setting is off by default.&lt;/li>
+&lt;/ul>
+&lt;h2>Limits&lt;span class="hx:absolute hx:-mt-20" id="limits">&lt;/span>
+&lt;a href="#limits" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>&lt;strong>Max tickets per transaction&lt;/strong>: Set the maximum number of tickets one player can book in a single order (up to the event capacity).&lt;/li>
+&lt;/ul>
+&lt;h2>Danger Zone&lt;span class="hx:absolute hx:-mt-20" id="danger-zone">&lt;/span>
+&lt;a href="#danger-zone" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ul>
+&lt;li>&lt;strong>Delete event&lt;/strong>: Permanently remove the event and notify registered attendees by email. This cannot be undone.&lt;/li>
+&lt;/ul></description></item><item><title>Booking Approval</title><link>https://www.sportshub.net.au/docs/organisers/events/booking-approval/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/booking-approval/</guid><description>
+&lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
+&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Booking Approval lets you review each booking request before confirming it. Players select &lt;strong>Request to Book&lt;/strong> instead of &lt;strong>Book Now&lt;/strong>, and their card is not charged unless you approve them.&lt;/p>
+&lt;p>Use Booking Approval when you need to check skill level, membership, or registration form answers before confirming a spot.&lt;/p>
+&lt;h2>How It Works&lt;span class="hx:absolute hx:-mt-20" id="how-it-works">&lt;/span>
+&lt;a href="#how-it-works" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>For Organisers&lt;span class="hx:absolute hx:-mt-20" id="for-organisers">&lt;/span>
+&lt;a href="#for-organisers" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Turn on &lt;strong>Booking approval&lt;/strong> on an event with an active Stripe connection.&lt;/li>
+&lt;li>Players submit booking requests through checkout.&lt;/li>
+&lt;li>Review requests in &lt;strong>Organiser Hub → your event → Registrations → Pending&lt;/strong>.&lt;/li>
+&lt;li>Expand a request and select &lt;strong>Approve&lt;/strong> or &lt;strong>Decline&lt;/strong>.&lt;/li>
+&lt;li>You have &lt;strong>48 hours&lt;/strong> to respond. Requests not reviewed within 48 hours decline automatically.&lt;/li>
+&lt;/ol>
+&lt;h3>For Players&lt;span class="hx:absolute hx:-mt-20" id="for-players">&lt;/span>
+&lt;a href="#for-players" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
+&lt;li>The booking button changes from &lt;strong>Book Now&lt;/strong> to &lt;strong>Request to Book&lt;/strong>.&lt;/li>
+&lt;li>Checkout confirms that organiser approval is required and their card will not be charged until approved.&lt;/li>
+&lt;li>After checkout, they receive an email confirming their request is pending.&lt;/li>
+&lt;li>&lt;strong>If approved&lt;/strong>: Their card is charged and they receive a booking confirmation email.&lt;/li>
+&lt;li>&lt;strong>If declined or expired&lt;/strong>: The hold on their card is released and the spot becomes available again.&lt;/li>
+&lt;/ul>
+&lt;h2>Turn On Booking Approval&lt;span class="hx:absolute hx:-mt-20" id="turn-on-booking-approval">&lt;/span>
+&lt;a href="#turn-on-booking-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Booking Approval requires an active &lt;a href="https://www.sportshub.net.au/docs/organisers/stripe/stripe-setup/" >Stripe connection&lt;/a>.&lt;/p>
+&lt;h3>On a Single Event&lt;span class="hx:absolute hx:-mt-20" id="on-a-single-event">&lt;/span>
+&lt;a href="#on-a-single-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the event in &lt;a href="https://www.sportshub.net.au/organiser/v2/event/dashboard" target="_blank" rel="noopener">Organiser Hub&lt;/a>.&lt;/li>
+&lt;li>Select the &lt;strong>Settings&lt;/strong> tab.&lt;/li>
+&lt;li>Under &lt;strong>Registration&lt;/strong>, turn on &lt;strong>Booking approval&lt;/strong>.&lt;/li>
+&lt;/ol>
+&lt;p>The change applies right away to new bookings.&lt;/p>
 &lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-green-200 hx:bg-green-100 hx:text-green-900 hx:dark:border-green-200/30 hx:dark:bg-green-900/30 hx:dark:text-green-200">
 &lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>&lt;/svg>Tip&lt;/p>
 &lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Private collections can only be accessed via the direct link. Public collections are also discoverable on your organiser profile page, making them perfect for showcasing your main event offerings.&lt;/p>&lt;/div>
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>When creating a new event, turn on &lt;strong>Pause bookings on create&lt;/strong> inside &lt;strong>Event Options → Payments&lt;/strong> if you want to turn on &lt;strong>Booking approval&lt;/strong> before players start booking.&lt;/p>&lt;/div>
 &lt;/div>
 &lt;/div>
-&lt;h3>Collection Page&lt;span class="hx:absolute hx:-mt-20" id="collection-page">&lt;/span>
-&lt;a href="#collection-page" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>When someone visits your collection link, they&amp;rsquo;ll see a collection banner, event calendar, and tabs for upcoming and past events with event cards showing details, location, pricing, and availability. This makes it easy for participants to browse and register for multiple related events.&lt;/p>
-&lt;h2>Best Practices&lt;span class="hx:absolute hx:-mt-20" id="best-practices">&lt;/span>
-&lt;a href="#best-practices" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Organize collections by theme (e.g., &amp;ldquo;Beginner Classes&amp;rdquo;, &amp;ldquo;Tournament Series&amp;rdquo;), location, season, or skill level. Use clear, descriptive names and include key information in descriptions.&lt;/p>
-&lt;p>You can create as many collections as you need, and events can belong to multiple collections. View all your collections on the main Event Collections page with collection cards showing the image, name, event count, and privacy status.&lt;/p>
-&lt;p>Event Collections provide a powerful way to organize, share, and manage groups of related events, making it easier for participants to discover and register for your events.&lt;/p></description></item><item><title>Event Settings</title><link>https://www.sportshub.net.au/docs/organisers/events/event-settings/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/event-settings/</guid><description>
-&lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Event settings allow you to configure how your event appears and behaves for participants. You can access event settings from the &lt;strong>Settings&lt;/strong> tab when viewing an event (or recurring event template) in your &lt;a href="https://www.sportshub.net.au/organiser" target="_blank" rel="noopener">Organiser Hub&lt;/a>.&lt;/p>
-&lt;h2>Show Attendees on Event Page&lt;span class="hx:absolute hx:-mt-20" id="show-attendees-on-event-page">&lt;/span>
-&lt;a href="#show-attendees-on-event-page" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>This setting controls whether a &lt;strong>&amp;ldquo;Who&amp;rsquo;s going&amp;rdquo;&lt;/strong> section appears on your public event page, displaying the names of registered attendees to potential participants.&lt;/p>
-&lt;h3>What Participants See&lt;span class="hx:absolute hx:-mt-20" id="what-participants-see">&lt;/span>
-&lt;a href="#what-participants-see" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>When enabled, a &lt;strong>&amp;ldquo;Who&amp;rsquo;s going&amp;rdquo;&lt;/strong> section appears on the public event page. Each attendee is displayed as a card with their initial in a circular avatar alongside their full name.&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>Desktop:&lt;/strong> The grid shows 6 attendees at a glance.&lt;/li>
-&lt;li>&lt;strong>Mobile:&lt;/strong> The grid shows 8 attendees (taking advantage of the narrower card layout).&lt;/li>
-&lt;li>&lt;strong>View all:&lt;/strong> If there are more attendees than can fit in the preview, a &lt;strong>&amp;ldquo;View all (N)&amp;rdquo;&lt;/strong> link appears that opens a full scrollable list in a modal.&lt;/li>
-&lt;/ul>
-&lt;p>The design is clean, minimal, and fits right into the existing event page layout.&lt;/p>
-&lt;h3>Privacy&lt;span class="hx:absolute hx:-mt-20" id="privacy">&lt;/span>
-&lt;a href="#privacy" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Only full names are displayed. No email addresses, phone numbers, ticket types, payment information, or any other private data is exposed. The feature is opt-in and disabled by default.&lt;/p>
-&lt;h3>How to Enable&lt;span class="hx:absolute hx:-mt-20" id="how-to-enable">&lt;/span>
-&lt;a href="#how-to-enable" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;h4>For Single Events&lt;span class="hx:absolute hx:-mt-20" id="for-single-events">&lt;/span>
-&lt;a href="#for-single-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h4>&lt;ol>
-&lt;li>Head to your &lt;strong>Organiser Hub&lt;/strong> and open the event you want to update.&lt;/li>
-&lt;li>Navigate to the &lt;strong>Settings&lt;/strong> tab.&lt;/li>
-&lt;li>Toggle &lt;strong>&amp;ldquo;Show Attendees on Event Page&amp;rdquo;&lt;/strong> to on.&lt;/li>
+&lt;h3>On a Recurring Event Template&lt;span class="hx:absolute hx:-mt-20" id="on-a-recurring-event-template">&lt;/span>
+&lt;a href="#on-a-recurring-event-template" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
+&lt;li>Open the recurring event template in &lt;strong>Organiser Hub → Recurring events&lt;/strong>.&lt;/li>
+&lt;li>Select the &lt;strong>Settings&lt;/strong> tab.&lt;/li>
+&lt;li>Turn on &lt;strong>Booking approval&lt;/strong>.&lt;/li>
 &lt;/ol>
-&lt;p>The attendee list will appear on the public event page immediately.&lt;/p>
-&lt;h4>For Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="for-recurring-events">&lt;/span>
-&lt;a href="#for-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h4>&lt;p>If you manage recurring events, you can enable this on the &lt;strong>recurring event template&lt;/strong> as well. Every new event generated from that template will automatically show attendees.&lt;/p>
-&lt;ol>
-&lt;li>Open your recurring event template in the Organiser Hub.&lt;/li>
-&lt;li>Go to the &lt;strong>Settings&lt;/strong> tab.&lt;/li>
-&lt;li>Toggle &lt;strong>&amp;ldquo;Show Attendees on Event Page&amp;rdquo;&lt;/strong> to on.&lt;/li>
+&lt;p>All future events created from that template will inherit the setting. Existing events do not change.&lt;/p>
+&lt;h2>Review Pending Requests&lt;span class="hx:absolute hx:-mt-20" id="review-pending-requests">&lt;/span>
+&lt;a href="#review-pending-requests" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
+&lt;li>Open your event in Organiser Hub.&lt;/li>
+&lt;li>Select the &lt;strong>Registrations&lt;/strong> tab. (If your event has pending requests, Organiser Hub opens &lt;strong>Registrations → Pending&lt;/strong> automatically.)&lt;/li>
+&lt;li>Select the &lt;strong>Pending&lt;/strong> sub-tab to view requests waiting for review.&lt;/li>
+&lt;li>Expand a request to check the attendee&amp;rsquo;s name, contact details, ticket count, and form answers (&lt;strong>View responses&lt;/strong>).&lt;/li>
+&lt;li>Select &lt;strong>Approve&lt;/strong> to charge the card and confirm the spot, or &lt;strong>Decline&lt;/strong> to release the card hold and return the spot to available tickets.&lt;/li>
 &lt;/ol>
-&lt;p>All future events created from that template will inherit the setting.&lt;/p>
-&lt;h3>When to Use This Setting&lt;span class="hx:absolute hx:-mt-20" id="when-to-use-this-setting">&lt;/span>
-&lt;a href="#when-to-use-this-setting" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Consider enabling this when:&lt;/p>
-&lt;ul>
-&lt;li>You want to leverage social proof to encourage more bookings&lt;/li>
-&lt;li>Your events attract a community where attendees may know each other&lt;/li>
-&lt;li>You run regular events where participants like to see who else is coming&lt;/li>
-&lt;/ul>
-&lt;p>You can toggle the setting on or off at any time, and the change takes effect immediately.&lt;/p>
-&lt;h2>Enable Booking Approval&lt;span class="hx:absolute hx:-mt-20" id="enable-booking-approval">&lt;/span>
-&lt;a href="#enable-booking-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>This setting lets you require manual approval before a booking is confirmed. When enabled, players click &lt;strong>Request to Book&lt;/strong> instead of &lt;strong>Book Now&lt;/strong>, and their payment method is &lt;strong>not charged unless you accept them&lt;/strong>.&lt;/p>
-&lt;h3>How to Enable&lt;span class="hx:absolute hx:-mt-20" id="how-to-enable-1">&lt;/span>
-&lt;a href="#how-to-enable-1" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;h4>For Single Events&lt;span class="hx:absolute hx:-mt-20" id="for-single-events-1">&lt;/span>
-&lt;a href="#for-single-events-1" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h4>&lt;ol>
-&lt;li>Head to your &lt;strong>Organiser Hub&lt;/strong> and open the event you want to update.&lt;/li>
-&lt;li>Navigate to the &lt;strong>Settings&lt;/strong> tab.&lt;/li>
-&lt;li>Toggle &lt;strong>Enable Booking Approval&lt;/strong> to on.&lt;/li>
-&lt;/ol>
-&lt;h4>For Recurring Events&lt;span class="hx:absolute hx:-mt-20" id="for-recurring-events-1">&lt;/span>
-&lt;a href="#for-recurring-events-1" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h4>&lt;p>Enable this on the &lt;strong>recurring event template&lt;/strong> under the &lt;strong>Settings&lt;/strong> tab. All future events generated from that template will inherit the setting.&lt;/p>
+&lt;p>Approved requests move to the &lt;strong>Approved&lt;/strong> sub-tab, and declined or expired requests move to the &lt;strong>Declined&lt;/strong> sub-tab.&lt;/p>
 &lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
 &lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
 &lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>You have &lt;strong>48 hours&lt;/strong> to approve or reject each request in the Organiser Hub. Unreviewed requests are automatically declined.&lt;/p>&lt;/div>
+&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>You have &lt;strong>48 hours&lt;/strong> to approve or decline each request. Unreviewed requests decline automatically.&lt;/p>&lt;/div>
 &lt;/div>
-&lt;/div>
-&lt;p>For the full workflow — including how to review pending requests — see &lt;a href="https://www.sportshub.net.au/docs/organisers/events/booking-approval/" >Booking Approval&lt;/a>.&lt;/p></description></item><item><title>Booking Approval</title><link>https://www.sportshub.net.au/docs/organisers/events/booking-approval/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/booking-approval/</guid><description>
-&lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
-&lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Booking Approval lets you review and approve attendees before their booking is confirmed. When enabled, players &lt;strong>request&lt;/strong> a spot instead of booking instantly — and &lt;strong>their payment method is not charged unless you accept them&lt;/strong>.&lt;/p>
-&lt;p>This is ideal for events where you need to verify skill level, check membership, or curate the right group of participants.&lt;/p>
-&lt;h2>How It Works&lt;span class="hx:absolute hx:-mt-20" id="how-it-works">&lt;/span>
-&lt;a href="#how-it-works" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>For organisers&lt;span class="hx:absolute hx:-mt-20" id="for-organisers">&lt;/span>
-&lt;a href="#for-organisers" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
-&lt;li>Enable Booking Approval on a paid event (requires Stripe)&lt;/li>
-&lt;li>Players submit booking requests through the normal checkout flow&lt;/li>
-&lt;li>Requests appear in &lt;strong>Organiser Hub → your event → Attendees → Pending&lt;/strong>&lt;/li>
-&lt;li>Review each request and click &lt;strong>Approve&lt;/strong> or &lt;strong>Reject&lt;/strong>&lt;/li>
-&lt;li>You have &lt;strong>48 hours&lt;/strong> to respond — unreviewed requests are automatically declined&lt;/li>
-&lt;/ol>
-&lt;h3>For players&lt;span class="hx:absolute hx:-mt-20" id="for-players">&lt;/span>
-&lt;a href="#for-players" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ul>
-&lt;li>The booking button changes from &lt;strong>Book Now&lt;/strong> to &lt;strong>Request to Book&lt;/strong>&lt;/li>
-&lt;li>A message confirms: &lt;em>&amp;ldquo;Organiser approval required. Your card won&amp;rsquo;t be charged until you&amp;rsquo;re approved.&amp;rdquo;&lt;/em>&lt;/li>
-&lt;li>After submitting, they receive an email confirming their request is pending&lt;/li>
-&lt;li>If approved, their card is charged and they receive a booking confirmation&lt;/li>
-&lt;li>If rejected, the hold on their card is released and the spot is made available again&lt;/li>
-&lt;/ul>
-&lt;h2>Enable Booking Approval&lt;span class="hx:absolute hx:-mt-20" id="enable-booking-approval">&lt;/span>
-&lt;a href="#enable-booking-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Booking Approval is available on paid events with an active Stripe account.&lt;/p>
-&lt;h3>When creating an event&lt;span class="hx:absolute hx:-mt-20" id="when-creating-an-event">&lt;/span>
-&lt;a href="#when-creating-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
-&lt;li>In the event creation form, expand &lt;strong>Additional Settings&lt;/strong>&lt;/li>
-&lt;li>Set &lt;strong>Booking Approval Enabled&lt;/strong> to &lt;strong>Yes&lt;/strong>&lt;/li>
-&lt;/ol>
-&lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
-&lt;p class="hx:flex hx:items-center hx:font-medium">&lt;svg height=16px class="hx:inline-block hx:align-middle hx:mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">&lt;path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>&lt;/svg>Note&lt;/p>
-&lt;div class="hx:w-full hx:min-w-0 hx:leading-7">
-&lt;div class="hx:mt-6 hx:leading-7 hx:first:mt-0">&lt;p>Bookings require your approval within &lt;strong>48 hours&lt;/strong> via the Organiser Hub. Requests not reviewed in time are automatically rejected.&lt;/p>&lt;/div>
-&lt;/div>
-&lt;/div>
-&lt;h3>On an existing event&lt;span class="hx:absolute hx:-mt-20" id="on-an-existing-event">&lt;/span>
-&lt;a href="#on-an-existing-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
-&lt;li>Open the event in your &lt;a href="https://www.sportshub.net.au/organiser" target="_blank" rel="noopener">Organiser Hub&lt;/a>&lt;/li>
-&lt;li>Go to the &lt;strong>Settings&lt;/strong> tab&lt;/li>
-&lt;li>Toggle &lt;strong>Enable Booking Approval&lt;/strong> on&lt;/li>
-&lt;/ol>
-&lt;p>The change takes effect immediately for new bookings.&lt;/p>
-&lt;h3>For recurring events&lt;span class="hx:absolute hx:-mt-20" id="for-recurring-events">&lt;/span>
-&lt;a href="#for-recurring-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;p>Enable Booking Approval on the &lt;strong>recurring event template&lt;/strong> under the &lt;strong>Settings&lt;/strong> tab. All future events generated from that template will inherit the setting.&lt;/p>
-&lt;h2>Manage Pending Requests&lt;span class="hx:absolute hx:-mt-20" id="manage-pending-requests">&lt;/span>
-&lt;a href="#manage-pending-requests" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;ol>
-&lt;li>Open your event in the Organiser Hub&lt;/li>
-&lt;li>Navigate to the &lt;strong>Attendees&lt;/strong> tab&lt;/li>
-&lt;li>Select the &lt;strong>Pending&lt;/strong> tab to see all requests awaiting your review&lt;/li>
-&lt;/ol>
-&lt;p>Each pending request shows the attendee&amp;rsquo;s name, contact details, and ticket count. You can also view their form responses before deciding.&lt;/p>
-&lt;ul>
-&lt;li>&lt;strong>Approve&lt;/strong> — confirms the booking and charges the player&amp;rsquo;s card&lt;/li>
-&lt;li>&lt;strong>Reject&lt;/strong> — declines the request and releases the hold on their card&lt;/li>
-&lt;/ul>
-&lt;p>Approved and rejected requests move to their respective tabs for your records.&lt;/p>
-&lt;h2>When to Use Booking Approval&lt;span class="hx:absolute hx:-mt-20" id="when-to-use-booking-approval">&lt;/span>
-&lt;a href="#when-to-use-booking-approval" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Consider enabling this when:&lt;/p>
-&lt;ul>
-&lt;li>You run skill-based or competitive sessions and need to vet participants&lt;/li>
-&lt;li>Your event is members-only or requires eligibility checks&lt;/li>
-&lt;li>You want to review form responses before confirming a spot&lt;/li>
-&lt;li>You&amp;rsquo;d rather approve players upfront than issue refunds later&lt;/li>
-&lt;/ul>
-&lt;p>For open, casual events where anyone can join, leave Booking Approval off for the fastest booking experience.&lt;/p></description></item><item><title>Promotions</title><link>https://www.sportshub.net.au/docs/organisers/events/promotions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/promotions/</guid><description>
+&lt;/div></description></item><item><title>Promotions</title><link>https://www.sportshub.net.au/docs/organisers/events/promotions/</link><pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate><guid>https://www.sportshub.net.au/docs/organisers/events/promotions/</guid><description>
 &lt;h2>Overview&lt;span class="hx:absolute hx:-mt-20" id="overview">&lt;/span>
 &lt;a href="#overview" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;p>Promotions let you apply automatic discounts to paid event ticket types. You create a promotion once in Organiser Hub and attach it to any ticket type on your events. Players do not enter a code at checkout.&lt;/p>
 &lt;div class="hx:overflow-x-auto hx:mt-6 hx:flex hx:flex-col hx:rounded-lg hx:border hx:py-4 hx:px-4 hx:border-gray-200 hx:contrast-more:border-current hx:contrast-more:dark:border-current hx:border-blue-200 hx:bg-blue-100 hx:text-blue-900 hx:dark:border-blue-200/30 hx:dark:bg-blue-900/30 hx:dark:text-blue-200">
@@ -402,7 +340,7 @@ Complete the essential event details including:&lt;/p>
 &lt;a href="#attach-a-promotion-to-an-event" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h2>&lt;h3>Single events&lt;span class="hx:absolute hx:-mt-20" id="single-events">&lt;/span>
 &lt;a href="#single-events" class="subheading-anchor" aria-label="Permalink for this section">&lt;/a>&lt;/h3>&lt;ol>
 &lt;li>Open the event in Organiser Hub.&lt;/li>
-&lt;li>On the &lt;strong>Listing&lt;/strong> tab, select &lt;strong>Manage tickets&lt;/strong>.&lt;/li>
+&lt;li>On the &lt;strong>Details&lt;/strong> tab, select &lt;strong>Manage tickets&lt;/strong>.&lt;/li>
 &lt;li>Under &lt;strong>Promos&lt;/strong>, select &lt;strong>Add&lt;/strong>.&lt;/li>
 &lt;li>Select the &lt;strong>Ticket type&lt;/strong> and &lt;strong>Promo&lt;/strong>, then select &lt;strong>Add&lt;/strong>.&lt;/li>
 &lt;/ol>

@@ -1,25 +1,29 @@
 ---
 title: Organiser Hub
-weight: 2
-prev: /docs/organisers/events
+weight: 3
+prev: /docs/organisers/events/promotions
 next: /docs/organisers/organiser-hub/manage-events
 ---
 
-The Organiser Hub is your central command center for managing all aspects of your sporting events. This dedicated dashboard provides event organizers with comprehensive tools to streamline event management from creation to completion.
+[Organiser Hub](https://www.sportshub.net.au/organiser/v2/dashboard) is your workspace for managing events, attendees, forms, promotions, and payments.
 
-## What is the Organiser Hub?
+## Sections in Organiser Hub
 
-The Organiser Hub is a specialized interface designed exclusively for event organizers. It serves as a one-stop platform where you can oversee all your events, track participant engagement, and manage administrative tasks efficiently.
+- **Dashboard**: View upcoming events, ticket sales, and recent activity.
+- **Events** and **Calendar**: View and filter your events as a list or on a calendar.
+- **Recurring events**: Manage recurring event templates and reserved spots.
+- **Event collections**: Group related events onto shareable pages.
+- **Custom event links**: Create short URLs for single events or recurring series.
+- **Promotions**: Create automatic group deals and early bird discounts.
+- **Forms**: Build custom registration forms to attach to ticket types.
+- **Gallery**: Manage uploaded event images and thumbnails.
+- **Settings**: Connect Stripe and choose whether you receive copies of attendee ticket confirmation emails.
 
-## Key Features
+> [!TIP]
+> Press `Ctrl+K` (or `Cmd+K` on Mac) inside Organiser Hub to search and jump straight to any section or event.
 
-- **Event Dashboard**: View all your events at a glance with real-time status updates
-- **Event Management**: One view to manage all your events, change locations, update description and more
-- **Participant Management**: Monitor registrations, payments, and attendee communications
-- **Settings Management**: Configure your organizer preferences and Stripe details
+## Guides
 
-## Getting Started
-
-To access the Organiser Hub, simply log in to your organizer account and navigate to the dashboard. From here, you can manage existing events or create new ones using our intuitive event management tools.
-
-The hub is designed to save you time and provide clarity on all your event operations, ensuring you can focus on delivering exceptional sporting experiences.
+- [Manage Events](/docs/organisers/organiser-hub/manage-events/)
+- [Manage Recurring Events](/docs/organisers/organiser-hub/manage-recurring-events/)
+- [SPORTSHUB Forms](/docs/organisers/organiser-hub/forms/)

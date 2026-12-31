@@ -1,20 +1,28 @@
 ---
-title: 👟 For Players
-description: Discover, book, and manage your sports events effortlessly.
+title: For Players
+description: Find, book, and attend social sports events on SPORTSHUB.
 weight: 3
+prev: /docs/organisers/stripe/promo-codes
+next: /docs/players/how-tos
 ---
 
-Welcome to SPORTSHUB! As a player, you can discover amazing sports events in your area and join communities of like-minded athletes.
+Use SPORTSHUB to find local social sports events and book your spot online.
 
 ## What You Can Do
 
-🔍 **Discover Events** - Browse local sports activities across volleyball, basketball, tennis, soccer, and more  
-💳 **Book Instantly** - Secure your spot with one-click Stripe checkout  
-📧 **Stay Updated** - Receive automatic confirmations, reminders, and organiser announcements
+- **Find Events**: Browse local events for volleyball, basketball, badminton, pickleball, tennis, soccer, and more.
+- **Book Online**: Select your ticket type and quantity, fill in any organiser form, and pay securely at checkout.
+- **Receive Confirmations**: Get booking confirmation emails and event reminders.
+
+## Guides
+
+- [Event Searching](/docs/players/how-tos/event-searching/)
+- [Book an Event](/docs/players/how-tos/book-an-event/)
+- [Contact Organiser](/docs/players/how-tos/contact-organiser/)
 
 ## Need Help?
 
-- **Booking issues**: Check your email for confirmations or contact the organiser
-- **Account questions**: Visit your profile settings or [contact support](/docs/contact-us)
+- **Booking or refund questions**: Check your confirmation email or [contact the organiser](/docs/players/how-tos/contact-organiser/).
+- **Account or website questions**: Update your details in [Profile settings](https://www.sportshub.net.au/profile) or [contact SPORTSHUB](/docs/contact-us/).
 
-Ready to join the action? **[Start exploring events →](https://www.sportshub.net.au/dashboard)**
+[Browse events on SPORTSHUB](https://www.sportshub.net.au/)
