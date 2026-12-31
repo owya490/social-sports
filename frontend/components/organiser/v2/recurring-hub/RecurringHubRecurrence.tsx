@@ -493,7 +493,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         </p>
       )}
       {preview ? (
-        <div key="review" ref={focusView} tabIndex={-1} role="group" aria-label="Review changes" className="outline-none">
+        <div key="review" ref={focusView} tabIndex={-1} role="group" aria-label="Review changes" className="outline-none"
+          // "Save schedule" can take the place of "Review changes".
+          onClickCapture={handleRepeatClick}>
           <SeriesSaveDiff
             before={schedule}
             after={draft}
