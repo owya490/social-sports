@@ -9,17 +9,20 @@ import {
   RecurrenceSchedule,
   RecurrenceTemplateId,
 } from "@/interfaces/RecurringEventTypes";
+import { UserId } from "@/interfaces/UserTypes";
 import { Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
   createRecurrenceSession,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
+  getOrganiserRecurrenceTemplates,
   getRecurrenceOverview,
   getRecurrencePatternLabel,
   updateRecurrenceTemplate,
 } from "../src/recurringEvents/recurringEventsService";
 import { findRecurrenceTemplateDoc } from "../src/recurringEvents/recurringEventsUtils";
+import { getPrivateUserById } from "../src/users/usersService";
 
 jest.mock("../src/functions/functionsUtils", () => ({
   executeGlobalAppControllerFunction: jest.fn(),
@@ -300,5 +303,31 @@ describe("recurringEventsService GAC calls", () => {
       { recurrenceTemplateId: id, version: 6, createDaysBefore: 4, eventData: { paused: true, endDate: date.toDate() } },
       { attachAuth: true }
     );
+  });
+});
+
+describe("getOrganiserRecurrenceTemplates", () => {
+  it("loads all series at the same time, keeps their order and skips a missing series", async () => {
+    (getPrivateUserById as jest.Mock).mockResolvedValue({ recurrenceTemplates: ["first", "missing", "last"] });
+    const finish = new Map<string, () => void>();
+    findTemplate.mockReset();
+    findTemplate.mockImplementation(
+      (id) =>
+        new Promise((resolve, reject) => {
+          finish.set(id, () =>
+            id === "missing"
+              ? reject(new Error("No Recurrence Template found in any subcollection"))
+              : resolve({ data: () => EMPTY_RECURRENCE_TEMPLATE } as never)
+          );
+        })
+    );
+
+    const loading = getOrganiserRecurrenceTemplates("organiser" as UserId);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([...finish.keys()]).toEqual(["first", "missing", "last"]);
+    ["last", "missing", "first"].forEach((id) => finish.get(id)?.());
+
+    expect((await loading).map(({ recurrenceTemplateId }) => recurrenceTemplateId)).toEqual(["first", "last"]);
   });
 });
