@@ -8,10 +8,11 @@ import { dateKeyInTimeZone, sessionStartInstant } from "@/services/src/recurring
 import { formatSeriesDate, formatSeriesTime, SeriesSession, seriesSessionHref } from "./seriesSchedule";
 import { SERIES_DATE_LABELS } from "./SeriesScheduleCalendar";
 
-export function RecurringHubPastEvents({ schedule, sessions, sessionDurationMs }: {
+export function RecurringHubPastEvents({ schedule, sessions, sessionDurationMs, onOpenRecurrence }: {
   schedule: RecurrenceSchedule;
   sessions: SeriesSession[];
   sessionDurationMs: number;
+  onOpenRecurrence: () => void;
 }) {
   const sessionsById = new Map(sessions.map((session) => [session.eventId, session]));
   const rows = Object.entries(schedule.dates)
@@ -89,7 +90,16 @@ export function RecurringHubPastEvents({ schedule, sessions, sessionDurationMs }
           </section>
         ))
       )}
-      <p className="text-sm text-foreground-secondary font-sans">Recurrence shows the dates that have no session yet.</p>
+      <p className="text-sm text-foreground-secondary font-sans">
+        <button
+          type="button"
+          onClick={onOpenRecurrence}
+          className="rounded-sm underline underline-offset-4 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          Recurrence
+        </button>{" "}
+        shows the dates that have no session yet. To add a date, use &quot;Add date&quot; there.
+      </p>
     </EventHubStage>
   );
 }

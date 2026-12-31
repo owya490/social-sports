@@ -13,17 +13,17 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Your series calendar",
     target: "series-calendar",
-    body: "The calendar shows the dates of this series, one month at a time. In the list below it, Session means the session exists and Scheduled means not yet.",
+    body: "The calendar shows the dates of this series, one month at a time. In the list below it, Session means the session exists and Scheduled means not yet. To add one extra date, use \"Add date\".",
   },
   {
     title: "Cancel one date",
     target: "series-dates",
-    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. If a date has a session, select \"Open session\" and then \"Delete event\" in Settings. You cannot undo that.",
+    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. To move a date, cancel it and use \"Add date\". If a date has a session, select \"Open session\" and then \"Delete event\" in Settings. You cannot undo that.",
   },
   {
     title: "Change the pattern",
     target: "series-pattern",
-    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
+    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session, cancelled dates and dates that you added stay the same.",
   },
   {
     title: "Choose when sessions are created",
