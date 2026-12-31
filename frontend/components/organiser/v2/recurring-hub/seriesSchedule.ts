@@ -4,6 +4,7 @@ import {
   RecurrenceDateKey,
   RecurrenceDateStatus,
   RecurrenceSchedule,
+  ReservedSlot,
 } from "@/interfaces/RecurringEventTypes";
 import {
   addDays,
@@ -147,6 +148,22 @@ type PublishedSessionDate = {
   sessionDate: RecurrenceDateKey;
 };
 
+function editableValues({ dates, startTime, createDaysBefore, reservedSlots, lastPattern }: RecurrenceSchedule) {
+  return JSON.stringify([
+    Object.keys(dates).sort().map((date) => [date, dates[date].status, dates[date].eventId ?? null]),
+    // A saved time can have seconds, which the time input drops.
+    startTime.slice(0, 5),
+    String(createDaysBefore),
+    (reservedSlots ?? []).map(({ email, name, slots }) => [email, name, String(slots)]),
+    lastPattern ? [lastPattern.frequency, lastPattern.startDate, lastPattern.endDate] : null,
+  ]);
+}
+
+/** True when the organiser's edits leave every value as it was saved. */
+export function isSameSchedule(saved: RecurrenceSchedule, draft: RecurrenceSchedule): boolean {
+  return editableValues(saved) === editableValues(draft);
+}
+
 export type SeriesScheduleDiff = {
   added: RecurrenceDateKey[];
   removed: RecurrenceDateKey[];
@@ -252,4 +269,23 @@ export function diffSeriesSchedule({
       startTimeChanged ||
       before.createDaysBefore !== after.createDaysBefore,
   };
+}
+
+export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
+
+/** What people can do with a session that is created now. */
+export function newSessionBooking({ startMs, deadlineBeforeStartMs, nowMs, paused, acceptsBookings, soldOut, reservedSlots }: {
+  startMs: number;
+  deadlineBeforeStartMs: number;
+  nowMs: number;
+  paused: boolean;
+  acceptsBookings: boolean;
+  soldOut: boolean;
+  reservedSlots?: ReservedSlot[];
+}): NewSessionBooking {
+  if (startMs - deadlineBeforeStartMs <= nowMs) return "closed";
+  if (paused) return "paused";
+  if (!acceptsBookings) return "paymentsOff";
+  // Reservations can fill the session before it opens. The schedule has no ticket inventory.
+  return soldOut || reservedSlots?.length ? "mayBeFull" : "open";
 }

@@ -7,12 +7,19 @@ import { MAX_SCHEDULED_DATES, sessionStartInstant } from "@/services/src/recurri
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { ReactNode } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
-import { diffSeriesSchedule, formatSeriesDate, formatStartTime, SeriesScheduleDiffInput } from "./seriesSchedule";
+import {
+  diffSeriesSchedule,
+  formatSeriesDate,
+  formatStartTime,
+  newSessionBooking,
+  SeriesScheduleDiffInput,
+} from "./seriesSchedule";
 
 export type SeriesSaveDiffProps = SeriesScheduleDiffInput & {
   paused: boolean;
   registrationDeadlineBeforeStartMs: number;
   acceptsBookings?: boolean;
+  soldOut?: boolean;
   saving?: boolean;
   readOnly?: boolean;
   onConfirm: () => void;
@@ -44,6 +51,7 @@ export function SeriesSaveDiff({
   paused,
   registrationDeadlineBeforeStartMs,
   acceptsBookings = true,
+  soldOut = false,
   saving = false,
   readOnly = false,
   onConfirm,
@@ -53,15 +61,18 @@ export function SeriesSaveDiff({
 }: SeriesSaveDiffProps) {
   const diff = diffSeriesSchedule(input);
   function creationLabel(date: RecurrenceDateKey) {
-    const start = sessionStartInstant(date, input.after.startTime, input.after.timeZone);
-    if (start.getTime() - registrationDeadlineBeforeStartMs <= input.now.getTime()) {
-      return "Created immediately, registration closed";
-    }
-    if (paused) return "Created immediately, bookings paused";
-    // Reservations can fill the session before it opens. The schedule has no ticket inventory.
-    if (input.after.reservedSlots?.length) return "Created immediately";
-    if (!acceptsBookings) return "Created immediately";
-    return "Opens for booking immediately";
+    const booking = newSessionBooking({
+      startMs: sessionStartInstant(date, input.after.startTime, input.after.timeZone).getTime(),
+      deadlineBeforeStartMs: registrationDeadlineBeforeStartMs,
+      nowMs: input.now.getTime(),
+      paused,
+      acceptsBookings,
+      soldOut,
+      reservedSlots: input.after.reservedSlots,
+    });
+    if (booking === "closed") return "Created immediately, registration closed";
+    if (booking === "paused") return "Created immediately, bookings paused";
+    return booking === "open" ? "Opens for booking immediately" : "Created immediately";
   }
 
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();

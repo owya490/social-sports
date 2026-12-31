@@ -154,6 +154,35 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain("Open session");
   });
 
+  it("offers create for Scheduled dates, and says why it is blocked", () => {
+    const onCreateSession = jest.fn();
+    const createProps = { ...props, onCreateSession };
+    renderToStaticMarkup(<SeriesScheduleCalendar {...createProps} />);
+    const create = () => buttons().filter(({ label }) => label !== "Delete session" && label.startsWith("Creat"));
+
+    expect(create().map(({ ariaLabel }) => ariaLabel)).toEqual([
+      "Create the session on Monday 8 March 2027 now",
+      "Create the session on Monday 29 March 2027 now",
+    ]);
+    create()[0].onClick();
+    expect(onCreateSession).toHaveBeenCalledWith("2027-03-08");
+
+    jest.clearAllMocks();
+    const markup = renderToStaticMarkup(
+      <SeriesScheduleCalendar {...createProps} createBlockedReason="Save first." />
+    );
+    expect(markup).toContain(">Save first.</p>");
+    expect(create()[0].disabled).toBe(true);
+
+    jest.clearAllMocks();
+    renderToStaticMarkup(<SeriesScheduleCalendar {...createProps} creatingDate="2027-03-08" />);
+    expect(create()[0]).toMatchObject({ label: "Creating…", disabled: true });
+
+    jest.clearAllMocks();
+    renderToStaticMarkup(<SeriesScheduleCalendar {...createProps} readOnly />);
+    expect(actionButton).not.toHaveBeenCalled();
+  });
+
   it("can restore a session in progress", () => {
     renderToStaticMarkup(
       <SeriesScheduleCalendar

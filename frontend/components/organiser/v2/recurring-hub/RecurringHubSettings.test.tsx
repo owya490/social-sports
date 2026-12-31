@@ -1,4 +1,4 @@
-import { ComponentProps } from "react";
+import { ComponentProps, isValidElement, ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import OrganiserRecurringHubV2Page from "@/app/(no-footer)/organiser/v2/event/recurring-events/[id]/page";
 import { EmptyEventData, EventId } from "@/interfaces/EventTypes";
@@ -9,7 +9,11 @@ import {
   getOrganiserEvents,
   tryGetOrganiserEventsFromCache,
 } from "@/services/src/organiser/organiserEventsService";
-import { getRecurrenceTemplate, updateRecurrenceTemplate } from "@/services/src/recurringEvents/recurringEventsService";
+import {
+  createRecurrenceSession,
+  getRecurrenceTemplate,
+  updateRecurrenceTemplate,
+} from "@/services/src/recurringEvents/recurringEventsService";
 import { EventHubListing } from "../event-hub/EventHubListing";
 import { EventHubPreferenceRow, EventHubSettingTile } from "../event-hub/EventHubStage";
 import { runOptimisticSave, SettingsAutosaveOperation } from "../event-hub/useSettingsAutosave";
@@ -47,6 +51,7 @@ jest.mock("@/services/src/recurringEvents/recurringEventsService", () => ({
   getRecurrenceOverview: () => ({ status: "Active", upcoming: [] }),
   getRecurrencePatternLabel: () => "Weekly",
   updateRecurrenceTemplate: jest.fn(),
+  createRecurrenceSession: jest.fn(),
 }));
 
 jest.mock("@/services/src/waitlist/waitlistService", () => ({ WAITLIST_ENABLED: false }));
@@ -219,7 +224,7 @@ describe("Recurring series saves", () => {
 
   it.each([
     ["The series changed. Refresh the page and try again", "This series changed since you opened it. Refresh the page."],
-    ["The series is held. Contact support", "You cannot save changes to this series. Contact support."],
+    ["The series is held. Contact support", "You cannot change this series. Contact support."],
   ])("blocks edits after the conflict %p", async (serverMessage, shown) => {
     const { eventId, updateData, setState } = renderSeries();
     jest.mocked(updateRecurrenceTemplate).mockRejectedValueOnce(new ConflictError(serverMessage));
@@ -229,10 +234,135 @@ describe("Recurring series saves", () => {
     expect(setState).toHaveBeenCalledWith(shown);
   });
 
+  it("reloads the series and the new session after it creates one date", async () => {
+    const { setState } = renderSeries();
+    const refreshed = { ...template, schedule: saved };
+    const events = ["session-1", "session-2"].map((id) => ({ ...EmptyEventData, eventId: id as EventId }));
+    jest.mocked(createRecurrenceSession).mockResolvedValueOnce(
+      { recurrenceTemplateId, version: 2, schedule: saved }
+    );
+    jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce(refreshed);
+    jest.mocked(getOrganiserEvents).mockResolvedValueOnce(events);
+    const { onCreateSession } = jest.mocked(RecurringHubRecurrence).mock.calls[0][0];
+
+    await onCreateSession(1, "2026-12-23");
+
+    expect(createRecurrenceSession).toHaveBeenCalledWith(recurrenceTemplateId, "2026-12-23", 1);
+    expect(setState).toHaveBeenCalledWith(events);
+    expect(setState).toHaveBeenCalledWith(refreshed);
+  });
+
+  // Calls the page as a function, with state that lasts between calls.
+  function mountPage() {
+    jest.clearAllMocks();
+    const react = jest.requireActual<typeof import("react")>("react");
+    const state: unknown[] = [];
+    let index = 0;
+    let loaded = false;
+    const spies = [
+      jest.spyOn(react, "useState").mockImplementation((initial?: unknown) => {
+        const slot = index++;
+        if (!(slot in state)) {
+          // The first state with no initial value is the loaded series.
+          state[slot] = initial === undefined && !loaded ? template : initial;
+          loaded ||= initial === undefined;
+        }
+        return [state[slot], (next: unknown) => {
+          state[slot] = typeof next === "function" ? next(state[slot]) : next;
+        }];
+      }),
+      jest.spyOn(react, "useEffect").mockImplementation(() => {}),
+      jest.spyOn(react, "useRef").mockImplementation((initial?: unknown) => ({ current: initial })),
+      jest.spyOn(react, "useCallback").mockImplementation((callback) => callback),
+    ];
+    const find = (node: unknown): ReactElement<ComponentProps<typeof RecurringHubRecurrence>> | undefined => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean);
+      if (!isValidElement<{ children?: unknown }>(node)) return undefined;
+      return node.type === RecurringHubRecurrence
+        ? node as ReactElement<ComponentProps<typeof RecurringHubRecurrence>>
+        : find(node.props.children);
+    };
+    const findStatus = (node: unknown): ReactElement<{ children?: unknown }> | undefined => {
+      if (Array.isArray(node)) return node.map(findStatus).find(Boolean);
+      if (!isValidElement<{ children?: unknown; role?: string }>(node)) return undefined;
+      return node.props.role === "status" ? node : findStatus(node.props.children);
+    };
+    const render = () => {
+      index = 0;
+      return OrganiserRecurringHubV2Page();
+    };
+    return {
+      schedule: () => find(render())!,
+      status: () => findStatus(render())!,
+      restore: () => spies.forEach((spy) => spy.mockRestore()),
+    };
+  }
+
+  it.each(["save", "create"])("keeps the month the organiser is on after a %s", async (write) => {
+    const page = mountPage();
+    try {
+      const updated = { ...schedule, version: 2 };
+      const response = { recurrenceTemplateId, version: 2, schedule: updated };
+      jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce(response);
+      jest.mocked(createRecurrenceSession).mockResolvedValueOnce(response);
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: updated });
+      page.schedule().props.onMonthChange("2027-03");
+      const before = page.schedule();
+
+      if (write === "save") await before.props.onSave(1, {});
+      else await before.props.onCreateSession(1, "2027-03-08");
+
+      const after = page.schedule();
+      expect(after.key).not.toBe(before.key);
+      expect(after.props.month).toBe("2027-03");
+    } finally {
+      page.restore();
+    }
+  });
+
+  it("says that a session was created until the next edit or write", async () => {
+    const page = mountPage();
+    try {
+      const updated = { ...schedule, version: 2 };
+      const response = { recurrenceTemplateId, version: 2, schedule: updated };
+      // The month test leaves one unused response in each queue.
+      jest.mocked(createRecurrenceSession).mockReset().mockResolvedValueOnce(response);
+      jest.mocked(updateRecurrenceTemplate).mockReset().mockRejectedValueOnce(new Error("offline"));
+      jest.mocked(getRecurrenceTemplate).mockReset().mockResolvedValueOnce({ ...template, schedule: updated });
+      const message = () => page.status().props.children;
+      const create = () => page.schedule().props.onCreateSession(1, "2027-01-08");
+
+      expect(message()).toBeUndefined();
+      await create();
+      expect(message()).toBe("Session created for Friday 8 January 2027.");
+      expect(page.schedule().props.focusDate).toBe("2027-01-08");
+
+      page.schedule().props.onDateFocused();
+      expect(page.schedule().props.focusDate).toBeUndefined();
+      expect(message()).toBe("Session created for Friday 8 January 2027.");
+
+      page.schedule().props.onUnsavedChange(true);
+      expect(message()).toBeUndefined();
+
+      jest.mocked(createRecurrenceSession).mockResolvedValueOnce({ ...response, version: 3 });
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: { ...updated, version: 3 } });
+      await page.schedule().props.onCreateSession(2, "2027-01-08");
+      expect(message()).toBeDefined();
+      await expect(page.schedule().props.onSave(3, {})).rejects.toThrow("offline");
+      expect(message()).toBeUndefined();
+    } finally {
+      page.restore();
+    }
+  });
+
   it("keeps the schedule draft mounted on other tabs", () => {
     const { markup } = renderSeries();
     expect(RecurringHubRecurrence).toHaveBeenCalled();
     expect(markup).toContain('<div hidden="">');
+  });
+
+  it("renders a refusal banner that can take focus", () => {
+    expect(renderSeries(refreshMessage).markup).toContain('<div tabindex="-1" role="alert"');
   });
 
   it.each([false, true])("holds other edits while the schedule has unsaved edits: %s", (unsaved) => {
