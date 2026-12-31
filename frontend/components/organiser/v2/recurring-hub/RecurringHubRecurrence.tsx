@@ -23,7 +23,6 @@ import {
   dateKeyInTimeZone,
   generatePatternDates,
   MAX_SCHEDULED_DATES,
-  replaceScheduledDatesFromPattern,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTicketTypesUtils";
@@ -32,7 +31,8 @@ import { useRouter } from "next/navigation";
 import { FocusEvent, FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
+import { buildSeriesDateEntries, datesAfterPatternUpdate, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, savedPatternDates, scheduledDateNote, SeriesDateEntry, SeriesSession, sessionStartsAt } from "./seriesSchedule";
+import { ignoreSecondClick, showMessage } from "./viewHelpers";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -45,18 +45,31 @@ function isDateKey(value: string) {
   }
 }
 
-function removedDatesNotice(dates: string[]) {
+function listDates(dates: string[]) {
   const shown = dates.slice(0, 3).map((date) => formatSeriesDate(date, "long")).join(", ");
-  if (dates.length === 1) return `"Update dates" removed ${shown}. Add it again if you need it.`;
-  const more = dates.length > 3 ? ` and ${dates.length - 3} more` : "";
-  return `"Update dates" removed ${dates.length} dates: ${shown}${more}. Add them again if you need them.`;
+  return dates.length > 3 ? `${shown} and ${dates.length - 3} more` : shown;
 }
+
+function removedDatesNotice(dates: string[]) {
+  if (dates.length === 1) return `"Update dates" removed ${listDates(dates)}. Add it again if you need it.`;
+  return `"Update dates" removed ${dates.length} dates: ${listDates(dates)}. Add them again if you need them.`;
+}
+
+function keptDatesNotice(dates: string[]) {
+  if (dates.length === 1) return `Your extra date stays in the series: ${listDates(dates)}. Use "Cancel date" to remove it.`;
+  return `Your ${dates.length} extra dates stay in the series: ${listDates(dates)}. Use "Cancel date" to remove one.`;
+}
+
+function leftOutDatesNotice(dates: string[]) {
+  if (dates.length === 1) return `${listDates(dates)} stays out of the series, because it was removed before. Use "Add date" to add it.`;
+  return `${dates.length} dates stay out of the series, because they were removed before: ${listDates(dates)}. Use "Add date" to add one.`;
+}
+
+// The other refusals of a save are written for developers.
+const READABLE_REFUSAL = /reserv|scheduled dates above|Cannot schedule a past date/i;
 
 // Review and back remove the focused button. A stable function runs only when a view mounts.
 const focusView = (view: HTMLDivElement | null) => view?.focus();
-
-// On a phone, a new message can be below the screen or behind the unsaved bar.
-const showMessage = (message: HTMLSpanElement | null) => message?.scrollIntoView({ block: "nearest" });
 
 type Props = {
   template: RecurrenceTemplate & { schedule: NonNullable<RecurrenceTemplate["schedule"]> };
@@ -101,6 +114,15 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [chosenDates, setChosenDates] = useState<string[]>([]);
   const [leaveHref, setLeaveHref] = useState<string>();
   const router = useRouter();
+  const [handleRepeatClick] = useState(ignoreSecondClick);
+  // The text in the "Change date" field of a row.
+  const [typedMoveDate, setTypedMoveDate] = useState("");
+  const [handleMoveDateTyped] = useState(() => (value: string) => {
+    setTypedMoveDate(value);
+    setError("");
+  });
+  // A new calendar closes an open field.
+  const [discardCount, setDiscardCount] = useState(0);
   const locked = readOnly || saving;
   const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
@@ -125,7 +147,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const appliedFields = draft.lastPattern ?? initialPattern;
   const patternEdited = pattern.frequency !== appliedFields.frequency ||
     pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;
-  const unsaved = dirty || patternEdited;
+  const unsaved = dirty || patternEdited || newDate !== "" || typedMoveDate !== "";
   useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
 
   useEffect(() => {
@@ -172,6 +194,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setAppliedPattern(undefined);
     setGenerationOverride(undefined);
     setNewDate("");
+    setTypedMoveDate("");
+    setDiscardCount((count) => count + 1);
     setAddNote(undefined);
     setError("");
     setPreview(false);
@@ -190,18 +214,23 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         return;
       }
       const dates = generatePatternDates(pattern, { fromDate: today });
-      const eligibleDates = dates.filter((date) => {
-        if (schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) return true;
-        return !removedDates.includes(date) && canSchedule(date);
+      const { dates: nextDates, kept, leftOut, lost } = datesAfterPatternUpdate({
+        saved: schedule.dates,
+        draft: draft.dates,
+        patternDates: dates,
+        // The saved pattern, not one that this draft applied before.
+        previousDates: savedPatternDates(schedule.lastPattern, today),
+        chosen: chosenDates,
+        removed: removedDates,
+        canSchedule,
+        today,
       });
-      const nextDates = replaceScheduledDatesFromPattern(draft.dates, eligibleDates, today);
-      const lost = scheduledDates
-        .filter((date) => chosenDates.includes(date) && nextDates[date]?.status !== RecurrenceDateStatus.SCHEDULED)
-        .sort();
       setDraft({ ...draft, lastPattern: pattern, dates: nextDates });
       setAppliedPattern({ dates, startTime: draft.startTime });
       if (lost.length) announce(removedDatesNotice(lost), true);
-      else setAddNote(undefined);
+      else if (kept.length || leftOut.length) {
+        announce([kept.length && keptDatesNotice(kept), leftOut.length && leftOutDatesNotice(leftOut)].filter(Boolean).join(" "));
+      } else setAddNote(undefined);
       if (dates[0]) setMonth(dates[0].slice(0, 7));
       setError("");
     } catch {
@@ -214,12 +243,15 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   }
 
   function changeDate(date: string, status: RecurrenceDateStatus) {
-    if (status === RecurrenceDateStatus.SCHEDULED && schedule.dates[date]?.status !== status) {
+    // A saved date that "Update dates" removed and the organiser adds again is a hand change too.
+    if (status === RecurrenceDateStatus.SCHEDULED && (!draft.dates[date] || schedule.dates[date]?.status !== status)) {
       setChosenDates((current) => [...current, date]);
     }
-    // A new date leaves the draft when removed, so the next pattern must be told to skip it.
     if (status === RecurrenceDateStatus.CANCELLED && !schedule.dates[date]) {
-      setRemovedDates((current) => [...current, date]);
+      setChosenDates((current) => current.filter((value) => value !== date));
+      // A new pattern date leaves the draft when removed, so the next pattern must be told to skip it. A date that
+      // was only added by hand leaves no mark.
+      if (appliedPattern?.dates.includes(date)) setRemovedDates((current) => [...current, date]);
     }
     setDraft((current) => {
       const dates = { ...current.dates };
@@ -234,7 +266,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setError("");
   }
 
-  function addDateRefusal(date: string) {
+  // A moved date leaves one day and takes another, so the limit does not apply to it.
+  function addDateRefusal(date: string, moving = false) {
     if (!isDateKey(date)) return "Choose a valid date.";
     const current = draft.dates[date];
     if (current && current.status !== RecurrenceDateStatus.CANCELLED) return "That date is already in the series.";
@@ -247,12 +280,33 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
     if (!canSchedule(date)) return "The session time on that date has passed.";
     const startMs = sessionStartInstant(date, draft.startTime, draft.timeZone).getTime();
-    if (Object.values(draft.dates).some(({ eventId }) => eventId && sessionStarts.get(eventId)?.getTime() === startMs)) {
+    if (sessionStartsAt(draft.dates, sessionStarts, startMs)) {
       return "A moved session already starts at that time.";
     }
-    if (countScheduledDates(draft.dates) >= MAX_SCHEDULED_DATES) {
+    if (!moving && countScheduledDates(draft.dates) >= MAX_SCHEDULED_DATES) {
       return `A series cannot have more than ${MAX_SCHEDULED_DATES} scheduled dates.`;
     }
+  }
+
+  function scheduleDate(date: string) {
+    changeDate(date, RecurrenceDateStatus.SCHEDULED);
+    // The organiser wants this date again, so the next pattern must not skip it.
+    setRemovedDates((current) => current.filter((removed) => removed !== date));
+    setMonth(date.slice(0, 7));
+  }
+
+  // Returns the reason when the date cannot change.
+  function moveDate(from: string, to: string) {
+    setError("");
+    const refusal = addDateRefusal(to, true);
+    if (refusal) return refusal;
+    changeDate(from, RecurrenceDateStatus.CANCELLED);
+    scheduleDate(to);
+    // A move back to a saved date can leave nothing to save for these two days.
+    const backToSaved = schedule.dates[from]?.status !== RecurrenceDateStatus.SCHEDULED &&
+      schedule.dates[to]?.status === RecurrenceDateStatus.SCHEDULED;
+    announce(`Changed the date from ${formatSeriesDate(from, "long")} to ${formatSeriesDate(to, "long")}.` +
+      (backToSaved ? "" : " It is not saved yet."));
   }
 
   function addDate(event: FormEvent) {
@@ -266,10 +320,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     }
     const longDate = formatSeriesDate(newDate, "long");
     const savedStatus = schedule.dates[newDate]?.status;
-    changeDate(newDate, RecurrenceDateStatus.SCHEDULED);
-    // The organiser wants this date again, so the next pattern must not skip it.
-    setRemovedDates((current) => current.filter((date) => date !== newDate));
-    setMonth(newDate.slice(0, 7));
+    scheduleDate(newDate);
     setNewDate("");
     announce(savedStatus === RecurrenceDateStatus.SCHEDULED
       ? `${longDate} is back in the series.`
@@ -300,11 +351,20 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       setPreview(false);
     } catch (error) {
       if (error instanceof ConflictError) return;
+      if (error instanceof ValidationError && READABLE_REFUSAL.test(error.message)) {
+        setError(error.message);
+        return;
+      }
+      const refused = error instanceof ValidationError || error instanceof AuthorizationError ||
+        error instanceof NotFoundError;
       const reserved = (draft.reservedSlots ?? []).reduce((total, slot) => total + slot.slots, 0);
+      // Without a refusal from the server, the changes can be saved.
       setError(
-        reserved > capacity
-          ? "Check the ticket types and available quantities, or reduce the reserved spots."
-          : "Could not save the schedule. Try again."
+        !refused
+          ? 'Could not confirm the save. Select "Save schedule" again. It cannot save twice.'
+          : reserved > capacity
+            ? "Check the ticket types and available quantities, or reduce the reserved spots."
+            : "Could not save the schedule. Try again."
       );
     } finally {
       setSaving(false);
@@ -356,6 +416,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     const startMs = sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime();
     const notices = [
       startMs <= now.getTime() ? "It has already started." : "",
+      sessionStartsAt(schedule.dates, sessionStarts, startMs)
+        ? "Another session of this series already starts at that time."
+        : "",
       bookingNotice(startMs),
       "If you delete it later, this date cannot be used again.",
     ];
@@ -397,6 +460,14 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   function review() {
     if (patternEdited) {
       setError('Select "Update dates" or "Reset pattern" before you review.');
+      return;
+    }
+    if (newDate) {
+      setError('Select "Add date", or clear the date.');
+      return;
+    }
+    if (typedMoveDate) {
+      setError('Select "Change date", or clear the date.');
       return;
     }
     if (appliedPattern && appliedPattern.startTime !== draft.startTime) {
@@ -445,6 +516,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         </div>
       ) : (
         <div key="edit" ref={focusView} tabIndex={-1} role="group" aria-label="Schedule" onFocus={keepAboveBar}
+          onClickCapture={handleRepeatClick}
           className={`space-y-6 outline-none ${showBar ? "[&_:is(a,button,input,select,textarea)]:scroll-mb-48" : ""}`}>
           <form onSubmit={applyPattern} data-tour="series-pattern">
             <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-3">
@@ -496,6 +568,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             </label>
           </fieldset>
           <SeriesScheduleCalendar
+            key={discardCount}
             schedule={draft}
             sessions={sessions}
             month={month}
@@ -514,14 +587,18 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             onToday={() => setMonth(today.slice(0, 7))}
             onCancelDate={(date) => changeDate(date, RecurrenceDateStatus.CANCELLED)}
             onUndoCancelDate={(date) => changeDate(date, RecurrenceDateStatus.SCHEDULED)}
+            onMoveDate={moveDate}
+            latestMoveDate={latestNewDate}
+            onMoveDateTyped={handleMoveDateTyped}
           >
-            <form noValidate onSubmit={addDate}>
+            <form noValidate onSubmit={addDate} data-shifts-rows>
               <fieldset disabled={disabled} className="flex items-end gap-2">
                 <label className="min-w-0 flex-1 text-sm sm:max-w-56">Extra session date
                   <input type="date" min={today} max={latestNewDate} value={newDate} className={fieldClass}
                     onChange={(event) => {
                       setNewDate(event.target.value);
                       setAddNote(undefined);
+                      setError("");
                     }} />
                 </label>
                 <EventHubGhostButton type="submit">Add date</EventHubGhostButton>
@@ -543,7 +620,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             />
           </fieldset>
           {/* In the flow while the walkthrough marks the button, so that its step card does not cover it. */}
-          <div data-unsaved-bar={showBar || undefined} className={`flex flex-wrap items-center justify-end gap-2 ${showBar
+          <div data-unsaved-bar={showBar || undefined} data-shifts-rows className={`flex flex-wrap items-center justify-end gap-2 ${showBar
             ? "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 rounded-xl border border-border bg-background p-3 has-[[data-tour].outline]:static"
             : ""}`}>
             {showBar && (

@@ -302,7 +302,7 @@ export default function OrganiserRecurringHubV2Page() {
           <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
             Save or discard your schedule changes first.{" "}
             <button type="button" className="underline" onClick={() => handleSectionChange("Recurrence")}>
-              Open schedule
+              Open Recurrence
             </button>
           </div>
         )}
@@ -351,6 +351,7 @@ export default function OrganiserRecurringHubV2Page() {
             schedule={schedule}
             sessions={sessions}
             sessionDurationMs={template.eventData.endDate.toMillis() - template.eventData.startDate.toMillis()}
+            onOpenRecurrence={() => handleSectionChange("Recurrence")}
           />
         )}
 

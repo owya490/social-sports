@@ -475,6 +475,7 @@ describe("RecurringHubSettings booking control", () => {
     const checkout = settingTile.mock.calls.find(([setting]) => setting.title === (eventPrice === 0 ? "Accept bookings" : "Accept payments"))![0];
 
     expect(tile.disabled).toBe(false);
+    expect(tile.onLabel).toBe("Not paused");
     expect(checkout.disabled).toBe(true);
     expect(checkout.title).toBe(eventPrice === 0 ? "Accept bookings" : "Accept payments");
   });

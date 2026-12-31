@@ -1,11 +1,13 @@
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
-import { ComponentProps } from "react";
+import { Children, ComponentProps, isValidElement, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RecurringHubPastEvents } from "./RecurringHubPastEvents";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import { SeriesReadOnlyNotice } from "./SeriesReadOnlyNotice";
+import { SeriesRescheduleForm } from "./SeriesRescheduleForm";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+import { ignoreSecondClick } from "./viewHelpers";
 
 jest.mock("./SeriesDateActionButton", () => {
   const actual = jest.requireActual("./SeriesDateActionButton");
@@ -43,6 +45,7 @@ describe("RecurringHubPastEvents", () => {
         schedule={schedule}
         sessions={[{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }]}
         sessionDurationMs={60 * 60 * 1000}
+        onOpenRecurrence={jest.fn()}
       />
     );
     jest.useRealTimers();
@@ -196,6 +199,90 @@ describe("SeriesScheduleCalendar", () => {
     expect(actionButton).not.toHaveBeenCalled();
   });
 
+  it("offers a date change for Scheduled dates only, and not when read only", () => {
+    const onMoveDate = jest.fn();
+    renderToStaticMarkup(<SeriesScheduleCalendar {...props} onMoveDate={onMoveDate} />);
+    const reschedule = () => buttons().filter(({ label }) => label === "Change date").map(({ ariaLabel }) => ariaLabel);
+
+    expect(reschedule()).toEqual(["Change date for Monday 8 March 2027", "Change date for Monday 29 March 2027"]);
+
+    jest.clearAllMocks();
+    renderToStaticMarkup(<SeriesScheduleCalendar {...props} onMoveDate={onMoveDate} readOnly />);
+    expect(actionButton).not.toHaveBeenCalled();
+  });
+
+  type Row = {
+    open: boolean;
+    focusButton: boolean;
+    onOpen: () => void;
+    onKeep: () => void;
+    onMove: (newDate: string) => string | undefined;
+  };
+
+  function findRows(node: ReactNode): Row[] {
+    return Children.toArray(node).flatMap((child) => {
+      if (!isValidElement(child)) return [];
+      const element = child as ReactElement<{ children?: ReactNode; reschedule?: Row }>;
+      return [...(element.props.reschedule ? [element.props.reschedule] : []), ...findRows(element.props.children)];
+    });
+  }
+
+  it("keeps the new date field open after a refusal, and then says where focus goes", () => {
+    const react = jest.requireActual<typeof import("react")>("react");
+    const state: unknown[] = [];
+    let index = 0;
+    jest.spyOn(react, "useState").mockImplementation(() => {
+      const slot = index++;
+      return [state[slot], (next: unknown) => void (state[slot] = next)];
+    });
+    jest.spyOn(react, "useCallback").mockImplementation((callback) => callback);
+    const onMoveDate = jest.fn().mockReturnValueOnce("That date is in the past.");
+    const row = () => {
+      index = 0;
+      return findRows(SeriesScheduleCalendar({ ...props, onMoveDate }))[0];
+    };
+
+    row().onOpen();
+    expect(row().open).toBe(true);
+    expect(row().onMove("2027-03-01")).toBe("That date is in the past.");
+    expect(row().open).toBe(true);
+    row().onKeep();
+    expect(row()).toMatchObject({ open: false, focusButton: true });
+
+    row().onOpen();
+    expect(row().onMove("2027-03-29")).toBeUndefined();
+    expect(onMoveDate).toHaveBeenLastCalledWith("2027-03-08", "2027-03-29");
+    expect(row().open).toBe(false);
+    // The second row is the new date.
+    index = 0;
+    expect(findRows(SeriesScheduleCalendar({ ...props, onMoveDate }))[1].focusButton).toBe(true);
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ["the month changes", { month: "2027-04" }],
+    ["the date leaves the draft", { schedule: { ...schedule, dates: { "2027-03-29": scheduled } } }],
+  ])("closes the new date field when %s", (_case, change) => {
+    const react = jest.requireActual<typeof import("react")>("react");
+    const state: unknown[] = [];
+    let index = 0;
+    jest.spyOn(react, "useState").mockImplementation(() => {
+      const slot = index++;
+      return [state[slot], (next: unknown) => void (state[slot] = next)];
+    });
+    jest.spyOn(react, "useCallback").mockImplementation((callback) => callback);
+    const render = (changed: Partial<typeof props> = {}) => {
+      index = 0;
+      return findRows(SeriesScheduleCalendar({ ...props, onMoveDate: jest.fn(), ...changed }));
+    };
+
+    render()[0].onOpen();
+    render(change);
+
+    expect(render()[0].open).toBe(false);
+    jest.restoreAllMocks();
+  });
+
   it("can restore a session in progress", () => {
     renderToStaticMarkup(
       <SeriesScheduleCalendar
@@ -223,5 +310,81 @@ describe("SeriesReadOnlyNotice", () => {
     expect(markup).toContain("Refresh the page in a few minutes. If you still see this message, contact support.");
     SeriesReadOnlyNotice({ onRefresh }).props.children[2].props.onClick();
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SeriesRescheduleForm", () => {
+  it("labels the field and the buttons for the date", () => {
+    const markup = renderToStaticMarkup(
+      <SeriesRescheduleForm date="2027-03-08" min="2027-03-03" disabled={false} onMove={jest.fn()} onKeep={jest.fn()} />
+    );
+
+    expect(markup).toContain('aria-label="Change date for Monday 8 March 2027"');
+    expect(markup).toContain('aria-label="New date for Monday 8 March 2027"');
+    expect(markup).toContain(">Change date</button>");
+    expect(markup).toContain(">Keep date</button>");
+  });
+
+  it("tells the page what the field holds, and that it is empty when it closes", () => {
+    const react = jest.requireActual<typeof import("react")>("react");
+    jest.spyOn(react, "useState").mockImplementation(() => ["", jest.fn()]);
+    let cleanup: unknown;
+    jest.spyOn(react, "useEffect").mockImplementation((effect) => void (cleanup = effect()));
+    const onTyped = jest.fn();
+    const form = SeriesRescheduleForm({
+      date: "2027-03-08", min: "2027-03-03", disabled: false, onTyped, onMove: jest.fn(), onKeep: jest.fn(),
+    });
+    jest.restoreAllMocks();
+    const find = (node: ReactNode): ((event: unknown) => void) | undefined => Children.toArray(node).map((child) => {
+      if (!isValidElement(child)) return undefined;
+      const element = child as ReactElement<{ children?: ReactNode; type?: string; onChange?: (event: unknown) => void }>;
+      return element.props.type === "date" ? element.props.onChange : find(element.props.children);
+    }).find(Boolean);
+
+    find(form)!({ target: { value: "2027-03-09" } });
+    expect(onTyped).toHaveBeenLastCalledWith("2027-03-09");
+    (cleanup as () => void)();
+    expect(onTyped).toHaveBeenLastCalledWith("");
+  });
+});
+
+describe("ignoreSecondClick", () => {
+  function click(handle: ReturnType<typeof ignoreSecondClick>, at: {
+    time: number; x?: number; y?: number; detail?: number; onRowButton?: boolean;
+  }) {
+    const { time, x = 10, y = 10, detail = 1, onRowButton = true } = at;
+    const preventDefault = jest.fn();
+    handle({
+      detail, clientX: x, clientY: y, timeStamp: time, preventDefault, stopPropagation: jest.fn(),
+      target: { closest: () => (onRowButton ? {} : null) },
+    } as never);
+    return preventDefault.mock.calls.length > 0;
+  }
+
+  it("ignores a second click or tap at the same place, also after a triple", () => {
+    const handle = ignoreSecondClick();
+
+    expect(click(handle, { time: 0 })).toBe(false);
+    expect(click(handle, { time: 80, x: 14, detail: 2 })).toBe(true);
+    expect(click(handle, { time: 160 })).toBe(true);
+    expect(click(handle, { time: 600 })).toBe(false);
+  });
+
+  it.each([
+    ["another button", { time: 80, y: 80 }],
+    ["a later click", { time: 500 }],
+    ["a keyboard click", { time: 80, detail: 0 }],
+  ])("keeps %s", (_case, second) => {
+    const handle = ignoreSecondClick();
+    click(handle, { time: 0 });
+
+    expect(click(handle, second)).toBe(false);
+  });
+
+  it("keeps repeated clicks outside the date rows, such as Next month", () => {
+    const handle = ignoreSecondClick();
+    click(handle, { time: 0, onRowButton: false });
+
+    expect(click(handle, { time: 80, onRowButton: false })).toBe(false);
   });
 });
