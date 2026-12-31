@@ -660,6 +660,25 @@ describe("RecurringHubRecurrence draft", () => {
     expect(Object.keys(calendar().schedule.dates).sort()).toEqual(["2099-03-06", "2099-03-13", "2099-03-20"]);
   });
 
+  it("ignores the second click of a double on Review changes, which can be on Save schedule", () => {
+    const { render, add } = addable({ template: withDates({ "2099-03-06": date(SCHEDULED) }) });
+    add("2099-03-07");
+    const click = (label: string, timeStamp: number) => {
+      const view = findAll(render(), "div").find((div) => div.props["aria-label"] === label)!;
+      const preventDefault = jest.fn();
+      view.props.onClickCapture({
+        detail: 1, clientX: 10, clientY: 10, timeStamp, preventDefault, stopPropagation: jest.fn(),
+        target: { closest: () => ({}) },
+      });
+      return preventDefault.mock.calls.length > 0;
+    };
+
+    expect(click("Schedule", 0)).toBe(false);
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    expect(click("Review changes", 80)).toBe(true);
+    expect(click("Review changes", 600)).toBe(false);
+  });
+
   it("does not lose a typed date that was not added", () => {
     const { render, field } = addable({ template: withDates({ "2099-03-06": date(SCHEDULED) }) });
     findAll(render(), "input").filter((input) => input.props.type === "date")[2]
