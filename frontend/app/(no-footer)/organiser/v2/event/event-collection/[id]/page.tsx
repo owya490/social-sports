@@ -27,6 +27,7 @@ import {
   removeRecurringTemplateFromCollection,
   updateEventCollection,
   updateEventCollectionAccessModifier,
+  updateEventCollectionMembership,
 } from "@/services/src/eventCollections/eventCollectionsService";
 import { getEventById } from "@/services/src/events/eventsService";
 import { getOrganiserEvents } from "@/services/src/organiser/organiserEventsService";
@@ -62,6 +63,7 @@ export default function OrganiserCollectionHubV2Page() {
   const [allOrganiserTemplates, setAllOrganiserTemplates] = useState<RecurrenceTemplate[]>([]);
   const [selectedEventIds, setSelectedEventIds] = useState<Set<EventId>>(new Set());
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<Set<RecurrenceTemplateId>>(new Set());
+  const [openedCollection, setOpenedCollection] = useState<EventCollection>(EMPTY_EVENT_COLLECTION);
 
   const [privacyUpdating, setPrivacyUpdating] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -138,6 +140,7 @@ export default function OrganiserCollectionHubV2Page() {
 
   const handleOpenAdd = async (filter: "events" | "recurring") => {
     setAddFilter(filter);
+    setOpenedCollection(collection);
     setSelectedEventIds(new Set(collection.eventIds));
     setSelectedTemplateIds(new Set(collection.recurringEventTemplateIds));
     setAddOpen(true);
@@ -163,7 +166,7 @@ export default function OrganiserCollectionHubV2Page() {
   const handleSaveMembership = async (eventIds: EventId[], templateIds: RecurrenceTemplateId[]) => {
     setSavingAdd(true);
     try {
-      await updateEventCollection(collectionId, collection.isPrivate, {
+      await updateEventCollectionMembership(collectionId, collection.isPrivate, openedCollection, {
         eventIds,
         recurringEventTemplateIds: templateIds,
       });

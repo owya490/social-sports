@@ -423,8 +423,9 @@ export function updateEventTicketType(
   const change = next
     ? {
         action: current ? "UPDATE" : "ADD",
-        name: next.name,
-        price: next.price,
+        // An unchanged value from an old tab must not replace a newer stored value.
+        name: next.name === current?.name ? undefined : next.name,
+        price: next.price === current?.price ? undefined : next.price,
         capacity: next.capacity === current?.capacity ? undefined : next.capacity,
       }
     : { action: "DELETE" };
