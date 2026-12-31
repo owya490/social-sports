@@ -13,7 +13,7 @@ from lib.constants import SYDNEY_TIMEZONE, db
 from lib.emails.constants import LOOPS_API_KEY, LOOPS_DELETE_EVENT_ORGANISER_TEMPLATE_ID, LOOPS_DELETE_EVENT_ATTENDEE_TEMPLATE_ID
 from lib.logging import Logger
 from lib.utils.priceUtils import centsToDollars
-from lib.emails.commons import get_user_data_public
+from lib.emails.commons import get_user_data_public, is_invalid_recipient_response
 import traceback
 
 @dataclass
@@ -229,7 +229,11 @@ def send_email_on_delete_event_v2(req: https_fn.CallableRequest):
         logger.info(f"Loops API response body: {response.text}")
         
         if response.status_code != 200:
-            logger.error(f"Failed to send organizer email. Status: {response.status_code}, Body: {response.text}")
+            log_message = f"Failed to send organizer email. Status: {response.status_code}, Body: {response.text}"
+            if is_invalid_recipient_response(response):
+                logger.warning(log_message)
+            else:
+                logger.error(log_message)
         else:
             logger.info(f"Organizer email sent successfully to {organiser_email}")
             
@@ -259,6 +263,11 @@ def send_email_on_delete_event_v2(req: https_fn.CallableRequest):
                 if 200 <= response.status_code < 300:
                     logger.info(f"Attendee email sent to {purchaser_email} for event: {event_name}")
                     break  # Exit the retry loop on success
+                elif is_invalid_recipient_response(response):
+                    logger.warning(
+                        f"Skipping attendee email to invalid address {purchaser_email} for eventId={request_data.eventId}. Response: {response.text}"
+                    )
+                    break
                 else:
                     logger.error(f"Attempt {attempt}: Failed to send email to {purchaser_email}. Response: {response.text}")
 

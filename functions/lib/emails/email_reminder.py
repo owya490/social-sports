@@ -14,6 +14,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 from lib.auth import *
 from lib.constants import *
 from lib.constants import ACTIVE_PRIVATE, ACTIVE_PUBLIC, EVENT_METADATA, SYDNEY_TIMEZONE
+from lib.emails.commons import is_invalid_recipient_response
 from lib.emails.constants import LOOPS_API_KEY, LOOPS_EMAIL_REMINDER_TEMPLATE_ID
 from lib.logging import Logger
 
@@ -203,20 +204,7 @@ def send_email_with_loop(
 
     if response.status_code != 200:
         log_message = f"Failed to send event reminder for eventId={event_id}, body={response.text}"
-        try:
-            response_body = response.json()
-        except requests.exceptions.JSONDecodeError:
-            response_body = {}
-
-        response_error = (
-            response_body.get("error", {}) if isinstance(response_body, dict) else {}
-        )
-
-        if (
-            response.status_code == 400
-            and isinstance(response_error, dict)
-            and response_error.get("path") == "email"
-        ):
+        if is_invalid_recipient_response(response):
             logger.warning(log_message)
         else:
             logger.error(log_message)
