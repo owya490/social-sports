@@ -38,8 +38,8 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
   return (
     <>
       <p className="text-sm text-foreground-muted font-sans mb-4 leading-relaxed">
-        Choose how often this event repeats. Each session, including the first, opens for booking the chosen number of days
-        before its date.
+        Choose how often this event repeats. Each session, including the first, is created the chosen number of days before its
+        date.
       </p>
       <RecurringEventsForm
         startDate={startDate}

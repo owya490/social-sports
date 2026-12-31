@@ -223,8 +223,8 @@ describe("Recurring series saves", () => {
   });
 
   it.each([
-    ["The series changed. Refresh the page and try again", "This series changed since you opened it. Refresh the page."],
-    ["The series is held. Contact support", "You cannot change this series. Contact support."],
+    ["The series changed. Refresh the page and try again", "This series changed after you opened it, so this change was refused. Refresh the page to see what is saved."],
+    ["The series is held. Contact support", "This change was refused. You cannot change this series. Contact support."],
   ])("blocks edits after the conflict %p", async (serverMessage, shown) => {
     const { eventId, updateData, setState } = renderSeries();
     jest.mocked(updateRecurrenceTemplate).mockRejectedValueOnce(new ConflictError(serverMessage));
@@ -320,7 +320,7 @@ describe("Recurring series saves", () => {
     }
   });
 
-  it("says that a session was created until the next edit or write", async () => {
+  it("says what was written until the next edit or write", async () => {
     const page = mountPage();
     try {
       const updated = { ...schedule, version: 2 };
@@ -350,6 +350,11 @@ describe("Recurring series saves", () => {
       expect(message()).toBeDefined();
       await expect(page.schedule().props.onSave(3, {})).rejects.toThrow("offline");
       expect(message()).toBeUndefined();
+
+      jest.mocked(updateRecurrenceTemplate).mockResolvedValueOnce({ ...response, version: 4 });
+      jest.mocked(getRecurrenceTemplate).mockResolvedValueOnce({ ...template, schedule: { ...updated, version: 4 } });
+      await page.schedule().props.onSave(3, {});
+      expect(message()).toBe("Schedule saved.");
     } finally {
       page.restore();
     }
@@ -415,7 +420,7 @@ describe("RecurringHubSettings booking control", () => {
 
   function renderBookingTile(overrides: Partial<typeof props> = {}) {
     renderToStaticMarkup(<RecurringHubSettings {...props} {...overrides} />);
-    return settingTile.mock.calls.find(([tile]) => tile.title === "Bookings on new events")![0];
+    return settingTile.mock.calls.find(([tile]) => tile.title === "Bookings on new sessions")![0];
   }
 
   it("does not show editable defaults before the template loads", () => {
@@ -454,7 +459,7 @@ describe("RecurringHubSettings booking control", () => {
   });
 
   it("restores the setting and skips the generic retry on a version conflict", async () => {
-    updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed since you opened it. Refresh the page."));
+    updateTemplate.mockRejectedValueOnce(new ConflictError("This series changed after you opened it, so this change was refused. Refresh the page to see what is saved."));
     renderBookingTile().onChange(false);
     const [operation] = mockRun.mock.calls[0];
 
@@ -476,7 +481,7 @@ describe("RecurringHubSettings booking control", () => {
 
   it("explains the inactive-series lock and offers schedule recovery", () => {
     const markup = renderToStaticMarkup(<RecurringHubSettings {...props} seriesStatus="inactive" />);
-    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new events")![0];
+    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new sessions")![0];
 
     expect(tile.locked).toBe(true);
     expect(markup).toContain("Locked");
@@ -492,12 +497,12 @@ describe("RecurringHubSettings booking control", () => {
     const activeMarkup = renderToStaticMarkup(<RecurringHubSettings {...props} />);
     expect(activeMarkup).not.toContain("Extend schedule");
     expect(activeMarkup).not.toContain("Locked");
-    expect(activeMarkup).toContain("Pausing bookings does not stop event creation.");
+    expect(activeMarkup).toContain("Pausing bookings does not stop session creation.");
   });
 
   it("locks bookings with reload recovery when the series status cannot be confirmed", () => {
     const markup = renderToStaticMarkup(<RecurringHubSettings {...props} seriesStatus="unavailable" />);
-    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new events")![0];
+    const tile = settingTile.mock.calls.find(([setting]) => setting.title === "Bookings on new sessions")![0];
 
     expect(tile.locked).toBe(true);
     expect(markup).toContain("Status unavailable.");

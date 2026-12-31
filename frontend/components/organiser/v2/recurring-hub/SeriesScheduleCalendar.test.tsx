@@ -37,9 +37,17 @@ const schedule: RecurrenceSchedule = {
 
 describe("RecurringHubPastEvents", () => {
   it("lists created and cancelled dates and links only to created sessions", () => {
-    const markup = renderToStaticMarkup(<RecurringHubPastEvents schedule={schedule} />);
+    jest.useFakeTimers({ now: new Date("2027-03-02T23:00:00Z") });
+    const markup = renderToStaticMarkup(
+      <RecurringHubPastEvents
+        schedule={schedule}
+        sessions={[{ eventId: "event-1" as EventId, name: "Social badminton", start: new Date("2027-03-02T08:30:00Z") }]}
+        sessionDurationMs={60 * 60 * 1000}
+      />
+    );
+    jest.useRealTimers();
 
-    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1"[^>]*>/g)!;
+    const sessionLinks = markup.match(/<a [^>]*href="[^"]*\/event\/event-1(\?series=1)?"[^>]*>/g)!;
     expect(sessionLinks).toHaveLength(2);
     expect(sessionLinks.every((link) => link.includes('target="_blank"'))).toBe(true);
     expect(markup).toContain("22 March 2027");
@@ -47,6 +55,9 @@ describe("RecurringHubPastEvents", () => {
     expect(markup).toContain(">Session deleted<");
     expect(markup).not.toContain("event-22b");
     expect(markup).not.toContain("8 March 2027");
+    expect(markup.indexOf(">Upcoming<")).toBeLessThan(markup.indexOf(">Past<"));
+    expect(markup.indexOf(">Past<")).toBeLessThan(markup.indexOf("Social badminton"));
+    expect(markup.replace(/<[^>]*>/g, " ")).not.toContain("event-1");
   });
 });
 
@@ -84,8 +95,10 @@ describe("SeriesScheduleCalendar", () => {
     expect(markup).toContain('aria-label="Monday 8 March 2027, Scheduled"');
     expect(markup).toContain('aria-label="Tuesday 2 March 2027, Session, Moved from Mon 1 Mar, Cancelled"');
     expect(markup).toContain('aria-label="Monday 22 March 2027, Session deleted"');
-    expect(markup).toContain('href="/organiser/v2/event/event-1"');
+    expect(markup).toContain('href="/organiser/v2/event/event-1?series=1"');
     expect(markup).toContain(">Moved to Tue 2 Mar</span></a>");
+    expect(markup).toContain('aria-label="Moved to Tue 2 Mar, open the session on Tuesday 2 March 2027"');
+    expect(markup).toMatch(/Moved<\/li>/);
     expect(markup).toContain("Session · Social badminton · 7:30 pm · Moved from Mon 1 Mar");
     expect(markup.match(/Open session/g)).toHaveLength(1);
     const sessionLinks = markup.match(/<a [^>]*href="\/organiser\/v2\/event\/[^>]*>/g)!;

@@ -40,7 +40,7 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
   const dateCount = Object.values(schedule?.dates ?? {})
     .filter(({ status }) => status !== RecurrenceDateStatus.CANCELLED).length;
   const scheduleLine = schedule
-    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"} · creates ${schedule.createDaysBefore}d before`
+    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"} · creates sessions ${schedule.createDaysBefore} ${schedule.createDaysBefore === 1 ? "day" : "days"} before`
     : "";
 
   return (
@@ -61,7 +61,7 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <p className="min-w-0 text-sm font-semibold text-foreground font-sans truncate leading-snug">
+            <p className="min-w-0 text-sm font-semibold text-foreground font-sans line-clamp-2 break-words leading-snug">
               {eventData.name}
             </p>
             <div className="shrink-0 flex items-center gap-2">
@@ -86,9 +86,9 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
             {eventData.location}
           </p>
           <EntityRowStatuses labels={eventData.isPrivate ? ["Private"] : []} />
-          <p className="text-xs text-foreground-muted font-sans truncate mt-1.5 flex items-center gap-1">
+          <p className="text-xs text-foreground-muted font-sans mt-1.5 flex items-start gap-1">
             <ArrowPathIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="truncate">
+            <span className="min-w-0 break-words">
               {[status, scheduleLine].filter(Boolean).join(" · ")}
             </span>
           </p>

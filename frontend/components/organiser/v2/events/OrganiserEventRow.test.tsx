@@ -138,7 +138,7 @@ describe("Organiser event row status", () => {
       },
     };
     const props = { loading: false, recurrenceTemplateId: template.recurrenceTemplateId };
-    const actionButton = /<button[^>]*aria-label="Template actions"[^>]*>/;
+    const actionButton = /<button[^>]*aria-label="Series actions"[^>]*>/;
     const unconverted = renderToStaticMarkup(<RecurringHubHeader {...props} template={template} />);
     expect(unconverted.match(actionButton)?.[0]).toContain(' disabled=""');
 

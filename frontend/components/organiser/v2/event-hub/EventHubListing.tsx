@@ -35,7 +35,7 @@ import { useEffect, useMemo, useState } from "react";
 import Skeleton from "react-loading-skeleton";
 import { ImagePickerReveal } from "../shared/ImagePickerLoading";
 import { ShortDateBadge } from "../shared/ShortDateBadge";
-import { EVENT_HUB_EDIT_FORM_ID, EventHubEditForm } from "./EventHubEditForm";
+import { EVENT_HUB_EDIT_FORM_ID, EventHubEditForm, SERIES_CHANGES_NOTE } from "./EventHubEditForm";
 import { EventHubPanel } from "./EventHubPanel";
 import { EventHubShareControl } from "./EventHubShareControl";
 import { EventHubGhostButton, EventHubPrimaryButton, EventHubStage } from "./EventHubStage";
@@ -130,7 +130,9 @@ export function EventHubListing({
   );
   const filled = Math.max(0, inventory.capacity - inventory.vacancy);
   const priceLabel = getEventPriceDisplay(inventory.price, true);
-  const capacityLabel = inventory.capacity > 0 ? `${filled} / ${inventory.capacity} spots` : "Capacity not set";
+  const capacityLabel = inventory.capacity <= 0 ? "Capacity not set"
+    : isTemplate ? `${inventory.capacity} spots in each new session`
+    : `${filled} / ${inventory.capacity} spots`;
   const publicHost = publicUrl.replace(/^https?:\/\//, "");
   const showPriceRow = !(
     hasEventTicketTypes({ eventTicketTypes }) && getSortedEventTicketTypes(eventTicketTypes).length > 1
@@ -342,7 +344,7 @@ export function EventHubListing({
         <h3 className="text-base font-semibold text-foreground font-sans">Visibility & Discovery</h3>
         <p className="mt-1 text-xs text-foreground-muted font-sans mb-3">
           {isTemplate
-            ? "How people can find occurrences created from this template on SPORTSHUB."
+            ? "How people can find the sessions of this series on SPORTSHUB."
             : "How people can find this event on SPORTSHUB."}
         </p>
         <div className="rounded-xl border border-border bg-background px-4 py-4 flex items-start gap-3">
@@ -357,10 +359,10 @@ export function EventHubListing({
               <span className="text-foreground-secondary font-normal">
                 {isPrivate
                   ? isTemplate
-                    ? " — Only people with the link can view created occurrences."
+                    ? " — Only people with the link can view the sessions."
                     : " — Only people with the link can view this event."
                   : isTemplate
-                    ? " — Occurrences are listed on your profile and discoverable on SPORTSHUB."
+                    ? " — Sessions are listed on your profile and discoverable on SPORTSHUB."
                     : " — This event is listed on your profile and discoverable on SPORTSHUB."}
               </span>
             </p>
@@ -379,10 +381,10 @@ export function EventHubListing({
         title={
           !canEditDetails
             ? isTemplate
-              ? "Template details"
+              ? "Series details"
               : "Event details"
             : isTemplate
-              ? "Edit template"
+              ? "Edit series"
               : "Edit Event"
         }
         wide
@@ -434,7 +436,7 @@ export function EventHubListing({
           <div className="space-y-4">
             {canEditDetails ? (
               <p className="text-sm text-foreground-secondary font-sans">
-                Changes apply when you save a ticket type.
+                Changes apply when you save a ticket type.{isTemplate ? ` ${SERIES_CHANGES_NOTE}` : ""}
               </p>
             ) : null}
             <EventHubTicketTypesEditor
@@ -448,6 +450,7 @@ export function EventHubListing({
               setEventPromos={setEventPromos}
               onPersistTicketTypes={onPersistTicketTypes}
               hideFormSelector={!isTemplate}
+              series={isTemplate}
             />
             {setEventPromos ? (
               <EventHubPromosEditor

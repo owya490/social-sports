@@ -91,7 +91,7 @@ export default function OrganiserRecurringEventsV2Page() {
         {error ? (
           <div className="px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto mt-6">
             <div className="rounded-xl border border-border bg-background p-6 text-center">
-              <p className="text-sm font-semibold text-foreground font-sans">Could not load recurring templates</p>
+              <p className="text-sm font-semibold text-foreground font-sans">Could not load recurring series</p>
               <p className="mt-1 text-xs text-foreground-muted font-sans">
                 Check your connection and try again.
               </p>
@@ -119,9 +119,9 @@ export default function OrganiserRecurringEventsV2Page() {
                 showFilters={false}
                 resultCount={filteredTemplates.length}
                 loading={loading}
-                searchAriaLabel="Search recurring templates"
-                loadingLabel="Loading templates…"
-                sectionAriaLabel="Search and sort recurring templates"
+                searchAriaLabel="Search recurring series"
+                loadingLabel="Loading series…"
+                sectionAriaLabel="Search and sort recurring series"
               />
             ) : null}
             <RecurringTemplatesList

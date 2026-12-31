@@ -23,6 +23,8 @@ type SportId = (typeof SPORTS_CONFIG)[keyof typeof SPORTS_CONFIG]["value"];
 
 export { FORM_ID as EVENT_HUB_EDIT_FORM_ID };
 
+export const SERIES_CHANGES_NOTE = "Changes apply to new sessions only. Sessions that exist stay the same.";
+
 type EventHubEditFormProps = {
   eventId: EventId;
   eventName: string;
@@ -171,6 +173,9 @@ export function EventHubEditForm({
               ? "This event has ended, so its details can't be changed."
               : "These details are view-only. You can copy text, but changes can't be saved."}
           </p>
+        ) : null}
+        {series && !readOnly ? (
+          <p className="text-sm text-foreground-secondary font-sans">{SERIES_CHANGES_NOTE}</p>
         ) : null}
         <Section label="Basic Info">
           <input

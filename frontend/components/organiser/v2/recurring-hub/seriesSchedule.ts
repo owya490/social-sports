@@ -10,9 +10,12 @@ import {
   addDays,
   addMonthsClamped,
   countScheduledDates,
+  createDate,
   createsSessionImmediately,
   dateKeyInTimeZone,
   dayOfWeek,
+  DUE_RULE_TIME_ZONE,
+  dueRuleToday,
   MAX_SCHEDULED_DATES,
   sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
@@ -271,6 +274,11 @@ export function diffSeriesSchedule({
   };
 }
 
+/** The session hub cannot tell that a session is part of a series, so links from the series say so. */
+export function seriesSessionHref(eventId: EventId): string {
+  return `/organiser/v2/event/${eventId}?series=1`;
+}
+
 export type NewSessionBooking = "closed" | "paused" | "paymentsOff" | "mayBeFull" | "open";
 
 /** What people can do with a session that is created now. */
@@ -288,4 +296,41 @@ export function newSessionBooking({ startMs, deadlineBeforeStartMs, nowMs, pause
   if (!acceptsBookings) return "paymentsOff";
   // Reservations can fill the session before it opens. The schedule has no ticket inventory.
   return soldOut || reservedSlots?.length ? "mayBeFull" : "open";
+}
+
+/** When people can book a scheduled date. The nightly job creates its session at 00:00 Sydney time. */
+export function scheduledDateNote({ date, schedule, willOpen, unsaved, now, ...booking }: {
+  date: RecurrenceDateKey;
+  schedule: RecurrenceSchedule;
+  willOpen: boolean;
+  unsaved: boolean;
+  now: Date;
+  deadlineBeforeStartMs: number;
+  paused: boolean;
+  acceptsBookings: boolean;
+  soldOut: boolean;
+}): string {
+  // "Open" means that people can book.
+  if (!willOpen) return `Will not ${booking.paused || !booking.acceptsBookings ? "be created" : "open"} automatically`;
+  const { createDaysBefore } = schedule;
+  // The field accepts any typed number, and a very large one has no date.
+  if (!Number.isInteger(createDaysBefore) || createDaysBefore < 0 || createDaysBefore > 365) return "";
+  const opens = createDate(date, createDaysBefore);
+  const due = opens <= dueRuleToday(now);
+  // A save creates the sessions that are due. Without one, the reason for the delay is unknown here.
+  if (due && !unsaved) return "Not created yet";
+  const jobStart = sessionStartInstant(opens, "00:00", DUE_RULE_TIME_ZONE);
+  const when = due ? "when you save" : formatSeriesDate(dateKeyInTimeZone(jobStart, schedule.timeZone), "short");
+  return {
+    open: `Bookings open ${when}`,
+    mayBeFull: `Session will be created ${when}`,
+    paused: `Session will be created ${when}, with bookings paused`,
+    paymentsOff: `Session will be created ${when}. People cannot book it yet`,
+    closed: `Session will be created ${when}, after registration closes`,
+  }[newSessionBooking({
+    ...booking,
+    startMs: sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime(),
+    nowMs: due ? now.getTime() : jobStart.getTime(),
+    reservedSlots: schedule.reservedSlots,
+  })];
 }

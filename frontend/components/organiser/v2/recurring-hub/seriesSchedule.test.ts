@@ -5,6 +5,7 @@ import {
   diffSeriesSchedule,
   formatSeriesDate,
   isSameSchedule,
+  scheduledDateNote,
   monthGridDates,
   SeriesScheduleDiffInput,
 } from "./seriesSchedule";
@@ -295,5 +296,41 @@ describe("isSameSchedule", () => {
     ["the end date changes", { lastPattern: { ...pattern, endDate: "2027-03-18" } }],
   ])("sees an edit when %s", (_case, edit) => {
     expect(isSameSchedule(saved, { ...saved, ...edit })).toBe(false);
+  });
+});
+
+describe("scheduledDateNote", () => {
+  // 10:00 on 3 March 2027 in Sydney.
+  const note = (overrides: Partial<Parameters<typeof scheduledDateNote>[0]> = {}) => scheduledDateNote({
+    date: "2027-03-20",
+    schedule: schedule({}, { createDaysBefore: 14 }),
+    willOpen: true,
+    unsaved: false,
+    now,
+    deadlineBeforeStartMs: 0,
+    paused: false,
+    acceptsBookings: true,
+    soldOut: false,
+    ...overrides,
+  });
+
+  it.each([
+    ["people can book", {}, "Bookings open Sat 6 Mar"],
+    ["bookings are paused", { paused: true }, "Session will be created Sat 6 Mar, with bookings paused"],
+    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. People cannot book it yet"],
+    ["the session can be full", { soldOut: true }, "Session will be created Sat 6 Mar"],
+    ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session will be created Sat 6 Mar, after registration closes"],
+    ["sessions do not open", { willOpen: false }, "Will not open automatically"],
+    ["a due date is not created", { date: "2027-03-04" }, "Not created yet"],
+    ["sessions are not created and bookings are paused", { willOpen: false, paused: true }, "Will not be created automatically"],
+    ["the typed number of days is too large", { schedule: schedule({}, { createDaysBefore: 1e12 }) }, ""],
+    ["the series is in Brisbane in summer", {
+      date: "2027-01-20",
+      now: new Date("2026-12-30T00:00:00Z"),
+      schedule: schedule({}, { createDaysBefore: 14, timeZone: "Australia/Brisbane" }),
+    }, "Bookings open Tue 5 Jan"],
+    ["a save opens a due date", { date: "2027-03-04", unsaved: true }, "Bookings open when you save"],
+  ])("says when %s", (_case, overrides, expected) => {
+    expect(note(overrides)).toBe(expected);
   });
 });

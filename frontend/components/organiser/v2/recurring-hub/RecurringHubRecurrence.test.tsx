@@ -212,7 +212,7 @@ describe("RecurringHubRecurrence draft", () => {
     const review = findAll(render(), EventHubPrimaryButton)[0].props;
     expect(review.disabled).toBe(false);
     review.onClick();
-    expect(findAll(render(), "p")[0].props.children).toBe("Apply the pattern or reset it before you review.");
+    expect(findAll(render(), "p")[0].props.children).toBe('Select "Update dates" or "Reset pattern" before you review.');
   });
 
   it("does not review until typed pattern edits are applied or reset", () => {
@@ -413,6 +413,10 @@ describe("RecurringHubRecurrence draft", () => {
     expect(calendar().month).toBe("2099-05");
     apply();
     expect(onMonthChange).toHaveBeenCalledWith("2099-03");
+  });
+
+  it("opens on the month of the next date", () => {
+    expect(mount({ template: savedDate }).calendar().month).toBe("2099-03");
   });
 
   it("does not create while there are unsaved changes, and offers no create for an inactive series", () => {

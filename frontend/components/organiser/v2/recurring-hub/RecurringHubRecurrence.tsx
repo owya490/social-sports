@@ -25,8 +25,8 @@ import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTi
 import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
 import { FormEvent, useEffect, useState } from "react";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
-import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
-import { formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, SeriesSession } from "./seriesSchedule";
+import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+import { buildSeriesDateEntries, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, scheduledDateNote, SeriesDateEntry, SeriesSession } from "./seriesSchedule";
 
 const fieldClass = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 
@@ -64,7 +64,6 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [removedDates, setRemovedDates] = useState<string[]>([]);
   const [appliedPattern, setAppliedPattern] = useState<{ dates: string[]; startTime: string }>();
   const [generationOverride, setGenerationOverride] = useState<boolean>();
-  const month = shownMonth ?? today.slice(0, 7);
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
@@ -74,6 +73,12 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   const deadlineOffset = eventData.startDate.toMillis() - eventData.registrationDeadline.toMillis();
   const soldOut = resolveEventInventory(eventData).vacancy <= 0;
+  const nextDate = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now)
+    .filter(({ kind }) => kind === "scheduled" || kind === "created")
+    .map((entry) => entry.sessionDate ?? entry.date)
+    .filter((date) => date >= today)
+    .sort()[0];
+  const month = shownMonth ?? (nextDate ?? today).slice(0, 7);
   const scheduledDates = Object.keys(draft.dates).filter((date) => draft.dates[date].status === RecurrenceDateStatus.SCHEDULED);
   const cancelDates = Object.keys(schedule.dates).filter((date) =>
     schedule.dates[date].status === RecurrenceDateStatus.SCHEDULED &&
@@ -161,6 +166,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     if (disabled) return;
     setSaving(true);
     setError("");
+    // The default month can differ after a write, so keep the month that the organiser sees.
+    setMonth(month);
     try {
       await onSave(schedule.version, {
         scheduledDates: appliedPattern ? scheduledDates : undefined,
@@ -184,6 +191,25 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     } finally {
       setSaving(false);
     }
+  }
+
+  function rowStatus({ date, kind }: SeriesDateEntry) {
+    if (kind === "cancelled" && schedule.dates[date]?.status === RecurrenceDateStatus.SCHEDULED) {
+      return "Will be cancelled when you save";
+    }
+    if (kind !== "scheduled") return SERIES_DATE_LABELS[kind];
+    const note = scheduledDateNote({
+      date,
+      schedule: draft,
+      willOpen: recurrenceEnabled && (eventData.isActive || extendsInactiveSeries),
+      unsaved: dirty,
+      now,
+      deadlineBeforeStartMs: deadlineOffset,
+      paused: eventData.paused,
+      acceptsBookings: eventData.paymentsActive,
+      soldOut,
+    });
+    return [SERIES_DATE_LABELS.scheduled, note].filter(Boolean).join(" · ");
   }
 
   function bookingNotice(startMs: number) {
@@ -218,6 +244,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     if (!window.confirm(`Create the session for ${when} now? ${notices.filter(Boolean).join(" ")}`)) return;
     setCreatingDate(date);
     setError("");
+    setMonth(month);
     try {
       await onCreateSession(schedule.version, date);
     } catch (error) {
@@ -237,11 +264,11 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
 
   function review() {
     if (patternEdited) {
-      setError("Apply the pattern or reset it before you review.");
+      setError('Select "Update dates" or "Reset pattern" before you review.');
       return;
     }
     if (appliedPattern && appliedPattern.startTime !== draft.startTime) {
-      setError("Apply the pattern again after changing the start time.");
+      setError('Select "Update dates" again after you change the start time.');
       return;
     }
     if (scheduledDates.some((date) =>
@@ -277,6 +304,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             paused={eventData.paused}
             acceptsBookings={eventData.paymentsActive}
             soldOut={soldOut}
+            recurrenceWasEnabled={recurrenceData.recurrenceEnabled}
             saving={saving}
             readOnly={readOnly}
             onBack={() => setPreview(false)}
@@ -304,7 +332,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
                   onChange={(event) => setPattern({ ...pattern, endDate: event.target.value })} />
               </label>
               <div className="flex gap-2">
-                <EventHubGhostButton type="submit" disabled={!validSettings}>Apply pattern</EventHubGhostButton>
+                <EventHubGhostButton type="submit" disabled={!validSettings}>Update dates</EventHubGhostButton>
                 {patternEdited && (
                   <EventHubGhostButton onClick={() => {
                     setPattern(appliedFields);
@@ -323,7 +351,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
                   if (event.target.value) setDraft({ ...draft, startTime: event.target.value });
                 }} />
             </label>
-            <label className="text-sm">Create days before
+            <label className="text-sm">Create sessions (days before)
               <input type="number" min={0} max={365} className={fieldClass}
                 value={Number.isNaN(draft.createDaysBefore) ? "" : draft.createDaysBefore}
                 onChange={(event) => setDraft({ ...draft, createDaysBefore: event.target.valueAsNumber })} />
@@ -331,7 +359,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={recurrenceEnabled}
                 onChange={(event) => setGenerationOverride(event.target.checked)} />
-              Create new sessions
+              Create new sessions automatically
             </label>
           </fieldset>
           <SeriesScheduleCalendar
@@ -344,6 +372,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             creatingDate={creatingDate}
             // A read-only page focuses its banner instead.
             focusDate={readOnly ? undefined : focusDate}
+            rowStatus={rowStatus}
             onDateFocused={onDateFocused}
             createBlockedReason={unsaved ? "Save or discard your changes before you create a session now." : undefined}
             onCreateSession={eventData.isActive ? (date) => void createSession(date) : undefined}

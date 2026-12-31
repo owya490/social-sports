@@ -26,7 +26,7 @@ export function RecurringTemplateDeleteButton({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const name = templateName.trim() || "this template";
+  const name = templateName.trim() || "this series";
 
   const closeConfirm = () => {
     if (deleting) return;
@@ -44,7 +44,7 @@ export function RecurringTemplateDeleteButton({
     } catch (deleteError) {
       setDeleting(false);
       // A conflict says why this series cannot be deleted, which a retry may not fix.
-      setError(deleteError instanceof ConflictError ? deleteError.message : "Could not delete this template. Try again.");
+      setError(deleteError instanceof ConflictError ? deleteError.message : "Could not delete this series. Try again.");
       logger.error(`Failed to delete recurrence template ${recurrenceTemplateId}: ${deleteError}`);
     }
   };
@@ -55,7 +55,7 @@ export function RecurringTemplateDeleteButton({
         <MenuButton
           type="button"
           disabled={disabled || deleting}
-          aria-label="Template actions"
+          aria-label="Series actions"
           className="rounded-lg p-1.5 text-foreground-muted hover:bg-surface-hover hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           <EllipsisHorizontalIcon className="h-5 w-5" aria-hidden />
@@ -79,7 +79,7 @@ export function RecurringTemplateDeleteButton({
                 } flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium`}
               >
                 <TrashIcon className="h-4 w-4 shrink-0 text-danger" aria-hidden />
-                Delete template
+                Delete series
               </button>
             )}
           </MenuItem>
@@ -91,13 +91,14 @@ export function RecurringTemplateDeleteButton({
         <div className="fixed inset-0 flex items-center justify-center p-4">
           <DialogPanel className="w-full max-w-sm rounded-xl border border-border bg-background p-5 shadow-lg">
             <DialogTitle className="font-sans text-base font-semibold text-foreground">
-              Delete recurring event
+              Delete series
             </DialogTitle>
             <p className="mt-2 text-sm text-foreground-secondary font-sans leading-relaxed">
               You are about to delete <span className="font-semibold text-foreground">{name}</span>.
             </p>
             <p className="mt-2 text-sm text-foreground-secondary font-sans leading-relaxed">
-              All references to this Recurring event will be deleted. Existing events will not be modified.
+              No new sessions will open. Sessions that exist stay, with their bookings. The series leaves your event
+              collections. Custom links for it, if they have one, keep pointing at the same session.
             </p>
             {error ? (
               <p className="mt-3 text-sm text-danger font-sans" role="alert">
@@ -121,7 +122,7 @@ export function RecurringTemplateDeleteButton({
                 disabled={disabled || deleting}
                 className="rounded-xl bg-danger px-3 py-2 text-sm font-semibold text-white font-sans hover:brightness-95 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
-                {deleting ? "Deleting…" : "Delete"}
+                {deleting ? "Deleting…" : "Delete series"}
               </button>
             </div>
           </DialogPanel>

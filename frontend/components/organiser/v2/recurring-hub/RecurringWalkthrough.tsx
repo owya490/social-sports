@@ -23,17 +23,17 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Change the pattern",
     target: "series-pattern",
-    body: "\"Apply pattern\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
+    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
   },
   {
     title: "Choose when sessions are created",
     target: "series-timing",
-    body: "\"Create days before\" sets how many days before a date its session is created. \"Create session now\" creates one session at once. Clear \"Create new sessions\" to stop new sessions.",
+    body: "\"Create sessions (days before)\" sets how many days before a date its session is created. \"Create session now\" creates one session at once. Clear \"Create new sessions automatically\" to stop new sessions.",
   },
   {
     title: "Save your changes",
     target: "series-review",
-    body: "Schedule edits wait until you select \"Review changes\" and then \"Save schedule\". When \"Create new sessions\" is on, saving also creates the sessions that are due.",
+    body: "Schedule edits wait until you select \"Review changes\" and then \"Save schedule\". When \"Create new sessions automatically\" is on, saving also creates the sessions that are due.",
   },
 ];
 

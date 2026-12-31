@@ -11,10 +11,10 @@ type RecurringTemplatesHeaderProps = {
 
 export function RecurringTemplatesHeader({ templateCount, loading }: RecurringTemplatesHeaderProps) {
   const subtitle = loading
-    ? "Loading your templates…"
+    ? "Loading your series…"
     : templateCount === 0
       ? "Turn a session into a repeating schedule"
-      : `${templateCount} template${templateCount === 1 ? "" : "s"} in your schedule`;
+      : `${templateCount} series in your schedule`;
 
   return (
     <header className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-4">

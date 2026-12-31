@@ -3,7 +3,7 @@
 import { EventId } from "@/interfaces/EventTypes";
 import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
-import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
@@ -16,6 +16,7 @@ import {
   SeriesDateEntry,
   SeriesDateKind,
   SeriesSession,
+  seriesSessionHref,
 } from "./seriesSchedule";
 
 export type SeriesScheduleCalendarProps = {
@@ -37,6 +38,8 @@ export type SeriesScheduleCalendarProps = {
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creatingDate?: RecurrenceDateKey;
   createBlockedReason?: string;
+  /** Replaces the status text in the row of a date. */
+  rowStatus?: (entry: SeriesDateEntry) => string;
   /** Moves focus to the session link of this date. */
   focusDate?: RecurrenceDateKey;
   onDateFocused?: () => void;
@@ -53,43 +56,61 @@ export const SERIES_DATE_LABELS: Record<SeriesDateKind, string> = {
 };
 
 const CHIP_STYLES: Record<SeriesDateKind, string> = {
-  scheduled: "border border-dashed border-foreground-muted text-foreground",
-  notCreated: "bg-surface-muted text-foreground-muted",
-  created: "bg-foreground text-background",
-  cancelled: "bg-surface text-foreground-muted line-through",
-  deleted: "bg-surface text-foreground-muted line-through",
+  scheduled: "text-foreground sm:border sm:border-dashed sm:border-foreground-muted",
+  notCreated: "text-foreground-muted sm:bg-surface-muted",
+  created: "text-foreground sm:bg-foreground sm:text-background",
+  cancelled: "text-foreground-muted sm:bg-surface sm:line-through",
+  deleted: "text-foreground-muted sm:bg-surface sm:line-through",
 };
+
+// A phone cell is too narrow for readable words, so it shows a shape and the legend names it.
+function DateMark({ kind }: { kind: SeriesDateKind | "moved" }) {
+  if (kind === "cancelled" || kind === "deleted" || kind === "moved") {
+    const Icon = { cancelled: XMarkIcon, deleted: TrashIcon, moved: ArrowRightIcon }[kind];
+    return <Icon className="size-3.5 shrink-0 stroke-2 text-foreground-muted sm:hidden" aria-hidden />;
+  }
+  const style = {
+    scheduled: "border border-dashed border-foreground",
+    notCreated: "bg-foreground-muted/40",
+    created: "bg-foreground",
+  }[kind];
+  return <span className={`size-3 shrink-0 rounded-full sm:hidden ${style}`} aria-hidden />;
+}
 
 const FOCUS_RING =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
-function sessionHref(eventId: EventId): string {
-  return `/organiser/v2/event/${eventId}`;
+/** The old day of a moved session. */
+function isMovedAway(entry: SeriesDateEntry, date: RecurrenceDateKey) {
+  return Boolean(entry.sessionDate) && date === entry.date;
 }
 
 function DateChip({ entry, date, timeZone }: { entry: SeriesDateEntry; date: RecurrenceDateKey; timeZone: string }) {
-  const className = `flex min-w-0 items-center rounded-sm px-px py-0.5 text-[9px] font-medium leading-tight tracking-tight sm:px-1 sm:text-xs sm:tracking-normal ${CHIP_STYLES[entry.kind]}`;
+  const className = `flex min-w-0 items-center justify-center rounded-sm py-0.5 text-xs font-medium leading-tight sm:justify-start sm:px-1 ${CHIP_STYLES[entry.kind]}`;
   if (entry.kind === "created" && entry.eventId) {
+    const movedAway = isMovedAway(entry, date);
+    const text = entry.sessionDate && entry.sessionDate !== date
+      ? moveLabel(entry, date)
+      : entry.session
+        ? formatSeriesTime(entry.session.start, timeZone)
+        : SERIES_DATE_LABELS.created;
     return (
       <Link
-        href={sessionHref(entry.eventId)}
+        href={seriesSessionHref(entry.eventId)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${className} ${FOCUS_RING}`}
+        aria-label={`${text}, open the session on ${formatSeriesDate(entry.sessionDate ?? entry.date, "long")}`}
+        className={`${className} min-h-6 ${FOCUS_RING}`}
       >
-        <span className={entry.sessionDate ? "min-w-0 break-words" : "min-w-0 break-words sm:truncate"}>
-          {entry.sessionDate && entry.sessionDate !== date
-            ? moveLabel(entry, date)
-            : entry.session
-              ? formatSeriesTime(entry.session.start, timeZone)
-              : SERIES_DATE_LABELS.created}
-        </span>
+        <DateMark kind={movedAway ? "moved" : "created"} />
+        <span className={`hidden min-w-0 break-words sm:block ${entry.sessionDate ? "" : "sm:truncate"}`}>{text}</span>
       </Link>
     );
   }
   return (
     <span className={className}>
-      <span className="min-w-0 break-words sm:truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
+      <DateMark kind={entry.kind} />
+      <span className="hidden min-w-0 break-words sm:block sm:truncate">{SERIES_DATE_LABELS[entry.kind]}</span>
     </span>
   );
 }
@@ -108,6 +129,7 @@ function DateRow({
   createBlocked,
   focusLink,
   onLinkFocused,
+  status,
 }: {
   entry: SeriesDateEntry;
   date: RecurrenceDateKey;
@@ -122,6 +144,7 @@ function DateRow({
   createBlocked: boolean;
   focusLink: boolean;
   onLinkFocused?: () => void;
+  status: string;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   // An effect runs after the parent view takes focus on mount.
@@ -148,7 +171,7 @@ function DateRow({
           {longDate}
         </p>
         <p className="mt-0.5 text-xs text-foreground-muted font-sans">
-          {SERIES_DATE_LABELS[entry.kind]}
+          {status}
           {entry.session ? ` · ${entry.session.name} · ${formatSeriesTime(entry.session.start, timeZone)}` : null}
           {entry.sessionDate ? ` · ${moveLabel(entry, date)}` : null}
         </p>
@@ -156,7 +179,7 @@ function DateRow({
       {sessionId ? (
         <Link
           ref={link}
-          href={sessionHref(sessionId)}
+          href={seriesSessionHref(sessionId)}
           target="_blank"
           rel="noopener noreferrer"
           className={`inline-flex min-h-9 items-center rounded-xl px-2.5 text-xs font-medium text-foreground font-sans underline underline-offset-4 ${FOCUS_RING}`}
@@ -217,6 +240,7 @@ export function SeriesScheduleCalendar({
   createBlockedReason,
   focusDate,
   onDateFocused,
+  rowStatus = (entry) => SERIES_DATE_LABELS[entry.kind],
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -230,6 +254,10 @@ export function SeriesScheduleCalendar({
     }
   }
   const gridDates = monthGridDates(month);
+  const legendKinds = (Object.keys(SERIES_DATE_LABELS) as SeriesDateKind[]).filter((kind) =>
+    gridDates.some((date) => entriesByDate.get(date)?.some((entry) => entry.kind === kind))
+  );
+  const hasMovedAway = gridDates.some((date) => entriesByDate.get(date)?.some((entry) => isMovedAway(entry, date)));
   const monthEntries = entries
     .map((entry) => ({
       entry,
@@ -334,6 +362,22 @@ export function SeriesScheduleCalendar({
             </div>
           ))}
         </div>
+        {legendKinds.length > 0 ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 text-xs text-foreground-secondary font-sans sm:hidden">
+            {legendKinds.map((kind) => (
+              <li key={kind} className="flex items-center gap-1.5">
+                <DateMark kind={kind} />
+                {SERIES_DATE_LABELS[kind]}
+              </li>
+            ))}
+            {hasMovedAway ? (
+              <li className="flex items-center gap-1.5">
+                <DateMark kind="moved" />
+                Moved
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
       </div>
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
@@ -362,6 +406,7 @@ export function SeriesScheduleCalendar({
                 createBlocked={Boolean(createBlockedReason)}
                 focusLink={entry.date === focusDate}
                 onLinkFocused={onDateFocused}
+                status={rowStatus(entry)}
               />
             ))}
           </ul>

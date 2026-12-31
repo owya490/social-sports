@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * THESIS: Tabs guide the series; Details twins the event hub overview; Past events / Recurrence / Settings are peer work — refuses legacy sidebar drilldown.
+ * THESIS: Tabs guide the series; Details twins the event hub overview; Sessions / Recurrence / Settings are peer work — refuses legacy sidebar drilldown.
  * OWN-WORLD: Honest Clubhouse — surface canvas, Satoshi, 12px radius, yellow only on Save / Update.
  * STORY: Organiser lands on Details (preview, hosts, visibility), edits via panels; schedule and prefs stay peer-findable.
- * FIRST VIEWPORT: Quiet header (← Recurring, title, Template chip) + peer tabs; Details two-column overview.
+ * FIRST VIEWPORT: Quiet header (← Recurring, title, Series chip) + peer tabs; Details two-column overview.
  * FORM: Event-hub overview twin; Comp A approved; tabs mirror-plus-series; seed overview-twin.
  * FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
  */
@@ -63,8 +63,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
-const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
-const SERIES_ON_HOLD = "You cannot change this series. Contact support.";
+const SERIES_CHANGED =
+  "This series changed after you opened it, so this change was refused. Refresh the page to see what is saved.";
+const SERIES_ON_HOLD = "This change was refused. You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
     "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",
@@ -234,6 +235,12 @@ export default function OrganiserRecurringHubV2Page() {
   const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
     writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
 
+  const saveSchedule = async (version: number, changes: UpdateRecurrenceTemplateData) => {
+    await save(version, changes);
+    if (currentSeries.current !== recurrenceTemplateId) return;
+    setScheduleStatus({ message: "Schedule saved." });
+  };
+
   const createSession = async (version: number, date: RecurrenceDateKey) => {
     await writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
     if (currentSeries.current !== recurrenceTemplateId) return;
@@ -339,8 +346,12 @@ export default function OrganiserRecurringHubV2Page() {
           />
         )}
 
-        {section === "Past events" && schedule && (
-          <RecurringHubPastEvents schedule={schedule} sessionStarts={sessionStarts} />
+        {section === "Sessions" && template && schedule && (
+          <RecurringHubPastEvents
+            schedule={schedule}
+            sessions={sessions}
+            sessionDurationMs={template.eventData.endDate.toMillis() - template.eventData.startDate.toMillis()}
+          />
         )}
 
         {section === "Recurrence" && schedule && !saveBlocked && <RecurringWalkthrough />}
@@ -355,7 +366,7 @@ export default function OrganiserRecurringHubV2Page() {
               sessionStarts={sessionStarts}
               capacity={reservedSlotLimit(eventData.eventTicketTypes)}
               readOnly={readOnly}
-              onSave={save}
+              onSave={saveSchedule}
               onCreateSession={createSession}
               month={scheduleMonth}
               onMonthChange={setScheduleMonth}

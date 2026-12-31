@@ -139,7 +139,7 @@ export default function CreateEvent() {
       createEventLogger.error(`Error creating recurring event ${id}: ${error}`);
       onSubmitFailure(
         error instanceof ConflictError
-          ? error.message
+          ? `This request was refused. ${error.message}`
           : "Could not confirm creation. Check your recurring events or try again on this page."
       );
       return;
@@ -156,7 +156,7 @@ export default function CreateEvent() {
       }
     }
     if (warning === "SERIES_HELD") {
-      window.alert("The series was saved, but publication is on hold. Contact support.");
+      window.alert("The series was saved, but new sessions cannot open for it. Contact support.");
     } else if (warning) {
       window.alert("The series was saved, but some sessions may not have opened. Check today's sessions now.");
     }
