@@ -453,7 +453,8 @@ export function CreateEventWorkbench({
     }
   };
 
-  const sessionCount = data.newRecurrenceData.dates?.length ?? data.newRecurrenceData.recurrenceAmount;
+  // The amount does not count the first session.
+  const sessionCount = data.newRecurrenceData.dates?.length ?? data.newRecurrenceData.recurrenceAmount + 1;
   const recurrenceLabel = data.newRecurrenceData.recurrenceEnabled
     ? `${formatFrequency(data.newRecurrenceData.frequency)}, ${sessionCount} ${sessionCount === 1 ? "session" : "sessions"}`
     : "Off";
