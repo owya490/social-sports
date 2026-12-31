@@ -5,7 +5,7 @@ import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
 import { RECURRING_WALKTHROUGH_STEPS, RecurringWalkthrough } from "./RecurringWalkthrough";
 
 jest.mock("@/components/events/create/forms/ReservedSlotsForm", () => ({ ReservedSlotsForm: () => null }));
-jest.mock("@headlessui/react", () => ({ Dialog: () => null, DialogPanel: () => null, DialogTitle: () => null }));
+jest.mock("@headlessui/react", () => ({ Dialog: () => null, DialogPanel: () => null, DialogTitle: () => null, Transition: () => null, TransitionChild: () => null }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 type Element = ReactElement<{ children?: ReactNode; onClick: () => void }>;

@@ -29,6 +29,7 @@ import { resolveEventInventory } from "@/services/src/events/eventsUtils/eventTi
 import { UpdateRecurrenceTemplateData } from "@/services/src/recurringEvents/recurringEventsService";
 import { useRouter } from "next/navigation";
 import { FocusEvent, FormEvent, useEffect, useState } from "react";
+import { CreateSessionDialog, CreateSessionPrompt } from "./CreateSessionDialog";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SERIES_DATE_LABELS, SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 import { buildSeriesDateEntries, datesAfterPatternUpdate, formatSeriesDate, formatStartTime, isSameSchedule, newSessionBooking, savedPatternDates, scheduledDateNote, SeriesDateEntry, SeriesSession, sessionStartsAt } from "./seriesSchedule";
@@ -106,6 +107,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creatingDate, setCreatingDate] = useState<RecurrenceDateKey>();
+  const [createPrompt, setCreatePrompt] = useState<CreateSessionPrompt>();
+  const [createPromptOpen, setCreatePromptOpen] = useState(false);
   const [error, setError] = useState("");
   const [newDate, setNewDate] = useState("");
   // The count makes a repeated message a new one, so that a screen reader says it again.
@@ -410,9 +413,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     return eventData.isPrivate ? `It is private. ${notice}` : notice;
   }
 
-  async function createSession(date: RecurrenceDateKey) {
+  function askToCreateSession(date: RecurrenceDateKey) {
     if (disabled || unsaved) return;
-    const when = `${formatSeriesDate(date, "long")} at ${formatStartTime(schedule.startTime)}`;
     const startMs = sessionStartInstant(date, schedule.startTime, schedule.timeZone).getTime();
     const notices = [
       startMs <= now.getTime() ? "It has already started." : "",
@@ -420,14 +422,23 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         ? "Another session of this series already starts at that time."
         : "",
       bookingNotice(startMs),
-      "If you delete it later, this date cannot be used again.",
-    ];
-    if (!window.confirm(`Create the session for ${when} now? ${notices.filter(Boolean).join(" ")}`)) return;
+    ].filter(Boolean);
+    const when = `${formatSeriesDate(date, "long")} at ${formatStartTime(schedule.startTime)}`;
+    setCreatePrompt({ date, version: schedule.version, when, notices, openedAt: Date.now() });
+    setCreatePromptOpen(true);
+  }
+
+  // The text in the dialog can be wrong after the series changes, so the dialog closes.
+  const showCreatePrompt = createPromptOpen && !disabled && createPrompt?.version === schedule.version;
+
+  async function createSession({ date, version }: CreateSessionPrompt) {
+    setCreatePromptOpen(false);
+    if (!showCreatePrompt || unsaved) return;
     setCreatingDate(date);
     setError("");
     setMonth(month);
     try {
-      await onCreateSession(schedule.version, date);
+      await onCreateSession(version, date);
     } catch (error) {
       // The page already says why it refused a conflicting write.
       if (error instanceof ConflictError) return;
@@ -583,7 +594,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             rowStatus={rowStatus}
             onDateFocused={onDateFocused}
             createBlockedReason={unsaved ? "Save or discard your changes before you create a session now." : undefined}
-            onCreateSession={eventData.isActive ? (date) => void createSession(date) : undefined}
+            onCreateSession={eventData.isActive ? askToCreateSession : undefined}
             onPrevMonth={() => setMonth(addMonthsClamped(`${month}-01`, -1).slice(0, 7))}
             onNextMonth={() => setMonth(addMonthsClamped(`${month}-01`, 1).slice(0, 7))}
             onToday={() => setMonth(today.slice(0, 7))}
@@ -642,6 +653,12 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
           </div>
         </div>
       )}
+      <CreateSessionDialog
+        open={showCreatePrompt}
+        prompt={createPrompt}
+        onClose={() => setCreatePromptOpen(false)}
+        onConfirm={() => void createSession(createPrompt!)}
+      />
       <DiscardChangesModal
         isOpen={leaveHref !== undefined}
         onKeepEditing={() => setLeaveHref(undefined)}

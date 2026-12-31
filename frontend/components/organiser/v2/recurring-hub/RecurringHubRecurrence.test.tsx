@@ -7,6 +7,7 @@ import { Timestamp } from "firebase/firestore";
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
+import { CreateSessionDialog } from "./CreateSessionDialog";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
 
@@ -112,6 +113,7 @@ describe("RecurringHubRecurrence draft", () => {
       setStartDate: (value: string) =>
         findAll(render(), "input").filter((input) => input.props.type === "date")[0].props.onChange({ target: { value } }),
       calendar: () => findAll(render(), SeriesScheduleCalendar)[0].props,
+      createDialog: () => findAll(render(), CreateSessionDialog)[0].props as unknown as ComponentProps<typeof CreateSessionDialog>,
       setEndDate: (value: string) =>
         findAll(render(), "input").filter((input) => input.props.type === "date")[1].props.onChange({ target: { value } }),
     };
@@ -936,22 +938,27 @@ describe("RecurringHubRecurrence draft", () => {
   it("creates a saved Scheduled date after one confirmation that states the date and time", async () => {
     let finish = () => {};
     const onCreateSession = jest.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
-    const confirm = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
-    Object.assign(window, { confirm });
-    const { render, calendar } = mount({ onCreateSession, template: savedDate });
+    const { render, calendar, createDialog } = mount({ onCreateSession, template: savedDate });
+    expect(createDialog().open).toBe(false);
 
     calendar().onCreateSession("2099-03-06");
+    expect(createDialog().open).toBe(true);
+    expect(createDialog().prompt).toMatchObject({
+      when: "Friday 6 March 2099 at 7:00 pm",
+      notices: ["People can book it at once."],
+    });
+    createDialog().onClose();
+    expect(createDialog().open).toBe(false);
     expect(onCreateSession).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenLastCalledWith(
-      "Create the session for Friday 6 March 2099 at 7:00 pm now? People can book it at once. " +
-        "If you delete it later, this date cannot be used again."
-    );
 
     calendar().onCreateSession("2099-03-06");
+    createDialog().onConfirm();
+    expect(createDialog().open).toBe(false);
     expect(calendar().creatingDate).toBe("2099-03-06");
     // The buttons stay on the page, and a second request does nothing.
     expect(calendar().readOnly).toBe(false);
     calendar().onCreateSession("2099-03-06");
+    createDialog().onConfirm();
     expect(findAll(render(), "fieldset").every((fieldset) => fieldset.props.disabled)).toBe(true);
     expect(onCreateSession).toHaveBeenCalledTimes(1);
     expect(onCreateSession).toHaveBeenCalledWith(4, "2099-03-06");
@@ -962,17 +969,16 @@ describe("RecurringHubRecurrence draft", () => {
   });
 
   it("says that a private session is private, and shows a failure", async () => {
-    const confirm = jest.fn().mockReturnValue(true);
-    Object.assign(window, { confirm });
-    const { render, calendar } = mount({
+    const { render, calendar, createDialog } = mount({
       onCreateSession: jest.fn().mockRejectedValue(new Error("offline")),
       template: { ...savedDate, eventData: { ...savedDate.eventData, isPrivate: true } },
     });
 
     calendar().onCreateSession("2099-03-06");
+    expect(createDialog().prompt?.notices).toEqual(["It is private. People with the link can book it at once."]);
+    createDialog().onConfirm();
     await new Promise(setImmediate);
 
-    expect(confirm.mock.calls[0][0]).toContain("It is private. People with the link can book it at once.");
     expect(findAll(render(), "p")[0].props.children)
       .toBe("Could not confirm the new session. Refresh the page to check.");
   });
@@ -981,10 +987,13 @@ describe("RecurringHubRecurrence draft", () => {
     ["a validation error", new ValidationError("The session on 2099-03-06 has ended")],
     ["a refused user", new AuthorizationError("You are not allowed to update this recurrence series")],
   ])("shows the message of %s", async (_case, failure) => {
-    Object.assign(window, { confirm: () => true });
-    const { render, calendar } = mount({ onCreateSession: jest.fn().mockRejectedValue(failure), template: savedDate });
+    const { render, calendar, createDialog } = mount({
+      onCreateSession: jest.fn().mockRejectedValue(failure),
+      template: savedDate,
+    });
 
     calendar().onCreateSession("2099-03-06");
+    createDialog().onConfirm();
     await new Promise(setImmediate);
 
     expect(findAll(render(), "p")[0].props.children).toBe(failure.message);
@@ -1006,10 +1015,37 @@ describe("RecurringHubRecurrence draft", () => {
     expect(findAll(render(), "p").map((p) => p.props.children)).toContain(message);
   });
 
+  it("closes the dialog without a new session when the series changes behind it", () => {
+    const onCreateSession = jest.fn();
+    const overrides = { onCreateSession, template: savedDate };
+    const { calendar, createDialog } = mount(overrides);
+
+    calendar().onCreateSession("2099-03-06");
+    // The page got a newer version of the series, for example after the nightly job.
+    overrides.template = { ...savedDate, schedule: { ...savedDate.schedule, version: 5 } };
+    expect(createDialog().open).toBe(false);
+    createDialog().onConfirm();
+    expect(onCreateSession).not.toHaveBeenCalled();
+  });
+
+  it("ignores the second click of a double click that opened the dialog", () => {
+    const onClose = jest.fn();
+    const onConfirm = jest.fn();
+    const click = (openedAt: number) => {
+      const prompt = { date: "2099-03-06", version: 4, when: "", notices: [], openedAt };
+      const dialog = CreateSessionDialog({ open: true, prompt, onClose, onConfirm });
+      dialog.props.onClose();
+      findAll(dialog, EventHubPrimaryButton)[0].props.onClick();
+    };
+
+    click(Date.now());
+    expect([onClose, onConfirm].map((action) => action.mock.calls.length)).toEqual([0, 0]);
+    click(Date.now() - 1000);
+    expect([onClose, onConfirm].map((action) => action.mock.calls.length)).toEqual([1, 1]);
+  });
+
   it("says that another session starts at that time before it creates one", () => {
-    const confirm = jest.fn().mockReturnValue(false);
-    Object.assign(window, { confirm });
-    const { calendar } = mount({
+    const { calendar, createDialog } = mount({
       template: {
         ...savedDate,
         schedule: {
@@ -1023,7 +1059,7 @@ describe("RecurringHubRecurrence draft", () => {
 
     calendar().onCreateSession("2099-03-06");
 
-    expect(confirm.mock.calls[0][0]).toContain("Another session of this series already starts at that time.");
+    expect(createDialog().prompt?.notices).toContain("Another session of this series already starts at that time.");
   });
 
   const reserved = [{ name: "A", email: "a@example.com", slots: 1 }];
@@ -1036,9 +1072,7 @@ describe("RecurringHubRecurrence draft", () => {
     ["places are reserved", {}, reserved, ""],
     ["no place is free", { vacancy: 0 }, [], ""],
   ])("makes the correct booking claim when %s", (_case, eventData, reservedSlots, notice) => {
-    const confirm = jest.fn().mockReturnValue(false);
-    Object.assign(window, { confirm });
-    const { calendar } = mount({
+    const { calendar, createDialog } = mount({
       template: {
         ...savedDate,
         eventData: { ...savedDate.eventData, ...eventData },
@@ -1048,18 +1082,13 @@ describe("RecurringHubRecurrence draft", () => {
 
     calendar().onCreateSession("2099-03-06");
 
-    expect(confirm).toHaveBeenCalledWith(
-      ["Create the session for Friday 6 March 2099 at 7:00 pm now?", notice,
-        "If you delete it later, this date cannot be used again."].filter(Boolean).join(" ")
-    );
+    expect(createDialog().prompt?.notices).toEqual(notice ? [notice] : []);
   });
 
   it("says that a session has started", () => {
     // 19:30 on 6 March 2099 in Sydney, during the session.
     jest.useFakeTimers({ now: new Date("2099-03-06T08:30:00Z") });
-    const confirm = jest.fn().mockReturnValue(false);
-    Object.assign(window, { confirm });
-    const { calendar } = mount({
+    const { calendar, createDialog } = mount({
       template: {
         ...savedDate,
         eventData: {
@@ -1074,7 +1103,7 @@ describe("RecurringHubRecurrence draft", () => {
     calendar().onCreateSession("2099-03-06");
     jest.useRealTimers();
 
-    expect(confirm.mock.calls[0][0]).toContain("It has already started. Registration for it has closed.");
+    expect(createDialog().prompt?.notices).toEqual(["It has already started.", "Registration for it has closed."]);
   });
 
   it("passes the new session to the calendar only while the page accepts changes", () => {
@@ -1099,15 +1128,13 @@ describe("RecurringHubRecurrence draft", () => {
   });
 
   it("does not create while there are unsaved changes, and offers no create for an inactive series", () => {
-    const confirm = jest.fn();
-    Object.assign(window, { confirm });
-    const { calendar, setEndDate } = mount({ template: savedDate });
+    const { calendar, createDialog, setEndDate } = mount({ template: savedDate });
     expect(calendar().createBlockedReason).toBeUndefined();
 
     setEndDate("2099-03-20");
     expect(calendar().createBlockedReason).toBe("Save or discard your changes before you create a session now.");
     calendar().onCreateSession("2099-03-06");
-    expect(confirm).not.toHaveBeenCalled();
+    expect(createDialog().open).toBe(false);
 
     const inactive = mount({ template: { ...savedDate, eventData: { ...savedDate.eventData, isActive: false } } });
     expect(inactive.calendar().onCreateSession).toBeUndefined();
