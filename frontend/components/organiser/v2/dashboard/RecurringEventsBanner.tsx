@@ -31,7 +31,7 @@ export function RecurringEventsBanner() {
           <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast sm:flex">
             <ArrowPathIcon className="h-5 w-5" aria-hidden />
           </span>
-          <h2 className="text-base font-semibold leading-tight text-foreground">New recurring events are here</h2>
+          <h2 className="text-base font-semibold leading-tight text-foreground">We&apos;ve refreshed recurring events</h2>
           <span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground underline-offset-4 group-hover:underline sm:ml-auto">
             Take a look
             <ArrowRightIcon className="h-4 w-4 stroke-2" aria-hidden />
