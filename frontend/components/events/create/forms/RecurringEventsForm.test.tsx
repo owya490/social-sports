@@ -40,12 +40,17 @@ describe("RecurringEventsForm", () => {
         hideEnableSwitch
       />
     );
-    const [[{ recurrenceDates }]] = jest.mocked(RecurringEventsPreviewTable).mock.calls;
+    const [[{ recurrenceDates, createdNote }]] = jest.mocked(RecurringEventsPreviewTable).mock.calls;
+    recurrenceDates.forEach((date) => expect(createdNote(date)).toMatch(/^(Will be created|Created)/));
     return recurrenceDates.map((date) => date.toDate().getDate());
   }
 
   it("lists every session date, with the first", () => {
     expect(previewDates("2027-03-01")).toEqual([1, 8, 15]);
+  });
+
+  it("accepts a mistyped year that starts with zero", () => {
+    expect(previewDates("0202-03-01")).toEqual([1, 8, 15]);
   });
 
   it("lists the chosen dates in place of the pattern dates", () => {
