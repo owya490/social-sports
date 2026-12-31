@@ -18,6 +18,8 @@ type AnyElement = ReactElement<{
   type?: string;
   checked?: boolean;
   tabIndex?: number;
+  "aria-label"?: string;
+  onClickCapture?: (event: unknown) => void;
   onBack: () => void;
   onConfirm: () => void;
   onUndoCancelDate: (date: string) => void;
@@ -666,7 +668,7 @@ describe("RecurringHubRecurrence draft", () => {
     const click = (label: string, timeStamp: number) => {
       const view = findAll(render(), "div").find((div) => div.props["aria-label"] === label)!;
       const preventDefault = jest.fn();
-      view.props.onClickCapture({
+      view.props.onClickCapture!({
         detail: 1, clientX: 10, clientY: 10, timeStamp, preventDefault, stopPropagation: jest.fn(),
         target: { closest: () => ({}) },
       });
