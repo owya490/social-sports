@@ -1,12 +1,17 @@
 import { Children, ComponentProps, EffectCallback, isValidElement, ReactElement, ReactNode } from "react";
 import { AuthorizationError } from "@/interfaces/exceptions/AuthorizationError";
 import { ValidationError } from "@/interfaces/exceptions/ValidationError";
+import { holdLeave } from "@/components/organiser/leaveGuard";
+import { DiscardChangesModal } from "@/components/organiser/v2/event-hub/EventHubPanel";
 import { Timestamp } from "firebase/firestore";
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EMPTY_RECURRENCE_TEMPLATE, Frequency, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { RecurringHubRecurrence } from "./RecurringHubRecurrence";
 import { SeriesSaveDiff } from "./SeriesSaveDiff";
 import { SeriesScheduleCalendar } from "./SeriesScheduleCalendar";
+
+const push = jest.fn();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 type AnyElement = ReactElement<{
   children?: ReactNode;
@@ -107,15 +112,41 @@ describe("RecurringHubRecurrence draft", () => {
 
   const addListener = jest.fn();
   const removeListener = jest.fn();
+  const addClickListener = jest.fn();
+  const removeClickListener = jest.fn();
+  const page = "https://site.test/organiser/v2/event/recurring-events/series-1";
   beforeEach(() => {
-    addListener.mockClear();
-    removeListener.mockClear();
-    Object.assign(global, { window: { addEventListener: addListener, removeEventListener: removeListener } });
+    jest.clearAllMocks();
+    Object.assign(global, {
+      window: { addEventListener: addListener, removeEventListener: removeListener, location: new URL(page) },
+      document: {
+        addEventListener: addClickListener,
+        removeEventListener: removeClickListener,
+        activeElement: null,
+        body: null,
+      },
+    });
   });
   afterEach(() => {
     jest.restoreAllMocks();
     Reflect.deleteProperty(global, "window");
+    Reflect.deleteProperty(global, "document");
   });
+
+  function click(attributes: Record<string, string>, event: Partial<MouseEvent> = {}) {
+    const link = {
+      getAttribute: (name: string) => attributes[name] ?? null,
+      hasAttribute: (name: string) => name in attributes,
+    };
+    const preventDefault = jest.fn();
+    addClickListener.mock.calls.at(-1)?.[1]({
+      button: 0,
+      target: { closest: () => link },
+      preventDefault,
+      ...event,
+    });
+    return preventDefault;
+  }
 
   it("discards every unsaved edit, including removed dates", () => {
     const { render, apply, calendar, setEndDate } = mount();
@@ -197,6 +228,96 @@ describe("RecurringHubRecurrence draft", () => {
       .find((button) => button.props.children === "Discard changes")!.props.onClick();
     render();
     expect(removeListener).toHaveBeenCalledWith("beforeunload", handler);
+  });
+
+  const series = "/organiser/v2/event/recurring-events";
+
+  it("lets a link click through while nothing is unsaved", () => {
+    const { render } = mount();
+    render();
+
+    expect(addClickListener).not.toHaveBeenCalled();
+    expect(holdLeave(series)).toBe(false);
+  });
+
+  it("asks before a link leaves unsaved edits, then keeps or discards them", () => {
+    const { render, setEndDate } = mount();
+    const dialog = () => findAll(render(), DiscardChangesModal)[0].props as unknown as
+      ComponentProps<typeof DiscardChangesModal>;
+    setEndDate("2099-03-20");
+    render();
+
+    expect(click({ href: series })).toHaveBeenCalled();
+    expect(dialog().isOpen).toBe(true);
+    dialog().onKeepEditing();
+    expect(dialog().isOpen).toBe(false);
+    expect(findAll(render(), "input").filter((input) => input.props.type === "date")[1].props)
+      .toHaveProperty("value", "2099-03-20");
+    expect(push).not.toHaveBeenCalled();
+
+    expect(holdLeave(series)).toBe(true);
+    dialog().onDiscard();
+    expect(push).toHaveBeenCalledWith(series);
+    render();
+    expect(dialog().isOpen).toBe(false);
+    expect(removeClickListener).toHaveBeenCalled();
+    expect(holdLeave(series)).toBe(false);
+  });
+
+  it("does not ask while a save runs, and still warns before unload", () => {
+    const { render, calendar } = mount({
+      onSave: jest.fn(() => new Promise<void>(() => {})),
+      template: savedDate,
+    });
+    calendar().onCancelDate("2099-03-06");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    findAll(render(), SeriesSaveDiff)[0].props.onConfirm();
+    render();
+
+    expect(click({ href: series })).not.toHaveBeenCalled();
+    expect(holdLeave(series)).toBe(false);
+    expect(addListener.mock.calls.length).toBeGreaterThan(removeListener.mock.calls.length);
+  });
+
+  it("closes the review page when the changes are discarded to leave", () => {
+    const { render, calendar } = mount({ template: savedDate });
+    calendar().onCancelDate("2099-03-06");
+    findAll(render(), EventHubPrimaryButton)[0].props.onClick();
+    render();
+    expect(holdLeave(series)).toBe(true);
+    (findAll(render(), DiscardChangesModal)[0].props as unknown as ComponentProps<typeof DiscardChangesModal>)
+      .onDiscard();
+
+    expect(findAll(render(), SeriesSaveDiff)).toHaveLength(0);
+  });
+
+  it.each([
+    ["a link that asks by itself", { href: series, "data-asks-leave": "" }, {}],
+    ["a modified click", { href: series }, { metaKey: true }],
+    ["a middle click", { href: series }, { button: 1 }],
+    ["a new tab", { href: series, target: "_blank" }, {}],
+    ["a download", { href: series, download: "" }, {}],
+    ["the same page", { href: `${page}#dates` }, {}],
+    ["another site, where the browser warns", { href: "https://other.test/" }, {}],
+  ])("does not ask for %s", (_case, attributes, event) => {
+    const { render, setEndDate } = mount();
+    setEndDate("2099-03-20");
+    render();
+
+    expect(click(attributes, event)).not.toHaveBeenCalled();
+  });
+
+  it("shows the unsaved bar only while there are unsaved edits that can be saved", () => {
+    const bar = (view: ReturnType<typeof mount>) =>
+      findAll(view.render(), "p").some((p) => p.props.children === "Not saved yet");
+    const editable = mount();
+    expect(bar(editable)).toBe(false);
+    editable.setEndDate("2099-03-20");
+    expect(bar(editable)).toBe(true);
+
+    const readOnly = mount({ readOnly: true });
+    readOnly.setEndDate("2099-03-20");
+    expect(bar(readOnly)).toBe(false);
   });
 
   it("does not warn when the page is read-only", () => {

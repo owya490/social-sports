@@ -1,5 +1,6 @@
 "use client";
 
+import { holdLeave } from "@/components/organiser/leaveGuard";
 import {
   getCachedOrganiserCommandCatalogue,
   loadOrganiserCommandCatalogue,
@@ -160,15 +161,16 @@ export function OrganiserCommandSearch({ open, onClose }: OrganiserCommandSearch
     };
   }, [open, user.userId]);
 
-  const goTo = (href: string) => {
+  const closeAndGo = (href: string) => {
     onClose();
-    router.push(welcomeAwareHref(pathname, href));
+    if (!holdLeave(href)) router.push(href);
   };
+
+  const goTo = (href: string) => closeAndGo(welcomeAwareHref(pathname, href));
 
   const goToResult = (result: FlatResult) => {
     if (result.type === "entity" && result.item.kind === "event") {
-      onClose();
-      router.push(welcomeAwareEventHref(pathname, result.item.id));
+      closeAndGo(welcomeAwareEventHref(pathname, result.item.id));
       return;
     }
     goTo(result.item.href);
