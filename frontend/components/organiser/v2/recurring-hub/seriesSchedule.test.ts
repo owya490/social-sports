@@ -2,6 +2,7 @@ import { EventId } from "@/interfaces/EventTypes";
 import { Frequency, RecurrenceDate, RecurrenceDateStatus, RecurrenceSchedule } from "@/interfaces/RecurringEventTypes";
 import {
   buildSeriesDateEntries,
+  savedPatternDates,
   diffSeriesSchedule,
   formatSeriesDate,
   isSameSchedule,
@@ -317,7 +318,7 @@ describe("scheduledDateNote", () => {
   it.each([
     ["people can book", {}, "Bookings open Sat 6 Mar"],
     ["bookings are paused", { paused: true }, "Session will be created Sat 6 Mar, with bookings paused"],
-    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. People cannot book it yet"],
+    ["payments are off", { acceptsBookings: false }, "Session will be created Sat 6 Mar. Bookings are off for this series"],
     ["the session can be full", { soldOut: true }, "Session will be created Sat 6 Mar"],
     ["registration closes first", { deadlineBeforeStartMs: 30 * 24 * oneHourMs }, "Session will be created Sat 6 Mar, after registration closes"],
     ["sessions do not open", { willOpen: false }, "Will not open automatically"],
@@ -332,5 +333,19 @@ describe("scheduledDateNote", () => {
     ["a save opens a due date", { date: "2027-03-04", unsaved: true }, "Bookings open when you save"],
   ])("says when %s", (_case, overrides, expected) => {
     expect(note(overrides)).toBe(expected);
+  });
+});
+
+describe("savedPatternDates", () => {
+  const monthly = (startDate: string) => ({ frequency: Frequency.MONTHLY, startDate, endDate: "2027-05-28" });
+
+  // A converted series can have other days than these dates near a month end.
+  it.each(["2027-01-01", "2027-01-28", "2027-01-31"])("is unknown for a monthly pattern from %s", (startDate) => {
+    expect(savedPatternDates(monthly(startDate), "2027-01-01")).toBeUndefined();
+  });
+
+  it("lists the dates of other patterns", () => {
+    expect(savedPatternDates(monthly("2027-01-27"), "2027-04-01")).toEqual(["2027-04-27", "2027-05-27"]);
+    expect(savedPatternDates(null, "2027-01-01")).toBeUndefined();
   });
 });

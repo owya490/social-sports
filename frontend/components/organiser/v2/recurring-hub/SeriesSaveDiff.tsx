@@ -2,7 +2,7 @@
 
 import { EventHubGhostButton, EventHubPrimaryButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { EventId } from "@/interfaces/EventTypes";
-import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
+import { RecurrenceDateKey, RecurrenceDateStatus } from "@/interfaces/RecurringEventTypes";
 import { MAX_SCHEDULED_DATES, sessionStartInstant } from "@/services/src/recurringEvents/recurrenceDates";
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { ReactNode } from "react";
@@ -83,6 +83,9 @@ export function SeriesSaveDiff({
     return booking === "open" ? "Opens for booking immediately" : "Created immediately";
   }
 
+  // A new pattern drops a date without a cancellation, so only some removed dates are cancelled.
+  const cancelled = diff.removed.filter((date) => input.after.dates[date]?.status === RecurrenceDateStatus.CANCELLED);
+  const dropped = diff.removed.filter((date) => !cancelled.includes(date));
   const unchangedDueDates = [...diff.createdImmediately].filter((date) => !diff.added.includes(date)).sort();
   // An ended series creates nothing until it gets a new date.
   const endedWithNoNewDate = !input.seriesActive && diff.added.length === 0;
@@ -156,15 +159,17 @@ export function SeriesSaveDiff({
         </DiffSection>
       ) : null}
 
-      {diff.removed.length > 0 ? (
-        <DiffSection title="Dates removed" count={diff.removed.length}>
-          {diff.removed.map((date) => (
-            <li key={date} data-date={date} className="py-2.5 text-sm text-foreground-secondary font-sans line-through">
-              {formatSeriesDate(date, "long")}
-            </li>
-          ))}
-        </DiffSection>
-      ) : null}
+      {[["Dates cancelled", cancelled] as const, ["Dates removed", dropped] as const].map(([title, dates]) =>
+        dates.length > 0 ? (
+          <DiffSection key={title} title={title} count={dates.length}>
+            {dates.map((date) => (
+              <li key={date} data-date={date} className="py-2.5 text-sm text-foreground-secondary font-sans line-through">
+                {formatSeriesDate(date, "long")}
+              </li>
+            ))}
+          </DiffSection>
+        ) : null
+      )}
 
       {unchangedDueDates.length > 0 ? (
         <DiffSection

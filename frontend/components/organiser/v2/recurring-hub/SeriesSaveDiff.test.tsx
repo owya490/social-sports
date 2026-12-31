@@ -87,6 +87,15 @@ describe("SeriesSaveDiff", () => {
     expect(dateRow(removed, "2027-03-15")).toContain("Monday 15 March 2027");
   });
 
+  it("calls a date that the organiser cancelled Dates cancelled", () => {
+    const after = { ...schedule, dates: { "2027-03-15": { status: RecurrenceDateStatus.CANCELLED, eventId: null } } };
+    const markup = renderToStaticMarkup(<SeriesSaveDiff {...props} after={after} />);
+
+    const cancelled = markup.match(/<section aria-label="Dates cancelled">.*?<\/section>/)?.[0] ?? "";
+    expect(dateRow(cancelled, "2027-03-15")).toContain("Monday 15 March 2027");
+    expect(markup).not.toContain('aria-label="Dates removed"');
+  });
+
   it.each([
     { reason: "its registration deadline has passed", recurrenceEnabled: true, startTime: "10:30" },
     { reason: "generation is off", recurrenceEnabled: false, startTime: "19:00" },

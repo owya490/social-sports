@@ -23,7 +23,7 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Change the pattern",
     target: "series-pattern",
-    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session and cancelled dates stay the same.",
+    body: "\"Update dates\" replaces the upcoming Scheduled dates. Dates with a session, cancelled dates and dates that you added stay the same.",
   },
   {
     title: "Choose when sessions are created",
