@@ -23,6 +23,13 @@ export const DASHBOARD_ANNOUNCEMENTS: DashboardAnnouncement[] = [
     href: "/organiser/wrapped/2026",
   },
   {
+    id: "recurring-events",
+    tag: "Feature",
+    label: "Recurring events",
+    description: "Choose your own dates, and add, move or cancel one date",
+    href: "/organiser/v2/event/recurring-events",
+  },
+  {
     id: "promotions",
     tag: "Feature",
     label: "Promotions",
