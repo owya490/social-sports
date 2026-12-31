@@ -173,7 +173,8 @@ export function isSameSchedule(saved: RecurrenceSchedule, draft: RecurrenceSched
 
 /**
  * The dates of the saved pattern from `fromDate`. Undefined when they cannot tell hand changes from pattern
- * dates: without a pattern, and for a monthly pattern near a month end, where a converted series has other days.
+ * dates: without a pattern, and for a monthly pattern near a month end. There, a series that was converted from the
+ * old format has other days than its pattern. Each other series has the exact pattern.
  */
 export function savedPatternDates(
   pattern: RecurrencePattern | null | undefined,
@@ -217,8 +218,10 @@ export function datesAfterPatternUpdate({ saved, draft, patternDates, previousDa
   const dates = replaceScheduledDatesFromPattern(draft, [...fromPattern, ...byHand], today);
   return {
     dates,
-    kept: byHand.filter((date) => !fromPattern.includes(date)),
-    lost: scheduled.filter((date) => chosen.includes(date) && !isScheduled(dates[date])),
+    kept: byHand.filter((date) => !patternDates.includes(date)),
+    leftOut: patternDates.filter((date) => !saved[date] && previousDates?.includes(date) &&
+      !isScheduled(dates[date]) && canSchedule(date)),
+    lost: previousDates ? [] : scheduled.filter((date) => !isScheduled(dates[date])),
   };
 }
 

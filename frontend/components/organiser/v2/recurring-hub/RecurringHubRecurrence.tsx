@@ -59,6 +59,11 @@ function keptDatesNotice(dates: string[]) {
   return `Your ${dates.length} extra dates stay in the series: ${listDates(dates)}. Use "Cancel date" to remove one.`;
 }
 
+function leftOutDatesNotice(dates: string[]) {
+  if (dates.length === 1) return `${listDates(dates)} stays out of the series, because it was removed before. Use "Add date" to add it.`;
+  return `${dates.length} dates stay out of the series, because they were removed before: ${listDates(dates)}. Use "Add date" to add one.`;
+}
+
 // The other refusals of a save are written for developers.
 const READABLE_REFUSAL = /reserv|scheduled dates above|Cannot schedule a past date/i;
 
@@ -200,7 +205,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
         return;
       }
       const dates = generatePatternDates(pattern, { fromDate: today });
-      const { dates: nextDates, kept, lost } = datesAfterPatternUpdate({
+      const { dates: nextDates, kept, leftOut, lost } = datesAfterPatternUpdate({
         saved: schedule.dates,
         draft: draft.dates,
         patternDates: dates,
@@ -214,8 +219,9 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       setDraft({ ...draft, lastPattern: pattern, dates: nextDates });
       setAppliedPattern({ dates, startTime: draft.startTime });
       if (lost.length) announce(removedDatesNotice(lost), true);
-      else if (kept.length) announce(keptDatesNotice(kept));
-      else setAddNote(undefined);
+      else if (kept.length || leftOut.length) {
+        announce([kept.length && keptDatesNotice(kept), leftOut.length && leftOutDatesNotice(leftOut)].filter(Boolean).join(" "));
+      } else setAddNote(undefined);
       if (dates[0]) setMonth(dates[0].slice(0, 7));
       setError("");
     } catch {
@@ -327,7 +333,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       // Without a refusal from the server, the changes can be saved.
       setError(
         !refused
-          ? "Could not confirm the save. Refresh the page to check."
+          ? 'Could not confirm the save. Select "Save schedule" again. It cannot save twice.'
           : reserved > capacity
             ? "Check the ticket types and available quantities, or reduce the reserved spots."
             : "Could not save the schedule. Try again."

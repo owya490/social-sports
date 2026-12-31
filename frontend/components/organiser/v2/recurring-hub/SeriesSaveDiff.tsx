@@ -112,7 +112,7 @@ export function SeriesSaveDiff({
           className="rounded-xl border border-border bg-background px-4 py-3 text-sm text-danger font-sans"
         >
           This change would increase the number of scheduled dates to {diff.scheduledCount}, above the limit of{" "}
-          {MAX_SCHEDULED_DATES}. Remove dates or choose an earlier end date.
+          {MAX_SCHEDULED_DATES}. Cancel dates or choose an earlier end date.
         </p>
       ) : null}
 
