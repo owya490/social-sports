@@ -38,7 +38,7 @@ export function createdNote(date: string, createDaysBefore: number, now = new Da
   const day = createDate(date, createDaysBefore);
   if (day <= dueRuleToday(now)) return "Created immediately";
   const jobStart = sessionStartInstant(day, "00:00", DUE_RULE_TIME_ZONE);
-  return `Created ${formatSeriesDate(formatDateInLocalYmd(jobStart), "short")}`;
+  return `Will be created ${formatSeriesDate(formatDateInLocalYmd(jobStart), "short")}`;
 }
 
 /** Why `date` cannot join the dates of a new series. The first session is on `startDate`. */

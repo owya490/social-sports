@@ -57,7 +57,7 @@ import {
   updateRecurrenceTemplate,
   UpdateRecurrenceTemplateData,
 } from "@/services/src/recurringEvents/recurringEventsService";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const logger = new Logger("RecurringHubV2Page");
@@ -93,7 +93,8 @@ export default function OrganiserRecurringHubV2Page() {
   const router = useRouter();
   const { user } = useUser();
 
-  const [section, setSection] = useState<RecurringHubSection>("Details");
+  const openRecurrence = useSearchParams().get("tab") === "Recurrence";
+  const [section, setSection] = useState<RecurringHubSection>(openRecurrence ? "Recurrence" : "Details");
   const [sectionReady, setSectionReady] = useState(true);
   const [loadedTemplate, setTemplate] = useState<RecurrenceTemplate>();
   const [events, setEvents] = useState<EventData[]>([]);

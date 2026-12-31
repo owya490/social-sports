@@ -237,12 +237,12 @@ export function EventHubEditForm({
             <p>
               This session is part of a series, and the series has another session planned for{" "}
               {formatSeriesDate(clash.date, "long")}. If you save, there will be two sessions on that day. If you want only
-              one, first cancel that date in the Recurrence tab of the series.
+              one, open the series, cancel that date there and save. Then come back and save here again.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <EventHubGhostButton onClick={() => void save(true)}>Save anyway</EventHubGhostButton>
               <a
-                href={`/organiser/v2/event/recurring-events/${clash.recurrenceTemplateId}`}
+                href={`/organiser/v2/event/recurring-events/${clash.recurrenceTemplateId}?tab=Recurrence`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-medium underline underline-offset-4"

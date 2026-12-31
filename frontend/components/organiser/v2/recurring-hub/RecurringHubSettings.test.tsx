@@ -33,6 +33,7 @@ jest.mock("@/components/utility/UserContext", () => ({
 jest.mock("next/navigation", () => ({
   useParams: () => ({ id: "series-1" }),
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock("../event-hub/EventHubListing", () => ({ EventHubListing: jest.fn(() => null) }));
 jest.mock("@/components/organiser/OrganiserBreadcrumbs", () => ({ OrganiserBreadcrumbs: () => null }));

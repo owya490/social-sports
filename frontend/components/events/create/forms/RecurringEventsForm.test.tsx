@@ -74,7 +74,7 @@ describe("RecurringEventsForm", () => {
   it("says when each session is created, by the rule of the nightly job", () => {
     const now = new Date("2027-02-20T12:00:00Z");
     const localDay = new Date("2027-02-20T13:00:00Z").getDate();
-    expect(createdNote("2027-03-02", 9, now)).toMatch(new RegExp(`^Created (Sat|Sun) ${localDay} Feb$`));
+    expect(createdNote("2027-03-02", 9, now)).toMatch(new RegExp(`^Will be created (Sat|Sun) ${localDay} Feb$`));
     expect(createdNote("2027-03-02", 10, now)).toBe("Created immediately");
     expect(createdNote("2027-03-02", 28, now)).toBe("Created immediately");
   });
