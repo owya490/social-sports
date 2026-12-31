@@ -12,6 +12,7 @@ import {
 import { Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
+  createRecurrenceSession,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
   getRecurrenceOverview,
@@ -256,6 +257,19 @@ describe("recurringEventsService GAC calls", () => {
     expect(executeGac).toHaveBeenCalledWith(
       EndpointType.UPDATE_RECURRENCE_TEMPLATE,
       expect.objectContaining({ recurrenceTemplateId: id, version: 6, ...changes }),
+      { attachAuth: true }
+    );
+  });
+
+  it("creates the session of one date through the authenticated GAC endpoint", async () => {
+    const id = "template-1" as RecurrenceTemplateId;
+    const response = { recurrenceTemplateId: id, eventId: "event-1", version: 7 };
+    executeGac.mockResolvedValue(response);
+
+    await expect(createRecurrenceSession(id, "2026-09-21", 6)).resolves.toEqual(response);
+    expect(executeGac).toHaveBeenCalledWith(
+      EndpointType.CREATE_RECURRENCE_SESSION,
+      { recurrenceTemplateId: id, date: "2026-09-21", version: 6 },
       { attachAuth: true }
     );
   });

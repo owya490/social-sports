@@ -14,7 +14,7 @@ import { RecurringHubHeader } from "@/components/organiser/v2/recurring-hub/Recu
 import { RecurringHubNav } from "@/components/organiser/v2/recurring-hub/RecurringHubNav";
 import { RecurringHubPastEvents } from "@/components/organiser/v2/recurring-hub/RecurringHubPastEvents";
 import { RecurringHubRecurrence } from "@/components/organiser/v2/recurring-hub/RecurringHubRecurrence";
-import { SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
+import { formatSeriesDate, SeriesSession } from "@/components/organiser/v2/recurring-hub/seriesSchedule";
 import { RecurringHubSettings } from "@/components/organiser/v2/recurring-hub/RecurringHubSettings";
 import { RecurringWalkthrough } from "@/components/organiser/v2/recurring-hub/RecurringWalkthrough";
 import { SeriesReadOnlyNotice } from "@/components/organiser/v2/recurring-hub/SeriesReadOnlyNotice";
@@ -28,7 +28,12 @@ import {
   NewEventData,
 } from "@/interfaces/EventTypes";
 import { Order } from "@/interfaces/OrderTypes";
-import { RecurrenceDateStatus, RecurrenceTemplate, RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
+import {
+  RecurrenceDateKey,
+  RecurrenceDateStatus,
+  RecurrenceTemplate,
+  RecurrenceTemplateId,
+} from "@/interfaces/RecurringEventTypes";
 import { Ticket } from "@/interfaces/TicketTypes";
 import { Logger } from "@/observability/logger";
 import { clampMaxTicketsPerTransaction } from "@/services/src/events/eventsUtils/ticketLimits";
@@ -46,6 +51,7 @@ import {
   tryGetOrganiserEventsFromCache,
 } from "@/services/src/organiser/organiserEventsService";
 import {
+  createRecurrenceSession,
   getRecurrenceOverview,
   getRecurrenceTemplate,
   updateRecurrenceTemplate,
@@ -58,13 +64,20 @@ const logger = new Logger("RecurringHubV2Page");
 const EMPTY_ORDER_TICKETS_MAP = new Map<Order, Ticket[]>();
 const ignoreEdit = () => undefined;
 const SERIES_CHANGED = "This series changed since you opened it. Refresh the page.";
-const SERIES_ON_HOLD = "You cannot save changes to this series. Contact support.";
+const SERIES_ON_HOLD = "You cannot change this series. Contact support.";
 const SAVE_WARNINGS = {
   PUBLICATION_INCOMPLETE:
     "Your changes were saved, but some sessions may not be open for booking yet. Check today's sessions now.",
   SERIES_HELD: "Your changes were saved, but new sessions cannot open for this series. Contact support.",
   // The page reloads the series after each save and asks for a refresh when that fails.
   REFRESH_REQUIRED: "",
+};
+
+// The organiser can be far down the page when a write is refused. A stable function runs only when the banner mounts.
+const focusBanner = (banner: HTMLDivElement | null) => {
+  banner?.focus();
+  // Safari does not always scroll to focus that a script moves. The jump is instant, so it adds no motion.
+  banner?.scrollIntoView({ block: "center" });
 };
 
 function createdSessionIds(schedule: RecurrenceTemplate["schedule"]) {
@@ -86,6 +99,10 @@ export default function OrganiserRecurringHubV2Page() {
   const [saveBlocked, setSaveBlocked] = useState("");
   const [saveWarning, setSaveWarning] = useState("");
   const [unsavedSchedule, setUnsavedSchedule] = useState(false);
+  // A new schedule version remounts the schedule tab, which must stay on the month the organiser is on.
+  const [scheduleMonth, setScheduleMonth] = useState<string>();
+  // The result of the last schedule write, and the date whose session link still needs focus.
+  const [scheduleStatus, setScheduleStatus] = useState<{ message: string; focusDate?: RecurrenceDateKey }>();
   const saving = useRef(false);
   const currentSeries = useRef(recurrenceTemplateId);
 
@@ -119,6 +136,7 @@ export default function OrganiserRecurringHubV2Page() {
         setTemplate(template);
         setSaveBlocked("");
         setSaveWarning("");
+        setScheduleStatus(undefined);
       } catch (error) {
         if (!isActive) return;
         logger.error(`Failed to load recurrence template ${recurrenceTemplateId}: ${error}`);
@@ -131,6 +149,11 @@ export default function OrganiserRecurringHubV2Page() {
       isActive = false;
     };
   }, [loadSessions, recurrenceTemplateId, router, user.userId]);
+
+  const handleUnsavedChange = useCallback((unsaved: boolean) => {
+    setUnsavedSchedule(unsaved);
+    if (unsaved) setScheduleStatus(undefined);
+  }, []);
 
   const handleSectionChange = (next: RecurringHubSection) => {
     if (next === section || saving.current) return;
@@ -156,12 +179,13 @@ export default function OrganiserRecurringHubV2Page() {
     ? (getRecurrenceOverview(template, undefined, sessionStarts).status === "Ended" ? "inactive" : "active")
     : "unavailable";
 
-  const save = async (version: number, changes: UpdateRecurrenceTemplateData) => {
+  const writeSeries = async (version: number, send: () => ReturnType<typeof updateRecurrenceTemplate>) => {
     if (saveBlocked) throw new ConflictError(saveBlocked);
     if (saving.current) throw new Error("A series save is already in progress.");
     saving.current = true;
+    setScheduleStatus(undefined);
     try {
-      const result = await updateRecurrenceTemplate(recurrenceTemplateId, version, changes);
+      const result = await send();
       if (currentSeries.current === recurrenceTemplateId) {
         setSaveWarning(result.warning ? SAVE_WARNINGS[result.warning] : "");
       }
@@ -207,6 +231,15 @@ export default function OrganiserRecurringHubV2Page() {
     }
   };
 
+  const save = (version: number, changes: UpdateRecurrenceTemplateData) =>
+    writeSeries(version, () => updateRecurrenceTemplate(recurrenceTemplateId, version, changes));
+
+  const createSession = async (version: number, date: RecurrenceDateKey) => {
+    await writeSeries(version, () => createRecurrenceSession(recurrenceTemplateId, date, version));
+    if (currentSeries.current !== recurrenceTemplateId) return;
+    setScheduleStatus({ message: `Session created for ${formatSeriesDate(date, "long")}.`, focusDate: date });
+  };
+
   const saveEventData = (data: Partial<NewEventData>) => {
     if (!schedule) throw new Error("This series is being updated.");
     // New sessions still read inventory fields from the base event.
@@ -246,7 +279,8 @@ export default function OrganiserRecurringHubV2Page() {
           </div>
         )}
         {saveBlocked && (
-          <div role="alert" className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
+          <div ref={focusBanner} tabIndex={-1} role="alert"
+            className="mb-4 rounded-xl border border-border bg-background px-4 py-3 text-sm">
             {saveBlocked}{" "}
             <button type="button" className="underline" onClick={() => window.location.reload()}>Refresh</button>
           </div>
@@ -322,8 +356,19 @@ export default function OrganiserRecurringHubV2Page() {
               capacity={reservedSlotLimit(eventData.eventTicketTypes)}
               readOnly={readOnly}
               onSave={save}
-              onUnsavedChange={setUnsavedSchedule}
+              onCreateSession={createSession}
+              month={scheduleMonth}
+              onMonthChange={setScheduleMonth}
+              onUnsavedChange={handleUnsavedChange}
+              focusDate={scheduleStatus?.focusDate}
+              onDateFocused={() => setScheduleStatus((status) => status && { message: status.message })}
             />
+            {/* Always on the page, so that a screen reader announces each new message. */}
+            <p role="status" className={scheduleStatus
+              ? "sticky bottom-4 z-10 mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              : "sr-only"}>
+              {scheduleStatus?.message}
+            </p>
           </div>
         )}
 

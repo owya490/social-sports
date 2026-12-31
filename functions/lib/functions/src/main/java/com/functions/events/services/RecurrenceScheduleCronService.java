@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.functions.events.exceptions.RecurrenceTemplateConflictException;
 import com.functions.events.handlers.CreateEventHandler;
 import com.functions.events.models.NewEventData;
 import com.functions.events.models.RecurrenceData;
@@ -269,8 +270,7 @@ public class RecurrenceScheduleCronService {
         RecurrenceTemplate template = copy.template();
         NewEventData eventData = template == null ? null : template.getEventData();
         RecurrenceData recurrenceData = template == null ? null : template.getRecurrenceData();
-        if (eventData == null || eventData.getStartDate() == null || eventData.getEndDate() == null
-                || eventData.getRegistrationDeadline() == null || recurrenceData == null) {
+        if (!hasSessionData(eventData, recurrenceData)) {
             return Attempt.held(HoldReason.INVALID_DATA,
                     "eventData, its startDate, endDate or registrationDeadline, or recurrenceData is missing");
         }
@@ -360,6 +360,64 @@ public class RecurrenceScheduleCronService {
         }
         return new Attempt(Outcome.DONE, null, null, null, null, changedLinks,
                 cancelledDates(schedule, reconciled), missed, missedExpired, inactiveDue, move);
+    }
+
+    /**
+     * Creates the session of one scheduled date at once, for its organiser. The create date and the
+     * "Create new sessions" setting control only automatic creation. The version check and the shared
+     * series document stop a second request, or the cron, from creating the date again.
+     *
+     * @return the ID of the new event
+     */
+    public String createSessionNow(String seriesId, String date, long version, String uid) throws Exception {
+        RecurringEventsService.validateSeriesDate(date);
+        LocalDate sessionDate = LocalDate.parse(date);
+        Instant now = clock.instant();
+        Map<String, String> eventIdByDate = new HashMap<>();
+        Attempt created = FirebaseService.createFirestoreTransaction(transaction -> {
+            SeriesCopy copy = RecurringEventsService.requireConvertedSeries(seriesId,
+                    RecurrenceSeriesRepository.readAllCopies(seriesId, transaction), uid);
+            RecurrenceSchedule schedule = copy.schedule();
+            if (!Long.valueOf(version).equals(schedule.getVersion())) {
+                throw new RecurrenceTemplateConflictException(seriesId,
+                        "The series changed. Refresh the page and try again");
+            }
+            RecurringEventsService.requireUnchangedOldFields(copy);
+            NewEventData eventData = copy.template().getEventData();
+            if (!hasSessionData(eventData, copy.template().getRecurrenceData())) {
+                throw new RecurrenceTemplateConflictException(seriesId, "The series is held. Contact support");
+            }
+            if (!copy.isActive()) {
+                throw new RecurrenceTemplateConflictException(seriesId, "This series has ended. Refresh the page");
+            }
+            List<DocumentSnapshot> links = CustomEventLinksService.getEventLinkDocumentsPointedToRecurrence(
+                    eventData.getOrganiserId(), seriesId, transaction);
+            // Links need the events of the other sessions. The cron cancels the dates of deleted sessions.
+            Map<String, StoredEvent> storedEvents = links.isEmpty() ? Map.of()
+                    : EventsRepository.getStoredEventsInTransaction(
+                            RecurrenceCustomLinkResolver.createdEventIds(schedule), transaction);
+            RecurrenceDate stored = schedule.getDates().get(date);
+            if (stored == null || stored.getStatus() != RecurrenceDateStatus.SCHEDULED) {
+                throw new RecurrenceTemplateConflictException(seriesId,
+                        "This date is not scheduled. Refresh the page and try again");
+            }
+            Duration duration = RecurrenceScheduleTimes.sessionDuration(eventData.getStartDate(),
+                    eventData.getEndDate());
+            if (RecurrenceScheduleTimes.isExpired(schedule, sessionDate, duration, now)) {
+                throw new IllegalArgumentException("The session on " + date + " has ended");
+            }
+            ReservedSlotService.validateReservedCapacity(schedule.getReservedSlots(), eventData.getEventTicketTypes());
+            return createSession(seriesId, copy, eventData, schedule, sessionDate, now, storedEvents, links,
+                    eventIdByDate, transaction);
+        });
+        logger.info("Series {}: the organiser created event {} for {}, custom links changed: {}",
+                seriesId, created.eventId(), date, created.changedLinks());
+        return created.eventId();
+    }
+
+    private static boolean hasSessionData(NewEventData eventData, RecurrenceData recurrenceData) {
+        return eventData != null && eventData.getStartDate() != null && eventData.getEndDate() != null
+                && eventData.getRegistrationDeadline() != null && recurrenceData != null;
     }
 
     private Attempt createSession(String seriesId, SeriesCopy copy, NewEventData eventData,

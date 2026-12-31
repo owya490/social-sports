@@ -5,6 +5,7 @@ import { RecurrenceDateKey, RecurrenceSchedule } from "@/interfaces/RecurringEve
 import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { SeriesDateActionButton } from "./SeriesDateActionButton";
 import {
   buildSeriesDateEntries,
@@ -33,7 +34,15 @@ export type SeriesScheduleCalendarProps = {
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCreateSession?: (date: RecurrenceDateKey) => void;
+  creatingDate?: RecurrenceDateKey;
+  createBlockedReason?: string;
+  /** Moves focus to the session link of this date. */
+  focusDate?: RecurrenceDateKey;
+  onDateFocused?: () => void;
 };
+
+const CREATE_BLOCKED_ID = "series-create-blocked";
 
 export const SERIES_DATE_LABELS: Record<SeriesDateKind, string> = {
   scheduled: "Scheduled",
@@ -93,6 +102,12 @@ function DateRow({
   onCancelDate,
   onUndoCancelDate,
   onDeleteSession,
+  onCreateSession,
+  creating,
+  busy,
+  createBlocked,
+  focusLink,
+  onLinkFocused,
 }: {
   entry: SeriesDateEntry;
   date: RecurrenceDateKey;
@@ -101,7 +116,20 @@ function DateRow({
   onCancelDate?: (date: RecurrenceDateKey) => void;
   onUndoCancelDate?: (date: RecurrenceDateKey) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
+  onCreateSession?: (date: RecurrenceDateKey) => void;
+  creating: boolean;
+  busy: boolean;
+  createBlocked: boolean;
+  focusLink: boolean;
+  onLinkFocused?: () => void;
 }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  // An effect runs after the parent view takes focus on mount.
+  useEffect(() => {
+    if (!focusLink || !link.current) return;
+    link.current.focus();
+    onLinkFocused?.();
+  }, [focusLink, onLinkFocused]);
   const longDate = formatSeriesDate(date, "long");
   const sessionId = entry.kind === "created" ? entry.eventId : null;
   // Cancel and undo share one button element, so that keyboard focus stays on it.
@@ -112,7 +140,8 @@ function DateRow({
       : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-date={date} data-kind={entry.kind}>
-      <div className="min-w-0 flex-1 break-words">
+      {/* On a phone, two buttons beside the date leave too little room for it. */}
+      <div className={`min-w-0 flex-1 break-words ${onCreateSession && !readOnly ? "basis-full sm:basis-0" : ""}`}>
         <p
           className={`text-sm font-semibold font-sans ${entry.kind === "created" || entry.kind === "scheduled" ? "text-foreground" : "text-foreground-muted"}`}
         >
@@ -126,6 +155,7 @@ function DateRow({
       </div>
       {sessionId ? (
         <Link
+          ref={link}
           href={sessionHref(sessionId)}
           target="_blank"
           rel="noopener noreferrer"
@@ -136,7 +166,16 @@ function DateRow({
       ) : null}
       {readOnly ? null : (
         <>
-          {toggle ? <SeriesDateActionButton {...toggle} /> : null}
+          {toggle ? <SeriesDateActionButton {...toggle} disabled={busy} /> : null}
+          {onCreateSession ? (
+            <SeriesDateActionButton
+              label={creating ? "Creating…" : "Create session now"}
+              ariaLabel={creating ? `Creating the session on ${longDate}` : `Create the session on ${longDate} now`}
+              describedBy={createBlocked ? CREATE_BLOCKED_ID : undefined}
+              disabled={busy || createBlocked}
+              onClick={() => onCreateSession(entry.date)}
+            />
+          ) : null}
           {sessionId && onDeleteSession ? (
             <SeriesDateActionButton
               label="Delete session"
@@ -173,6 +212,11 @@ export function SeriesScheduleCalendar({
   onCancelDate,
   onUndoCancelDate,
   onDeleteSession,
+  onCreateSession,
+  creatingDate,
+  createBlockedReason,
+  focusDate,
+  onDateFocused,
 }: SeriesScheduleCalendarProps) {
   const today = dateKeyInTimeZone(now, schedule.timeZone);
   const entries = buildSeriesDateEntries(schedule, sessions, sessionDurationMs, now);
@@ -293,6 +337,11 @@ export function SeriesScheduleCalendar({
       </div>
 
       <section aria-label={`Dates in ${title}`} data-tour="series-dates">
+        {createBlockedReason && !readOnly && onCreateSession && monthEntries.some(({ entry }) => entry.kind === "scheduled") ? (
+          <p id={CREATE_BLOCKED_ID} className="mb-2 text-sm text-foreground-secondary font-sans">
+            {createBlockedReason}
+          </p>
+        ) : null}
         {monthEntries.length === 0 ? (
           <p className="py-6 text-center text-sm text-foreground-muted font-sans">No series dates in {title}.</p>
         ) : (
@@ -307,6 +356,12 @@ export function SeriesScheduleCalendar({
                 onCancelDate={onCancelDate}
                 onUndoCancelDate={onUndoCancelDate}
                 onDeleteSession={onDeleteSession}
+                onCreateSession={entry.kind === "scheduled" ? onCreateSession : undefined}
+                creating={entry.date === creatingDate}
+                busy={Boolean(creatingDate)}
+                createBlocked={Boolean(createBlockedReason)}
+                focusLink={entry.date === focusDate}
+                onLinkFocused={onDateFocused}
               />
             ))}
           </ul>
