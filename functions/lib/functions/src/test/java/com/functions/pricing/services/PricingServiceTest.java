@@ -49,6 +49,15 @@ public class PricingServiceTest {
     }
 
     @Test
+    public void anuBadmintonPaysHalfAPercentAndRoundsTheCombinedSurchargeOnce() {
+        String organiserId = "IMeDGvNIZ1c74R0Hq2rrlemPaGl1";
+        assertEquals(50L, PricingService.calculateSportsHubFee(10_000L, organiserId));
+        assertEquals(245L, PricingService.calculateStripeFee(10_000L, organiserId));
+        assertEquals(6L, PricingService.calculateSportsHubFee(1_001L, organiserId));
+        assertEquals(52L, PricingService.calculateStripeFee(1_001L, organiserId));
+    }
+
+    @Test
     public void quoteWithoutEventPromosReturnsSubtotalWithoutReadingRepository() {
         EventData event = eventWithTicket(1500, null);
         ResolvedEventTicketType ticket = EventTicketTypeService.resolveById(event, "ticket-1");
