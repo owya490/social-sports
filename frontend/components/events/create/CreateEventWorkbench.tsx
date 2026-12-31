@@ -453,8 +453,9 @@ export function CreateEventWorkbench({
     }
   };
 
+  const sessionCount = data.newRecurrenceData.dates?.length ?? data.newRecurrenceData.recurrenceAmount;
   const recurrenceLabel = data.newRecurrenceData.recurrenceEnabled
-    ? formatFrequency(data.newRecurrenceData.frequency)
+    ? `${formatFrequency(data.newRecurrenceData.frequency)}, ${sessionCount} ${sessionCount === 1 ? "session" : "sessions"}`
     : "Off";
   const showDateChangesReset = dateChangesReset && data.newRecurrenceData.recurrenceEnabled;
   const acceptPaymentsLabel = isFreeEvent ? "Accept bookings" : "Accept payments";
