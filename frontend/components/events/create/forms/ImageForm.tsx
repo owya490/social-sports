@@ -2,7 +2,6 @@ import { ImageSection } from "@/components/gallery/ImageSection";
 import { ImageConfig, ImageType } from "@/interfaces/ImageTypes";
 import { UserData } from "@/interfaces/UserTypes";
 import { AllImageData, uploadEventImage, uploadEventThumbnail } from "@/services/src/images/imageService";
-import imageCompression from "browser-image-compression";
 import { useState } from "react";
 
 type ImageFormProps = AllImageData & {
@@ -50,26 +49,14 @@ export function ImageForm({
 
     onUploadingChange?.(true);
     try {
-      let fileToUpload = imageFile;
-      const fileSizeInMB = imageFile.size / (1024 * 1024);
-
-      // Only compress if file is 2MB or larger
-      if (fileSizeInMB >= 2) {
-        const options = {
-          maxSizeMB: 2, // Maximum size of the image after compression
-          useWebWorker: true,
-        };
-        fileToUpload = await imageCompression(imageFile, options);
-      }
-
       if (updateFieldName === "thumbnail") {
-        const downloadUrl = await uploadEventThumbnail(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventThumbnail(user.userId, imageFile);
         setThumbnailUrls([downloadUrl, ...eventThumbnailsUrls]);
         updateField({
           thumbnail: downloadUrl,
         });
       } else if (updateFieldName === "image") {
-        const downloadUrl = await uploadEventImage(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventImage(user.userId, imageFile);
         setImageUrls([downloadUrl, ...eventImageUrls]);
         updateField({
           image: downloadUrl,
@@ -78,8 +65,8 @@ export function ImageForm({
 
       setErrorMessage(null);
     } catch (error) {
-      console.error("Error during image compression:", error);
-      setErrorMessage("Failed to compress the image. Please try again.");
+      console.error("Error uploading image:", error);
+      setErrorMessage("Failed to upload the image. Please try again.");
     } finally {
       onUploadingChange?.(false);
     }

@@ -9,7 +9,6 @@ import { updateUser } from "@/services/src/users/usersService";
 import { bustUserLocalStorageCache } from "@/services/src/users/usersUtils/getUsersUtils";
 import { Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import imageCompression from "browser-image-compression";
 import { useEffect, useState } from "react";
 
 interface ProfilePhotoSelectionModalProps {
@@ -64,19 +63,7 @@ export const ProfilePhotoSelectionModal = ({ isOpen, onClose, user, setUser }: P
     setErrorMessage(null);
 
     try {
-      let fileToUpload = imageFile;
-      const fileSizeInMB = imageFile.size / (1024 * 1024);
-
-      // Only compress if file is 2MB or larger
-      if (fileSizeInMB >= 2) {
-        const options = {
-          maxSizeMB: 2,
-          useWebWorker: true,
-        };
-        fileToUpload = await imageCompression(imageFile, options);
-      }
-
-      const downloadUrl = await uploadProfilePhoto(user.userId, fileToUpload);
+      const downloadUrl = await uploadProfilePhoto(user.userId, imageFile);
 
       // Add the new photo to the beginning of the list
       const updatedPhotos = [downloadUrl, ...profilePhotoUrls];

@@ -434,13 +434,7 @@ function CollectionChangePhotoPanel({
       return;
     }
     try {
-      let fileToUpload = file;
-      const fileSizeInMB = file.size / (1024 * 1024);
-      if (fileSizeInMB >= 2) {
-        const imageCompression = (await import("browser-image-compression")).default;
-        fileToUpload = await imageCompression(file, { maxSizeMB: 2, useWebWorker: true });
-      }
-      const downloadUrl = await uploadEventImage(user.userId, fileToUpload);
+      const downloadUrl = await uploadEventImage(user.userId, file);
       setImageUrls((prev) => [downloadUrl, ...prev.filter((url) => url !== downloadUrl)]);
       setDraftImage(downloadUrl);
       setDirty(true);

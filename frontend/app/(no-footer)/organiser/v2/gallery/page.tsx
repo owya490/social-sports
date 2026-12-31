@@ -10,7 +10,6 @@ import {
   uploadEventImage,
   uploadEventThumbnail,
 } from "@/services/src/images/imageService";
-import imageCompression from "browser-image-compression";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 const logger = new Logger("OrganiserGalleryV2");
@@ -67,16 +66,11 @@ export default function OrganiserGalleryV2Page() {
     setUploading(true);
     setUploadError(null);
     try {
-      let fileToUpload = file;
-      const fileSizeInMB = file.size / (1024 * 1024);
-      if (fileSizeInMB >= 2) {
-        fileToUpload = await imageCompression(file, { maxSizeMB: 2, useWebWorker: true });
-      }
       if (type === "thumbnail") {
-        const downloadUrl = await uploadEventThumbnail(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventThumbnail(user.userId, file);
         setThumbnailUrls((prev) => [downloadUrl, ...prev]);
       } else {
-        const downloadUrl = await uploadEventImage(user.userId, fileToUpload);
+        const downloadUrl = await uploadEventImage(user.userId, file);
         setImageUrls((prev) => [downloadUrl, ...prev]);
       }
     } catch (uploadErr) {
