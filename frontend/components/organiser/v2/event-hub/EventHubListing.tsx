@@ -405,6 +405,7 @@ export function EventHubListing({
           <EventHubEditForm
             key={eventId}
             eventId={eventId}
+            organiserId={user.userId}
             eventName={eventName}
             eventDescription={eventDescription}
             eventStartDate={eventStartDate}

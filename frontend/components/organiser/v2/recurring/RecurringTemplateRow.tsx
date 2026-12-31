@@ -40,7 +40,10 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
   const dateCount = Object.values(schedule?.dates ?? {})
     .filter(({ status }) => status !== RecurrenceDateStatus.CANCELLED).length;
   const scheduleLine = schedule
-    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"} · creates sessions ${schedule.createDaysBefore} ${schedule.createDaysBefore === 1 ? "day" : "days"} before`
+    ? `${getRecurrencePatternLabel(schedule)} · ${dateCount} ${dateCount === 1 ? "date" : "dates"}`
+    : "";
+  const createLine = schedule && status === "Active"
+    ? `creates sessions ${schedule.createDaysBefore} ${schedule.createDaysBefore === 1 ? "day" : "days"} before`
     : "";
 
   return (
@@ -89,7 +92,7 @@ export function RecurringTemplateRow({ template, sessionStarts }: RecurringTempl
           <p className="text-xs text-foreground-muted font-sans mt-1.5 flex items-start gap-1">
             <ArrowPathIcon className="inline h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 break-words">
-              {[status, scheduleLine].filter(Boolean).join(" · ")}
+              {[status, scheduleLine, createLine].filter(Boolean).join(" · ")}
             </span>
           </p>
         </div>

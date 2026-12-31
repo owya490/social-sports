@@ -120,6 +120,7 @@ describe("Organiser event row status", () => {
 
     expect(markup).toContain("Private");
     expect(markup).toContain(date ? `${label} · Weekly` : ">Updating</span>");
+    expect(markup.includes("creates sessions 1 day before")).toBe(label === "Active");
     if (label === "Updating") expect(markup).not.toContain("Next:");
     expect(markup).not.toContain("Bookings paused");
   });

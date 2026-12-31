@@ -219,6 +219,7 @@ export const RecurringEventsForm = ({
         </label>
         <select
           id="recurrence-days-before"
+          aria-describedby="recurrence-days-before-note"
           className={clubhouseSelectClass}
           value={newRecurrenceData.createDaysBefore.toString()}
           onChange={(e) => handleCreateDaysBeforeChange(e.target.value)}
@@ -232,6 +233,9 @@ export const RecurringEventsForm = ({
             );
           })}
         </select>
+        <p id="recurrence-days-before-note" className="mt-2 text-xs text-foreground-muted font-sans">
+          People can book a session only after it is created.
+        </p>
       </div>
     </div>
   );

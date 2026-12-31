@@ -9,16 +9,19 @@ import {
   RecurrenceSchedule,
   RecurrenceTemplateId,
 } from "@/interfaces/RecurringEventTypes";
+import { UserId } from "@/interfaces/UserTypes";
 import { Timestamp } from "firebase/firestore";
 import { executeGlobalAppControllerFunction } from "../src/functions/functionsUtils";
 import {
   createRecurrenceSession,
   createRecurrenceTemplate,
   deleteRecurrenceTemplate,
+  findSeriesDateClash,
   getRecurrenceOverview,
   getRecurrencePatternLabel,
   updateRecurrenceTemplate,
 } from "../src/recurringEvents/recurringEventsService";
+import { getPrivateUserById } from "../src/users/usersService";
 import { findRecurrenceTemplateDoc } from "../src/recurringEvents/recurringEventsUtils";
 
 jest.mock("../src/functions/functionsUtils", () => ({
@@ -140,6 +143,46 @@ describe("recurrence schedule readers", () => {
       upcoming: [movedStart],
       latest: movedStart,
     });
+  });
+
+  it.each([
+    ["a scheduled date", "2026-09-28T09:00:00Z", true, true],
+    // 23:30 on 27 September in UTC is 28 September in Sydney.
+    ["a scheduled date in the time zone of the series", "2026-09-27T23:30:00Z", true, true],
+    ["a cancelled date", "2026-09-29T09:00:00Z", true, false],
+    ["a day with no date", "2026-09-30T09:00:00Z", true, false],
+    ["another time on the same day", "2026-09-21T10:00:00Z", true, false],
+    ["a scheduled date of a paused series", "2026-09-28T09:00:00Z", false, false],
+    ["a scheduled date that ended", "2026-09-14T09:00:00Z", true, false],
+  ])("finds a clash when a session moves to %s", async (_, to, recurrenceEnabled, clashes) => {
+    jest.useFakeTimers({ now });
+    const eventId = "event-1" as EventId;
+    const series = {
+      ...template,
+      recurrenceData: { ...template.recurrenceData, recurrenceEnabled },
+      schedule: {
+        ...schedule,
+        dates: {
+          "2026-09-14": { status: RecurrenceDateStatus.SCHEDULED },
+          "2026-09-21": { status: RecurrenceDateStatus.CREATED, eventId },
+          "2026-09-28": { status: RecurrenceDateStatus.SCHEDULED },
+          "2026-09-29": { status: RecurrenceDateStatus.CANCELLED },
+        },
+      },
+    };
+    const other = { ...series, schedule: { ...schedule, dates: { "2026-09-30": { status: RecurrenceDateStatus.SCHEDULED } } } };
+    (getPrivateUserById as jest.Mock).mockResolvedValue({ recurrenceTemplates: ["missing", "other", "series"] });
+    findTemplate.mockImplementation(async (id) => {
+      if ((id as string) === "missing") throw new Error("Not found");
+      return { data: () => ((id as string) === "series" ? series : other) } as unknown as Awaited<ReturnType<typeof findTemplate>>;
+    });
+
+    const clash = await findSeriesDateClash("user" as UserId, eventId, new Date("2026-09-21T09:00:00Z"), new Date(to));
+
+    expect(clash).toEqual(clashes
+      ? { recurrenceTemplateId: "series", date: "2026-09-28", timeZone: "Australia/Sydney" }
+      : undefined);
+    jest.useRealTimers();
   });
 
   it("takes the label from the last pattern when available", () => {
