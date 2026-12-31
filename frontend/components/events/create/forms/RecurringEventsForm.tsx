@@ -1,6 +1,6 @@
 import { Frequency, NewRecurrenceFormData } from "@/interfaces/RecurringEventTypes";
 import { dateYmdInLocalToDate } from "@/services/src/datetimeUtils";
-import { RecurringEventsFrequencyMetadata } from "@/services/src/recurringEvents/recurringEventsConstants";
+import { MAX_CREATE_DAYS_BEFORE } from "@/services/src/recurringEvents/recurringEventsConstants";
 import {
   generatePatternDates,
   MAX_SCHEDULED_DATES,
@@ -9,7 +9,6 @@ import {
 import { Radio, Switch } from "@mantine/core";
 import { Option, Select } from "@material-tailwind/react";
 import { Timestamp } from "firebase/firestore";
-import { useEffect } from "react";
 import { RecurringEventsPreviewTable } from "./RecurringEventsPreviewTable";
 import "./form.css";
 
@@ -42,19 +41,6 @@ export const RecurringEventsForm = ({
 }: RecurringEventsFormProps) => {
   const { frequency, recurrenceAmount } = newRecurrenceData;
   const recurrenceDates = previewDates(frequency, startDate, recurrenceAmount);
-
-  useEffect(() => {
-    const maxCreateDaysBefore =
-      RecurringEventsFrequencyMetadata[newRecurrenceData.frequency].maxPriorDaysForEventCreation;
-
-    if (newRecurrenceData.createDaysBefore > maxCreateDaysBefore) {
-      setRecurrenceData({
-        ...newRecurrenceData,
-        createDaysBefore: maxCreateDaysBefore,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- clamp when frequency changes only
-  }, [newRecurrenceData.frequency]);
 
   const handleRecurrenceEnabledChange = (value: boolean) => {
     setRecurrenceData({
@@ -151,11 +137,7 @@ export const RecurringEventsForm = ({
           value={newRecurrenceData.createDaysBefore.toString()}
           onChange={(e) => handleCreateDaysBeforeChange(e.target.value)}
         >
-          {[
-            ...Array(
-              RecurringEventsFrequencyMetadata[newRecurrenceData.frequency].maxPriorDaysForEventCreation
-            ).keys(),
-          ].map((value, idx) => {
+          {[...Array(MAX_CREATE_DAYS_BEFORE).keys()].map((value, idx) => {
             value += 1;
             return (
               <option key={`maxPriorEventCreate-option-${idx}`} value={`${value}`}>
@@ -226,35 +208,23 @@ export const RecurringEventsForm = ({
                   </Select>
                 </div>
 
-                {
-                  // Every Frequency has its own select as dynamically changing Option(s) leads to unintended behaviour whilst selecting
-                  [Frequency.WEEKLY, Frequency.FORTNIGHTLY, Frequency.MONTHLY].map((frequency, idx) => {
-                    return (
-                      newRecurrenceData.frequency === frequency && (
-                        <div className="my-4" id="recurrenceSelectors" key={`createDaysBefore-${idx}`}>
-                          <Select
-                            size="md"
-                            label="Create sessions (days before)"
-                            value={newRecurrenceData.createDaysBefore.toString()}
-                            onChange={handleCreateDaysBeforeChange}
-                          >
-                            {[
-                              ...Array(RecurringEventsFrequencyMetadata[frequency].maxPriorDaysForEventCreation)
-                                .keys(),
-                            ].map((value, idx) => {
-                              value += 1;
-                              return (
-                                <Option key={`maxPriorEventCreate-option-${idx}`} value={`${value}`}>
-                                  {value === 1 ? "1 day" : `${value} days`}
-                                </Option>
-                              );
-                            })}
-                          </Select>
-                        </div>
-                      )
-                    );
-                  })
-                }
+                <div className="my-4" id="recurrenceSelectors">
+                  <Select
+                    size="md"
+                    label="Create sessions (days before)"
+                    value={newRecurrenceData.createDaysBefore.toString()}
+                    onChange={handleCreateDaysBeforeChange}
+                  >
+                    {[...Array(MAX_CREATE_DAYS_BEFORE).keys()].map((value, idx) => {
+                      value += 1;
+                      return (
+                        <Option key={`maxPriorEventCreate-option-${idx}`} value={`${value}`}>
+                          {value === 1 ? "1 day" : `${value} days`}
+                        </Option>
+                      );
+                    })}
+                  </Select>
+                </div>
               </>
             )
           )}
