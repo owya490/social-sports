@@ -237,6 +237,8 @@ public class RecurrenceSessionDeleteIntegrationTest {
         try (var firebase = mockStatic(FirebaseService.class)) {
             firebase.when(FirebaseService::getFirestore).thenReturn(db);
             firebase.when(() -> FirebaseService.createFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
+                    .thenCallRealMethod();
+            firebase.when(() -> FirebaseService.createRetryingFirestoreTransaction(org.mockito.ArgumentMatchers.any()))
                     .thenAnswer(call -> {
                         when(clock.instant()).thenReturn(Instant.parse("2027-01-04T08:00:01Z"));
                         return call.callRealMethod();

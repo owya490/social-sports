@@ -10,7 +10,11 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +36,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -72,10 +77,15 @@ import com.functions.global.handlers.Global;
 import com.functions.global.models.AuthContext;
 import com.functions.stripe.config.StripeConfig;
 import com.functions.utils.JavaUtils;
+import com.google.api.core.ApiFutures;
+import com.google.api.gax.grpc.GrpcStatusCode;
+import com.google.api.gax.rpc.AbortedException;
 import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
+import com.google.cloud.firestore.Transaction;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.cloud.functions.HttpRequest;
 import com.google.cloud.functions.HttpResponse;
@@ -365,6 +375,31 @@ public class RecurrenceScheduleCronServiceIntegrationTest {
         assertEquals(1, collectionIds("Events/Active/Public").size());
         assertEquals(1, db.collection("Tickets").get().get().size());
         assertEquals(seriesAfterFirstRun, doc("RecurringEvents/Active/Public/" + SERIES_ID));
+    }
+
+    @Test
+    public void retriesASeriesWhenContentionAbortsARead() throws Exception {
+        seedOrganiser();
+        seedConvertedSeries(true, Map.of(FIRST_DATE, scheduled()), LocalDate.of(2026, 8, 23));
+        AtomicInteger attempts = new AtomicInteger();
+        Firestore contended = mock(Firestore.class, delegatesTo(db));
+        doAnswer(call -> {
+            Transaction.Function<?> callback = call.getArgument(0);
+            return db.runTransaction(transaction -> {
+                if (attempts.getAndIncrement() > 0) {
+                    return callback.updateCallback(transaction);
+                }
+                Transaction aborting = mock(Transaction.class, delegatesTo(transaction));
+                doReturn(ApiFutures.immediateFailedFuture(new AbortedException(
+                        new RuntimeException("Transaction lock timeout"),
+                        GrpcStatusCode.of(io.grpc.Status.Code.ABORTED), false)))
+                        .when(aborting).getAll(any(DocumentReference[].class));
+                return callback.updateCallback(aborting);
+            });
+        }).when(contended).runTransaction(any(Transaction.Function.class));
+        setStaticDb(FirebaseService.class, contended);
+
+        assertEquals(1, cron(LocalDate.of(2026, 8, 23)).runSeries(SERIES_ID).createdEventIds().size());
     }
 
     @Test
