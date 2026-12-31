@@ -442,6 +442,7 @@ export function CreateEventWorkbench({
 
   const handleRecurrenceSave = (next: NewRecurrenceFormData) => {
     updateField({ newRecurrenceData: next });
+    setDateChangesReset(false);
   };
 
   const onRecurrenceCancelEnable = () => {

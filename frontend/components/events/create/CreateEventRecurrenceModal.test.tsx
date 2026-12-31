@@ -65,11 +65,13 @@ describe("CreateEventRecurrenceModal", () => {
   it("does not save while a date is in the field and not added", () => {
     const panel = mount();
     panel.form().onPendingDateChange("2027-03-03");
+    expect(panel.unsaved()).toBe(true);
     panel.save();
     expect(panel.onSave).not.toHaveBeenCalled();
     expect(panel.message()).toBe('Select "Add date", or clear the date.');
 
     panel.form().onPendingDateChange("");
+    expect(panel.unsaved()).toBe(false);
     panel.save();
     expect(panel.onSave).toHaveBeenCalledTimes(1);
   });

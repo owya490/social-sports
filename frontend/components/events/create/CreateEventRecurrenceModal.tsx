@@ -21,11 +21,21 @@ type BodyProps = {
   onClose: () => void;
   onCancelEnable: () => void;
   onUnsavedChange: (unsaved: boolean) => void;
+  pendingDate: string;
+  onPendingDateChange: (date: string) => void;
 };
 
-function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnable, onUnsavedChange }: BodyProps) {
+function RecurrencePanelBody({
+  startDate,
+  initial,
+  onSave,
+  onClose,
+  onCancelEnable,
+  onUnsavedChange,
+  pendingDate,
+  onPendingDateChange,
+}: BodyProps) {
   const [draft, setDraft] = useState<NewRecurrenceFormData>(initial);
-  const [pendingDate, setPendingDate] = useState("");
   const [saveRefused, setSaveRefused] = useState(false);
 
   // Only chosen dates take real work to make again, so only they ask before the panel closes.
@@ -61,7 +71,7 @@ function RecurrencePanelBody({ startDate, initial, onSave, onClose, onCancelEnab
         newRecurrenceData={draft}
         setRecurrenceData={changeDraft}
         hideEnableSwitch
-        onPendingDateChange={setPendingDate}
+        onPendingDateChange={onPendingDateChange}
       />
       {/* Always on the page, so that a screen reader announces the message. */}
       <p role="status" className={saveRefused && pendingDate ? "mt-4 text-sm text-danger font-sans" : "sr-only"}>
@@ -100,9 +110,11 @@ export function CreateEventRecurrenceModal({
   onCancelEnable,
 }: CreateEventRecurrenceModalProps) {
   const [unsaved, setUnsaved] = useState(false);
+  const [pendingDate, setPendingDate] = useState("");
 
   const close = () => {
     setUnsaved(false);
+    setPendingDate("");
     onClose();
   };
 
@@ -112,7 +124,7 @@ export function CreateEventRecurrenceModal({
   };
 
   return (
-    <EventHubPanel open={open} onClose={handleDismiss} title="Recurring event" wide hasUnsavedChanges={unsaved}>
+    <EventHubPanel open={open} onClose={handleDismiss} title="Recurring event" wide hasUnsavedChanges={unsaved || pendingDate !== ""}>
       {open ? (
         <RecurrencePanelBody
           startDate={startDate}
@@ -121,6 +133,8 @@ export function CreateEventRecurrenceModal({
           onClose={close}
           onCancelEnable={onCancelEnable}
           onUnsavedChange={setUnsaved}
+          pendingDate={pendingDate}
+          onPendingDateChange={setPendingDate}
         />
       ) : null}
     </EventHubPanel>
