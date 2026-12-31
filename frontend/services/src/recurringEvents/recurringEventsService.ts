@@ -114,7 +114,7 @@ export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<R
   }
 }
 
-export type SeriesDateClash = { recurrenceTemplateId: RecurrenceTemplateId; date: RecurrenceDateKey; timeZone: string };
+export type SeriesDateClash = { recurrenceTemplateId: RecurrenceTemplateId; date: RecurrenceDateKey };
 
 /** The scheduled date that also gets a session on the day that this session moves to. */
 export async function findSeriesDateClash(
@@ -133,7 +133,7 @@ export async function findSeriesDateClash(
   if (date === dateKeyInTimeZone(from, timeZone) || dates[date]?.status !== RecurrenceDateStatus.SCHEDULED) return;
   const durationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
   if (sessionStartInstant(date, startTime, timeZone).getTime() + durationMs <= Date.now()) return;
-  return { recurrenceTemplateId, date, timeZone };
+  return { recurrenceTemplateId, date };
 }
 
 export async function getRecurrenceTemplate(recurrenceTemplateId: RecurrenceTemplateId): Promise<RecurrenceTemplate> {

@@ -5,7 +5,6 @@ import { EventData, EventId } from "@/interfaces/EventTypes";
 import { ConflictError } from "@/interfaces/exceptions/ConflictError";
 import { UserId } from "@/interfaces/UserTypes";
 import { getLocationCoordinates, initializeAutocomplete, useGoogleMapsScript } from "@/services/src/maps/mapsService";
-import { dateKeyInTimeZone } from "@/services/src/recurringEvents/recurrenceDates";
 import { findSeriesDateClash, SeriesDateClash } from "@/services/src/recurringEvents/recurringEventsService";
 import { LinkIcon, MapPinIcon, StarIcon } from "@heroicons/react/24/outline";
 import { Timestamp } from "firebase/firestore";
@@ -94,7 +93,7 @@ export function EventHubEditForm({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [schedule, setSchedule] = useState<EventHubScheduleValue | null>(null);
-  const [foundClash, setFoundClash] = useState<SeriesDateClash>();
+  const [foundClash, setFoundClash] = useState<SeriesDateClash & { start: Timestamp }>();
 
   const readOnly = !isActive || ended;
   const changes = getEventDetailsChanges(initialValues, {
@@ -104,10 +103,8 @@ export function EventHubEditForm({
     registrationDeadline: schedule?.registrationDeadline ?? initialValues.registrationDeadline,
   });
   const dirty = Object.keys(changes).length > 0;
-  // A clash is about one day, so another start date removes it.
-  const clash = foundClash && changes.startDate &&
-    dateKeyInTimeZone(changes.startDate.toDate(), foundClash.timeZone) === foundClash.date ? foundClash : undefined;
-  const canSave = dirty && !readOnly && !saving && Boolean(schedule && !schedule.hasBlockingWarning) && !locationError && !clash;
+  const clash = foundClash && changes.startDate?.isEqual(foundClash.start) ? foundClash : undefined;
+  const canSave = dirty && !readOnly && !saving && Boolean(schedule && !schedule.hasBlockingWarning) && !locationError;
 
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
   const locationInputRef = useRef<HTMLInputElement>(null);
@@ -146,7 +143,7 @@ export function EventHubEditForm({
     }
   };
 
-  const save = async (withClash: boolean) => {
+  const save = async (withClash = false) => {
     if (readOnly || saving || !dirty || !schedule || schedule.hasBlockingWarning) return;
 
     if (changes.location !== undefined && !selectionMade && location.trim() !== "") {
@@ -160,14 +157,17 @@ export function EventHubEditForm({
 
     setSaving(true);
     setSaveError("");
+    setFoundClash(undefined);
     try {
       if (changes.startDate && !series && !withClash) {
         // The move is still possible when the series cannot be read.
         const found = await findSeriesDateClash(
           organiserId, eventId, initialValues.startDate.toDate(), changes.startDate.toDate()
         ).catch(() => undefined);
-        setFoundClash(found);
-        if (found) return;
+        if (found) {
+          setFoundClash({ ...found, start: changes.startDate });
+          return;
+        }
       }
       if (changes.location !== undefined) {
         changes.locationLatLng = locationLatLng ?? await getLocationCoordinates(location);
@@ -184,7 +184,7 @@ export function EventHubEditForm({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!clash) void save(false);
+    void save();
   };
 
   return (
@@ -235,8 +235,9 @@ export function EventHubEditForm({
         {clash ? (
           <div ref={showMessage} role="alert" className="space-y-3 rounded-xl border border-border bg-surface-muted p-3 text-sm text-foreground font-sans">
             <p>
-              This series already has a session planned for {formatSeriesDate(clash.date, "long")}. If you save, there will
-              be two sessions on that day. If you want only one, cancel that date in the series first.
+              This session is part of a series, and the series has another session planned for{" "}
+              {formatSeriesDate(clash.date, "long")}. If you save, there will be two sessions on that day. If you want only
+              one, first cancel that date in the Recurrence tab of the series.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <EventHubGhostButton onClick={() => void save(true)}>Save anyway</EventHubGhostButton>

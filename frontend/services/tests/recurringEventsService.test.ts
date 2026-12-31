@@ -180,7 +180,7 @@ describe("recurrence schedule readers", () => {
     const clash = await findSeriesDateClash("user" as UserId, eventId, new Date("2026-09-21T09:00:00Z"), new Date(to));
 
     expect(clash).toEqual(clashes
-      ? { recurrenceTemplateId: "series", date: "2026-09-28", timeZone: "Australia/Sydney" }
+      ? { recurrenceTemplateId: "series", date: "2026-09-28" }
       : undefined);
     jest.useRealTimers();
   });
