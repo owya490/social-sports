@@ -374,7 +374,7 @@ public class RecurrenceScheduleCronService {
         LocalDate sessionDate = LocalDate.parse(date);
         Instant now = clock.instant();
         Map<String, String> eventIdByDate = new HashMap<>();
-        Attempt created = FirebaseService.createFirestoreTransaction(transaction -> {
+        Attempt created = FirebaseService.createRetryingFirestoreTransaction(transaction -> {
             SeriesCopy copy = RecurringEventsService.requireConvertedSeries(seriesId,
                     RecurrenceSeriesRepository.readAllCopies(seriesId, transaction), uid);
             RecurrenceSchedule schedule = copy.schedule();
