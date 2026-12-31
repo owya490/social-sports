@@ -1,6 +1,7 @@
 "use client";
 import FilterBanner from "@/components/Filter/FilterBanner";
 import { MaintenanceBanner } from "@/components/MaintenanceBanner";
+import FeaturedEvent, { getFeaturedEvent } from "@/components/home/FeaturedEvent";
 import EventCard from "@/components/events/EventCard";
 import { UserCard } from "@/components/users/UserCard";
 import { EmptyEventData, EventData, SearchType } from "@/interfaces/EventTypes";
@@ -15,6 +16,7 @@ import {
   getUsernameMapping,
   searchUserByKeyword,
 } from "@/services/src/users/usersService";
+import { Timestamp } from "firebase/firestore";
 import { Alert } from "@material-tailwind/react";
 import Image from "@/components/elements/AppImage";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -211,11 +213,26 @@ function DashboardContent() {
     };
   }, [showLoginSuccess]);
 
+  const featured =
+    !loading && searchType === SearchType.EVENT
+      ? getFeaturedEvent(eventDataList, Timestamp.now().toMillis())
+      : undefined;
+  const remainingEvents = eventDataList.filter((event) => !featured || event.eventId !== featured.eventId);
+
   return (
     <>
       <MaintenanceBanner />
-      <div>
-        <div className="flex justify-center">
+      <div className="mx-auto max-w-[1320px] px-4 pt-2 md:pt-6 sm:px-8 lg:px-12 lg:pt-9">
+        <h1
+          className={
+            searchType === SearchType.EVENT && !searchParams?.get("event")
+              ? "sr-only md:not-sr-only md:text-4xl md:font-bold md:tracking-tight"
+              : "text-3xl font-bold tracking-tight md:text-4xl"
+          }
+        >
+          {searchType === SearchType.USER ? "Users" : searchParams?.get("event") ? "Event results" : "Upcoming events"}
+        </h1>
+        <div className={searchType === SearchType.USER ? "hidden" : "md:mt-3 md:mb-6"}>
           <FilterBanner
             eventDataList={searchDataList}
             allEventsDataList={allEventsDataList}
@@ -233,7 +250,7 @@ function DashboardContent() {
             Successfully logged in!
           </Alert>
         </div>
-        <div className="flex flex-col items-center w-full min-h-[60vh] mt-4 px-3 sm:px-20 lg:px-3 pb-10">
+        <div className="flex flex-col items-center w-full min-h-[60vh] mt-4 pb-10">
           {loading === false &&
             ((searchType === SearchType.EVENT && eventDataList.length === 0) ||
               (searchType === SearchType.USER && publicUserDataList.length === 0)) && (
@@ -252,7 +269,23 @@ function DashboardContent() {
                 </div>
               </div>
             )}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 3xl:grid-cols-6 gap-4 lg:gap-8 w-full lg:px-10 xl:px-16 2xl:px-24 3xl:px-40">
+          {featured && (
+            <div className="w-full">
+              <FeaturedEvent event={featured} />
+              {remainingEvents.length > 0 && (
+                <h2 className="mb-3 mt-4 border-t border-border pt-4 text-xl md:mb-5 md:mt-8 md:pt-6 md:text-2xl font-bold tracking-tight">
+                  More sessions
+                </h2>
+              )}
+            </div>
+          )}
+          <div
+            className={
+              searchType === SearchType.USER
+                ? "grid w-full gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                : "grid w-full grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-6"
+            }
+          >
             {searchType === SearchType.USER
               ? publicUserDataList
                   .filter((user) => user.isSearchable)
@@ -271,7 +304,7 @@ function DashboardContent() {
                       />
                     );
                   })
-              : eventDataList
+              : remainingEvents
                   .sort((a, b) => {
                     const aIsNonSportHub = a.organiserId !== SPORTSHUB_ORGANISER_ID;
                     const bIsNonSportHub = b.organiserId !== SPORTSHUB_ORGANISER_ID;
@@ -298,7 +331,8 @@ function DashboardContent() {
                         price={event.price}
                         vacancy={event.vacancy}
                         loading={loading}
-                        key={eventIdx}
+                        key={loading ? eventIdx : event.eventId}
+                        compact
                       />
                     );
                   })}

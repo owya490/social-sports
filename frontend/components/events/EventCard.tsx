@@ -21,6 +21,7 @@ interface EventCardBaseProps {
   price: number;
   vacancy: number;
   loading: boolean;
+  compact?: boolean;
 }
 
 type ClickableEventCardProps = EventCardBaseProps & {
@@ -43,10 +44,16 @@ export default function EventCard(props: EventCardProps) {
   const cardImage = thumbnail || image;
 
   return (
-    <div className="relative bg-white text-left w-full hover:cursor-pointer hover:scale-[1.02] transition-all duration-300 md:min-w-72">
+    <div
+      className={`relative bg-white text-left w-full hover:cursor-pointer hover:scale-[1.02] transition-all duration-300 ${props.compact ? "min-w-0" : "md:min-w-72"}`}
+    >
       {loading ? (
         <div className="w-full">
-          <LoadingSkeletonEventCard />
+          {props.compact ? (
+            <div className="aspect-square animate-pulse rounded-2xl bg-surface" />
+          ) : (
+            <LoadingSkeletonEventCard />
+          )}
         </div>
       ) : (
         <>
@@ -64,19 +71,32 @@ export default function EventCard(props: EventCardProps) {
                 src={cardImage}
                 alt=""
                 fill
-                // Matches the home grid: 1 column on mobile, 2 at md, 3 at lg, 4 from xl.
-                sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 33vw, 25vw"
+                sizes={
+                  props.compact
+                    ? "(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
+                    : "(max-width: 767px) 100vw, (max-width: 1023px) 50vw, (max-width: 1279px) 33vw, 25vw"
+                }
                 className="object-cover object-center"
                 onLoad={() => setImageLoaded(true)}
               />
             ) : null}
           </div>
-          <div className="p-4">
-            <div className="flex">
+          <div className={props.compact ? "pt-3" : "p-4"}>
+            <div className={props.compact ? "flex flex-wrap justify-between gap-x-1" : "flex justify-between"}>
               <h4 className="font-light text-gray-500 text-xs">{timestampToEventCardDateString(startTime)}</h4>
-              <h4 className="font-light text-gray-500 text-xs ml-auto">{getEventPriceDisplay(price)}</h4>
+              <h4
+                className={props.compact ? "text-gray-800 text-xs font-semibold" : "font-light text-gray-500 text-xs"}
+              >
+                {getEventPriceDisplay(price)}
+              </h4>
             </div>
-            <h2 className="text-lg font-semibold mt-0.5 whitespace-nowrap overflow-hidden text-core-text">
+            <h2
+              className={
+                props.compact
+                  ? "text-base font-semibold mt-1 line-clamp-2 break-words text-core-text"
+                  : "text-lg font-semibold mt-0.5 whitespace-nowrap overflow-hidden text-core-text"
+              }
+            >
               {isCardClickable ? (
                 <Link href={`/event/${props.eventId}`} className="after:absolute after:inset-0">
                   {name}

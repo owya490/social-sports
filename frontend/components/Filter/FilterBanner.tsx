@@ -67,7 +67,7 @@ export default function FilterBanner({
   const scroll = () => {
     document.getElementById("filter-overflow")?.scrollBy({
       top: 0,
-      left: 50,
+      left: 180,
       behavior: "smooth",
     });
   };
@@ -148,54 +148,29 @@ export default function FilterBanner({
   }, [triggerFilterApply]);
 
   return (
-    <div className=" w-full px-3">
-      <div className="h-20 flex items-center mt-2 w-full lg:px-10 xl:px-16 2xl:px-24 3xl:px-40">
+    <div className="w-full">
+      <div className="flex items-center gap-3 border-b border-border pb-2">
         <div
           id="filter-overflow"
-          className="overflow-auto flex items-center my-2 snap-x snap-mandatory transition-all no-scrollbar"
+          className="overflow-auto flex items-center gap-5 snap-x snap-mandatory transition-all no-scrollbar"
         >
-          {Object.entries(SPORTS_CONFIG).map((entry, idx) => {
-            const sportIdentifierString = entry[0];
-            const sportInfo = entry[1];
-            if (idx === 0) {
-              return (
-                <FilterIcon
-                  key={idx}
-                  sportIdentifierString={sportIdentifierString}
-                  image={sportInfo.iconImage}
-                  style={"h-8 w-8"}
-                  name={sportInfo.name}
-                  isFirst={true}
-                  setEventDataList={setEventDataList}
-                  allEventsDataList={eventDataList}
-                  selectedSport={selectedSport}
-                  setSelectedSport={setSelectedSport}
-                  applyFilters={applyFilters}
-                />
-              );
-            }
-            return (
-              <FilterIcon
-                key={idx}
-                sportIdentifierString={sportIdentifierString}
-                image={sportInfo.iconImage}
-                style={"h-8 w-8"}
-                name={sportInfo.name}
-                isFirst={false}
-                setEventDataList={setEventDataList}
-                allEventsDataList={eventDataList}
-                selectedSport={selectedSport}
-                setSelectedSport={setSelectedSport}
-                applyFilters={applyFilters}
-              />
-            );
-          })}
+          {Object.entries(SPORTS_CONFIG).map(([sport, info]) => (
+            <FilterIcon
+              key={sport}
+              sportIdentifierString={sport}
+              image={info.iconImage}
+              name={info.name}
+              selectedSport={selectedSport}
+              setSelectedSport={setSelectedSport}
+              applyFilters={applyFilters}
+            />
+          ))}
         </div>
-        <div className="-left-5 ml-2 mr-8 xl:hidden">
+        <div className="xl:hidden">
           <ChevronRightButton handleClick={scroll} />
         </div>
 
-        <div className="grow">
+        <div className="grow shrink-0">
           <FilterDialog
             eventDataList={eventDataList}
             setEventDataList={setEventDataList}

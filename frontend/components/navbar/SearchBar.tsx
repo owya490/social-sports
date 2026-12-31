@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIcon } from "@/svgs/SearchIcon";
+import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { Select } from "@headlessui/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -59,7 +59,6 @@ export default function SearchBar() {
   };
 
   const [isFocused, setIsFocused] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
   const groupRef = useRef(null);
   const selectRef = useRef(null);
 
@@ -89,22 +88,13 @@ export default function SearchBar() {
 
   return (
     <div
-      className={`flex border border-1 border-core-outline rounded-full h-10 pl-5 pr-1 w-fit items-center shadow-sm group transition-all duration-[400ms] ease-in-out ${
-        isFocused ? "" : `${isHovered ? "bg-core-hover" : ""}`
-      }`}
+      className="flex h-10 w-fit items-center rounded-full bg-surface pl-4 pr-1 text-sm transition-colors hover:bg-surface-hover focus-within:ring-1 focus-within:ring-border"
       ref={groupRef}
       onFocus={handleFocus}
       onBlur={handleBlur}
-      onMouseLeave={() => {
-        setIsHovered(false);
-      }}
-      onMouseEnter={() => {
-        setIsHovered(true);
-      }}
     >
       <input
-        // className={`h-9 w-64 border-0 focus:ring-0 font-thin ${isFocused ? "" : `${isHovered ? "bg-core-hover" : ""}`}`}
-        className={`h-9 w-64 border-0 focus:ring-0 font-thin bg-transparent`}
+        className="h-9 w-64 border-0 bg-transparent focus:ring-0"
         type="text"
         placeholder={`Search for ${
           SearchType[searchTypeSelected].charAt(0).toUpperCase() +
@@ -114,7 +104,6 @@ export default function SearchBar() {
         value={searchParameter}
         onChange={(e) => setSearchParameter(e.target.value)}
         onKeyDown={handleKeyPress}
-        onMouseEnter={() => setIsHovered(true)}
       />
       {/* <div className="h-full bg-black w-[1px] mx-2"></div> */}
       {/* <input
@@ -131,7 +120,7 @@ export default function SearchBar() {
       >
         <Select
           ref={selectRef}
-          className={`rounded-full font-thin border-0 py-1 px-1 pl-3 w-[5.65rem] hover:bg-core-hover focus:ring-0`}
+          className={`rounded-full bg-transparent border-0 py-1 px-1 pl-3 w-[5.65rem] hover:bg-core-hover focus:ring-0`}
           onChange={(e: any) => {
             setSearchTypeSelected(e.target.value);
           }}
@@ -143,15 +132,15 @@ export default function SearchBar() {
       </div>
       <button
         onClick={handleSearchClick}
-        className={`w-fit rounded-full border border-black bg-black transition-all duration-[400ms] text-white flex ${
+        className={`w-fit rounded-full items-center px-2 transition-all duration-[400ms] text-foreground flex ${
           isFocused ? "h-8" : "h-7"
         }`}
         aria-label="Search events"
       >
-        <div className={`font-thin text-white overflow-hidden transition-all ${isFocused ? "w-16" : "w-0"}`}>
+        <div className={`font-medium overflow-hidden transition-all ${isFocused ? "w-16" : "w-0"}`}>
           <p className="pt-[2.5px] pl-2">Search</p>
         </div>
-        <SearchIcon />
+        <MagnifyingGlassIcon className="h-5 w-5" />
       </button>
     </div>
   );

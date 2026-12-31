@@ -5,7 +5,7 @@ import Link from "next/link";
 
 export function OrganiserPill({ organiser }: { organiser: PublicUserData }) {
   return (
-    <div className="flex items-center group mr-3 md:mr-3 max-w-64 md:max-w-96">
+    <div className="flex items-center group mr-3 min-w-0 max-w-full">
       <Image
         src={organiser.profilePicture}
         alt="Organiser"
@@ -13,10 +13,10 @@ export function OrganiserPill({ organiser }: { organiser: PublicUserData }) {
         height={32}
         className="rounded-full w-8 h-8 object-cover"
       />
-      <div className="flex items-center group-hover:bg-core-hover ml-1 px-2 py-1 rounded-full mr-1">
+      <div className="flex min-w-0 items-center group-hover:bg-core-hover ml-1 px-2 py-1 rounded-full mr-1">
         <Link
           href={`/user/${organiser.userId}`}
-          className="text-sm text-gray-700 text-nowrap max-w-48 md:max-w-96 overflow-hidden font-medium transition-colors"
+          className="text-sm text-gray-700 truncate font-medium transition-colors"
         >
           {`${organiser.firstName} ${organiser.surname}`}
         </Link>
