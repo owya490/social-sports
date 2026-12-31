@@ -39,6 +39,8 @@ export type SeriesScheduleCalendarProps = {
   onMoveDate?: (date: RecurrenceDateKey, newDate: string) => string | undefined;
   /** The last day that the new date field offers. */
   latestMoveDate?: RecurrenceDateKey;
+  /** What the new date field holds, or "" when it is closed. Must not change between renders. */
+  onMoveDateTyped?: (newDate: string) => void;
   onDeleteSession?: (date: RecurrenceDateKey, eventId: EventId) => void;
   onCreateSession?: (date: RecurrenceDateKey) => void;
   creatingDate?: RecurrenceDateKey;
@@ -149,6 +151,7 @@ function DateRow({
     open: boolean;
     min: RecurrenceDateKey;
     max?: RecurrenceDateKey;
+    onTyped?: (newDate: string) => void;
     focusButton: boolean;
     onOpen: () => void;
     onMove: (newDate: string) => string | undefined;
@@ -223,6 +226,7 @@ function DateRow({
           min={reschedule.min}
           max={reschedule.max}
           disabled={busy}
+          onTyped={reschedule.onTyped}
           onMove={reschedule.onMove}
           onKeep={reschedule.onKeep}
         />
@@ -278,6 +282,7 @@ export function SeriesScheduleCalendar({
   onUndoCancelDate,
   onMoveDate,
   latestMoveDate,
+  onMoveDateTyped,
   onDeleteSession,
   onCreateSession,
   creatingDate,
@@ -298,6 +303,7 @@ export function SeriesScheduleCalendar({
       open: movingDate === date,
       min: today,
       max: latestMoveDate,
+      onTyped: onMoveDateTyped,
       focusButton: refocusDate === date,
       onButtonFocused: clearRefocus,
       onOpen: () => setMovingDate(date),

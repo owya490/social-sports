@@ -324,6 +324,28 @@ describe("SeriesRescheduleForm", () => {
     expect(markup).toContain(">Change date</button>");
     expect(markup).toContain(">Keep date</button>");
   });
+
+  it("tells the page what the field holds, and that it is empty when it closes", () => {
+    const react = jest.requireActual<typeof import("react")>("react");
+    jest.spyOn(react, "useState").mockImplementation(() => ["", jest.fn()]);
+    let cleanup: unknown;
+    jest.spyOn(react, "useEffect").mockImplementation((effect) => void (cleanup = effect()));
+    const onTyped = jest.fn();
+    const form = SeriesRescheduleForm({
+      date: "2027-03-08", min: "2027-03-03", disabled: false, onTyped, onMove: jest.fn(), onKeep: jest.fn(),
+    });
+    jest.restoreAllMocks();
+    const find = (node: ReactNode): ((event: unknown) => void) | undefined => Children.toArray(node).map((child) => {
+      if (!isValidElement(child)) return undefined;
+      const element = child as ReactElement<{ children?: ReactNode; type?: string; onChange?: (event: unknown) => void }>;
+      return element.props.type === "date" ? element.props.onChange : find(element.props.children);
+    }).find(Boolean);
+
+    find(form)!({ target: { value: "2027-03-09" } });
+    expect(onTyped).toHaveBeenLastCalledWith("2027-03-09");
+    (cleanup as () => void)();
+    expect(onTyped).toHaveBeenLastCalledWith("");
+  });
 });
 
 describe("ignoreSecondClick", () => {

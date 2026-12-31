@@ -2,15 +2,17 @@
 
 import { EventHubGhostButton } from "@/components/organiser/v2/event-hub/EventHubStage";
 import { RecurrenceDateKey } from "@/interfaces/RecurringEventTypes";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { formatSeriesDate } from "./seriesSchedule";
 import { showMessage } from "./viewHelpers";
 
-export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep }: {
+export function SeriesRescheduleForm({ date, min, max, disabled, onTyped, onMove, onKeep }: {
   date: RecurrenceDateKey;
   min: RecurrenceDateKey;
   max?: RecurrenceDateKey;
   disabled: boolean;
+  /** Tells the page what the field holds, so that a typed date is not lost. Must not change between renders. */
+  onTyped?: (newDate: string) => void;
   /** Returns the reason when the date cannot change. */
   onMove: (newDate: string) => string | undefined;
   onKeep: () => void;
@@ -20,6 +22,8 @@ export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep 
   const [refusal, setRefusal] = useState<{ text: string; count: number }>();
   const longDate = formatSeriesDate(date, "long");
   const refusalId = `series-reschedule-${date}`;
+  // A closed field holds no date.
+  useEffect(() => () => onTyped?.(""), [onTyped]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -51,6 +55,7 @@ export function SeriesRescheduleForm({ date, min, max, disabled, onMove, onKeep 
             onChange={(event) => {
               setNewDate(event.target.value);
               setRefusal(undefined);
+              onTyped?.(event.target.value);
             }}
           />
         </label>

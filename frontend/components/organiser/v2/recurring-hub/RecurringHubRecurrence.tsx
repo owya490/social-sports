@@ -110,6 +110,14 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const [leaveHref, setLeaveHref] = useState<string>();
   const router = useRouter();
   const [handleRepeatClick] = useState(ignoreSecondClick);
+  // The text in the "Change date" field of a row.
+  const [typedMoveDate, setTypedMoveDate] = useState("");
+  const [handleMoveDateTyped] = useState(() => (value: string) => {
+    setTypedMoveDate(value);
+    setError("");
+  });
+  // A new calendar closes an open field.
+  const [discardCount, setDiscardCount] = useState(0);
   const locked = readOnly || saving;
   const disabled = locked || Boolean(creatingDate);
   const sessionDurationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
@@ -134,7 +142,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
   const appliedFields = draft.lastPattern ?? initialPattern;
   const patternEdited = pattern.frequency !== appliedFields.frequency ||
     pattern.startDate !== appliedFields.startDate || pattern.endDate !== appliedFields.endDate;
-  const unsaved = dirty || patternEdited || newDate !== "";
+  const unsaved = dirty || patternEdited || newDate !== "" || typedMoveDate !== "";
   useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange]);
 
   useEffect(() => {
@@ -181,6 +189,8 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
     setAppliedPattern(undefined);
     setGenerationOverride(undefined);
     setNewDate("");
+    setTypedMoveDate("");
+    setDiscardCount((count) => count + 1);
     setAddNote(undefined);
     setError("");
     setPreview(false);
@@ -450,6 +460,10 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
       setError('Select "Add date", or clear the date.');
       return;
     }
+    if (typedMoveDate) {
+      setError('Select "Change date", or clear the date.');
+      return;
+    }
     if (appliedPattern && appliedPattern.startTime !== draft.startTime) {
       setError('Select "Update dates" again after you change the start time.');
       return;
@@ -548,6 +562,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             </label>
           </fieldset>
           <SeriesScheduleCalendar
+            key={discardCount}
             schedule={draft}
             sessions={sessions}
             month={month}
@@ -568,6 +583,7 @@ export function RecurringHubRecurrence({ template, sessions, sessionStarts, capa
             onUndoCancelDate={(date) => changeDate(date, RecurrenceDateStatus.SCHEDULED)}
             onMoveDate={moveDate}
             latestMoveDate={latestNewDate}
+            onMoveDateTyped={handleMoveDateTyped}
           >
             <form noValidate onSubmit={addDate} data-shifts-rows>
               <fieldset disabled={disabled} className="flex items-end gap-2">
