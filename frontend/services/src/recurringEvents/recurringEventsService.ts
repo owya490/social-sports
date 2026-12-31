@@ -17,7 +17,7 @@ import { getPrivateUserById } from "../users/usersService";
 import { applyGeneralAdmissionInventoryFields } from "../events/eventsUtils/eventTicketTypesUtils";
 import { executeGlobalAppControllerFunction } from "../functions/functionsUtils";
 import { formatDateInLocalYmd } from "../datetimeUtils";
-import { generatePatternDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
+import { dateKeyInTimeZone, generatePatternDates, newSeriesPattern, sessionStartInstant } from "./recurrenceDates";
 import { findRecurrenceTemplateDoc } from "./recurringEventsUtils";
 
 export const recurringEventsServiceLogger = new Logger("recurringEventsServiceLogger");
@@ -113,6 +113,28 @@ export async function getOrganiserRecurrenceTemplates(userId: UserId): Promise<R
   } catch (error) {
     throw error;
   }
+}
+
+export type SeriesDateClash = { recurrenceTemplateId: RecurrenceTemplateId; date: RecurrenceDateKey };
+
+/** The scheduled date that also gets a session on the day that this session moves to. */
+export async function findSeriesDateClash(
+  organiserId: UserId,
+  eventId: EventId,
+  from: Date,
+  to: Date
+): Promise<SeriesDateClash | undefined> {
+  // An event does not name its series, so only the series can tell.
+  const template = (await getOrganiserRecurrenceTemplates(organiserId)).find(({ schedule }) =>
+    Object.values(schedule?.dates ?? {}).some((value) => value.eventId === eventId)
+  );
+  if (!template?.schedule || !template.recurrenceData.recurrenceEnabled) return;
+  const { recurrenceTemplateId, eventData, schedule: { dates, startTime, timeZone } } = template;
+  const date = dateKeyInTimeZone(to, timeZone);
+  if (date === dateKeyInTimeZone(from, timeZone) || dates[date]?.status !== RecurrenceDateStatus.SCHEDULED) return;
+  const durationMs = eventData.endDate.toMillis() - eventData.startDate.toMillis();
+  if (sessionStartInstant(date, startTime, timeZone).getTime() + durationMs <= Date.now()) return;
+  return { recurrenceTemplateId, date };
 }
 
 export async function getRecurrenceTemplate(recurrenceTemplateId: RecurrenceTemplateId): Promise<RecurrenceTemplate> {

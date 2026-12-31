@@ -6,9 +6,13 @@ import { MAX_CREATE_DAYS_BEFORE } from "@/services/src/recurringEvents/recurring
 import {
   addDays,
   addMonthsClamped,
+  createDate,
+  DUE_RULE_TIME_ZONE,
+  dueRuleToday,
   generatePatternDates,
   MAX_SCHEDULED_DATES,
   newSeriesPattern,
+  sessionStartInstant,
 } from "@/services/src/recurringEvents/recurrenceDates";
 import { Radio, Switch } from "@mantine/core";
 import { Option, Select } from "@material-tailwind/react";
@@ -27,6 +31,14 @@ function previewDates(frequency: Frequency, startDate: string, recurrenceAmount:
   } catch {
     return [];
   }
+}
+
+/** The nightly job creates a session at 00:00 Sydney time, which can be the day before in another time zone. */
+export function createdNote(date: string, createDaysBefore: number, now = new Date()): string {
+  const day = createDate(date, createDaysBefore);
+  if (day <= dueRuleToday(now)) return "Created immediately";
+  const jobStart = sessionStartInstant(day, "00:00", DUE_RULE_TIME_ZONE);
+  return `Will be created ${formatSeriesDate(formatDateInLocalYmd(jobStart), "short")}`;
 }
 
 /** Why `date` cannot join the dates of a new series. The first session is on `startDate`. */
@@ -219,6 +231,7 @@ export const RecurringEventsForm = ({
         </label>
         <select
           id="recurrence-days-before"
+          aria-describedby="recurrence-days-before-note"
           className={clubhouseSelectClass}
           value={newRecurrenceData.createDaysBefore.toString()}
           onChange={(e) => handleCreateDaysBeforeChange(e.target.value)}
@@ -232,6 +245,9 @@ export const RecurringEventsForm = ({
             );
           })}
         </select>
+        <p id="recurrence-days-before-note" className="mt-2 text-xs text-foreground-muted font-sans">
+          People can book a session only after it is created.
+        </p>
       </div>
     </div>
   );
@@ -326,6 +342,7 @@ export const RecurringEventsForm = ({
             <div className="flex items-center h-full">
               <RecurringEventsPreviewTable
                 recurrenceDates={recurrenceDates}
+                createdNote={(date) => createdNote(formatDateInLocalYmd(date.toDate()), newRecurrenceData.createDaysBefore)}
                 onRemove={hideEnableSwitch ? removeDate : undefined}
               />
             </div>
