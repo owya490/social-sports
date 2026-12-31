@@ -18,7 +18,7 @@ export const RECURRING_WALKTHROUGH_STEPS = [
   {
     title: "Cancel or change one date",
     target: "series-dates",
-    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. To put it on another day, select \"Change date\". If a date has a session, select \"Open session\" and then \"Delete event\" in Settings. You cannot undo that.",
+    body: "In the list, select \"Cancel date\" to skip a Scheduled date, or \"Undo cancel\" to bring it back. To put it on another day, select \"Change date\". If a date has a session, select \"Open session\". Change its date with \"Edit details\", or select \"Delete event\" in Settings. You cannot undo a delete.",
   },
   {
     title: "Change the pattern",
