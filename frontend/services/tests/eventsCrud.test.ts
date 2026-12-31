@@ -36,15 +36,35 @@ jest.mock("firebase/firestore", () => ({
   arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
 }));
 
-it("sends the requested capacity without the browser vacancy", async () => {
+it.each([
+  ["capacity", { capacity: 12 }],
+  ["price", { price: 150 }],
+  ["name", { name: "Early bird" }],
+])("sends only the changed %s of a ticket type", async (_field, change) => {
   const eventId = "event-1" as EventId;
   const id = "general" as EventTicketTypeId;
   const ticket = { id, name: "General Admission", price: 100, capacity: 10, vacancy: 8 };
-  await updateEventTicketType(eventId, id, ticket, { ...ticket, capacity: 12 });
+  await updateEventTicketType(eventId, id, ticket, { ...ticket, ...change });
+
+  expect(jest.mocked(executeGlobalAppControllerFunction).mock.calls.at(-1)?.[1]).toStrictEqual({
+    eventId,
+    ticketTypeId: id,
+    action: "UPDATE",
+    name: undefined,
+    price: undefined,
+    capacity: undefined,
+    ...change,
+  });
+});
+
+it("sends every field of a new ticket type", async () => {
+  const eventId = "event-1" as EventId;
+  const id = "vip" as EventTicketTypeId;
+  await updateEventTicketType(eventId, id, undefined, { id, name: "VIP", price: 0, capacity: 5, vacancy: 5 });
 
   expect(executeGlobalAppControllerFunction).toHaveBeenCalledWith(
     "UPDATE_EVENT_TICKET_TYPE",
-    { eventId, ticketTypeId: id, action: "UPDATE", name: ticket.name, price: 100, capacity: 12 },
+    { eventId, ticketTypeId: id, action: "ADD", name: "VIP", price: 0, capacity: 5 },
     { attachAuth: true }
   );
 });

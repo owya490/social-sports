@@ -12,7 +12,18 @@ import { RecurrenceTemplateId } from "@/interfaces/RecurringEventTypes";
 import { PRIVATE_USER_PATH, PUBLIC_USER_PATH, UserId } from "@/interfaces/UserTypes";
 import { Logger } from "@/observability/logger";
 import { executeResilientPromises } from "@/utilities/promiseUtils";
-import { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  FieldValue,
+  getDoc,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
 import { db } from "../firebase";
 import { getPrivateUserById, getPublicUserById } from "../users/usersService";
 
@@ -252,6 +263,43 @@ export async function removeRecurringTemplateFromCollection(
     eventCollectionsServiceLogger.info(`Removed recurring template ${templateId} from collection ${collectionId}`);
   } catch (error) {
     eventCollectionsServiceLogger.error(`Error removing recurring template from collection: ${error}`);
+    throw error;
+  }
+}
+
+type EventCollectionMembership = Pick<EventCollection, "eventIds" | "recurringEventTemplateIds">;
+
+/**
+ * Saves only what changed between `opened` and `chosen`, so that members which the nightly job or another tab added
+ * stay. Firestore cannot union and remove on one field in one update, so a batch holds two updates.
+ */
+export async function updateEventCollectionMembership(
+  collectionId: EventCollectionId,
+  isPrivate: boolean,
+  opened: EventCollectionMembership,
+  chosen: EventCollectionMembership
+): Promise<void> {
+  try {
+    const collectionPath = isPrivate ? PRIVATE_EVENT_COLLECTION_PATH : PUBLIC_EVENT_COLLECTION_PATH;
+    const collectionRef = doc(db, collectionPath, collectionId);
+    const removed: Record<string, FieldValue> = {};
+    const added: Record<string, FieldValue> = {};
+    for (const field of ["eventIds", "recurringEventTemplateIds"] as const) {
+      const before: string[] = opened[field];
+      const after: string[] = chosen[field];
+      const removedIds = before.filter((id) => !after.includes(id));
+      const addedIds = after.filter((id) => !before.includes(id));
+      if (removedIds.length > 0) removed[field] = arrayRemove(...removedIds);
+      if (addedIds.length > 0) added[field] = arrayUnion(...addedIds);
+    }
+
+    const batch = writeBatch(db);
+    if (Object.keys(removed).length > 0) batch.update(collectionRef, removed);
+    if (Object.keys(added).length > 0) batch.update(collectionRef, added);
+    await batch.commit();
+    eventCollectionsServiceLogger.info(`Updated members of event collection: ${collectionId}`);
+  } catch (error) {
+    eventCollectionsServiceLogger.error(`Error updating members of event collection ${collectionId}: ${error}`);
     throw error;
   }
 }
